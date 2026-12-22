@@ -8,6 +8,8 @@ nobody has written down.
     python3 tools/truth.py conflicts MANIFEST [--confirm]  find figures that contradict each other (paid)
     python3 tools/truth.py gaps      MANIFEST            what a product's documents never state
     python3 tools/truth.py threads   MANIFEST [--confirm]  what people ask in public that no fact answers (paid)
+    python3 tools/truth.py recheck   MANIFEST [--confirm]  close open questions the documents already answer (paid)
+    python3 tools/truth.py kb        MANIFEST            one draft knowledge-base page per product, assembled from facts
     python3 tools/truth.py status    MANIFEST
     python3 tools/truth.py export    MANIFEST            the open questions as a page a person can read
 
@@ -164,16 +166,23 @@ def load(m):
         for a in e.get("aliases", []):
             c.execute("insert into entity_alias values (%s,%s,%s) on conflict do nothing", (tid, eid, a))
         n["entities"] += 1
-    have = {(r[1], r[2]): r[0] for r in c.execute("select id, kind::text, title from document where tenant_id=%s", (tid,))}
+    rows = c.execute("select id, kind::text, title, url from document where tenant_id=%s", (tid,)).fetchall()
+    have = {(r[1], r[2]): r[0] for r in rows}
+    by_url = {r[3]: r[0] for r in rows if r[3]}
     for d in m["documents"]:
         body = (d.get("body") or pathlib.Path(d["path"]).read_text(errors="replace")).replace("\x00", "")   # PostgreSQL refuses a NUL
         h = hashlib.sha256(body.encode()).hexdigest()
-        if (d["kind"], d["title"]) in have:
-            c.execute("update document set body=%s, content_hash=%s, url=%s, storage_path=%s where id=%s",
-                      (body, h, d.get("url"), d.get("storage_path"), have[(d["kind"], d["title"])]))
+        known = by_url.get(d.get("url")) or have.get((d["kind"], d["title"]))
+        if known and d.get("url") and by_url.get(d["url"], known) != known:
+            n["skipped: address held by another document"] += 1; continue
+        if known:
+            c.execute("update document set body=%s, content_hash=%s, url=coalesce(%s, url), storage_path=coalesce(%s, storage_path), title=%s where id=%s",
+                      (body, h, d.get("url"), d.get("storage_path"), d["title"], known))
         else:
             c.execute("""insert into document (tenant_id, kind, url, title, storage_path, content_hash, body, fetched_at)
                          values (%s,%s,%s,%s,%s,%s,%s,now())""", (tid, d["kind"], d.get("url"), d["title"], d.get("storage_path"), h, body))
+            if d.get("url"):
+                by_url[d["url"]] = True
         n["documents"] += 1
     ents = c.execute("select e.id, a.alias from entity e join entity_alias a on a.entity_id=e.id where e.tenant_id=%s and e.kind='product'", (tid,)).fetchall()
     for q in m.get("questions", []):
@@ -395,6 +404,8 @@ def gaps(m):
             else:
                 miss = [a.replace("_", " ") for a in usual if a not in held[eid]]
                 if not miss:
+                    c.execute("""update question set status='stale', why_asked=why_asked || ' Closed: the documents now state everything asked for.'
+                                 where tenant_id=%s and origin='gap' and status='open' and id in (select question_id from question_link where entity_id=%s)""", (tid, eid))
                     continue
                 body = f"For the {name}, no document we hold gives: {', '.join(miss)}. What are they?"
                 why, pri = f"Most {cat} we hold documents for state these. This one's documents do not, so it cannot be compared with the others.", 3
@@ -420,7 +431,7 @@ def threads(m, confirm):
     pps = c.execute("""select p.id, p.name, count(*) from pain_point p join thread t on t.pain_point_id=p.id
                        where p.tenant_id=%s and t.verdict='keep' and t.question<>'' group by 1,2 having count(*)>=3 order by 3 desc""", (tid,)).fetchall()
     asked = {r[0] for r in c.execute("select l.pain_point_id from question q join question_link l on l.question_id=q.id where q.tenant_id=%s and q.origin='thread' and l.pain_point_id is not null", (tid,))}
-    todo = [p for p in pps if p[0] not in asked]
+    todo = pps if "--again" in sys.argv else [p for p in pps if p[0] not in asked]
     print(f"{len(pps)} pain points with three or more kept threads, {len(todo)} not yet done, estimate ${len(todo) * 0.04:.2f}")
     if not confirm or not todo:
         print("nothing asked: add --confirm" if todo else "nothing to do"); c.close(); return
@@ -462,6 +473,119 @@ def threads(m, confirm):
     print(f"THREADS SUMMARY: {len(todo)} pain points read, {added} questions added, spent ${spent:.2f}, problems {len(problems)}")
     for p in problems[:8]:
         print("  problem:", p)
+
+
+# ------------------------------------------------------------------ recheck: has a new document answered an open question?
+
+RECHECK_SYSTEM = """You check whether a company's own documents already answer questions we were about to put to the company.
+For each QUESTION you get the facts found in its documents that may bear on it. Reply with a JSON array and nothing
+else, one item per question: {"q": number, "answered": "yes" | "partly" | "no", "facts": [fact numbers relied on],
+"answer": "the answer in one or two sentences, using only those facts"}.
+"yes" only when the facts settle the whole question as asked. A question asking which of two figures is right is not
+answered by a fact that merely repeats one of them. A question about the company's position, advice or practice is
+answered only by a fact stating that position. When in doubt answer "no"."""
+
+
+def recheck(m, confirm):
+    c = db.connect(); tid = tenant_id(c, m)
+    qs = c.execute("select id, body from question where tenant_id=%s and status='open' and origin in ('thread','onboarding') order by priority, created_at", (tid,)).fetchall()
+    batches = [qs[i:i + 6] for i in range(0, len(qs), 6)]
+    print(f"{len(qs)} open questions to check against the facts, estimate ${len(batches) * 0.035:.2f}")
+    if not confirm or not qs:
+        print("nothing checked: add --confirm" if qs else "nothing to check"); c.close(); return
+    spent, problems, closed, partly = 0.0, [], 0, 0
+    for bi, batch in enumerate(batches):
+        if spent > MAX_RUN:
+            problems.append("stopped at the spending cap"); break
+        text, held = [], []
+        for qi, (qid, body) in enumerate(batch):
+            words = [w for w, _ in collections.Counter(w for w in re.findall(r"[a-z0-9]{3,}", body.lower()) if w not in STOP).most_common(14)]
+            fs = c.execute("""select f.id, e.name, f.statement from fact f join entity e on e.id=f.entity_id
+                              where f.tenant_id=%s and f.status in ('draft','verified') and f.tsv @@ to_tsquery('english', %s)
+                              order by ts_rank(f.tsv, to_tsquery('english', %s)) desc limit 14""", (tid, " | ".join(words), " | ".join(words))).fetchall() if words else []
+            held.append(fs)
+            text.append(f"QUESTION {qi}: {body}\n" + ("\n".join(f"  fact {i}: {f[2]}" for i, f in enumerate(fs)) or "  (no facts found)"))
+        try:
+            txt, cost = llm("\n\n".join(text), JUDGE, RECHECK_SYSTEM, 2500); spent += cost
+        except Exception as e:
+            problems.append(f"batch {bi}: {type(e).__name__}"); continue
+        for it in parse_items(txt):
+            try:
+                qi = int(it["q"]); qid = batch[qi][0]; used = [held[qi][int(i)] for i in it.get("facts") or []]
+            except (KeyError, ValueError, IndexError, TypeError):
+                problems.append(f"batch {bi}: unusable item"); continue
+            if it.get("answered") == "yes" and used and it.get("answer"):
+                c.execute("update question set status='stale', why_asked = why_asked || %s where id=%s",
+                          (f" ANSWERED BY THE DOCUMENTS ({dt.date.today().isoformat()}): {str(it['answer'])[:500]}", qid))
+                for f in used:
+                    c.execute("insert into question_link (tenant_id, question_id, fact_id) values (%s,%s,%s)", (tid, qid, f[0]))
+                closed += 1
+            elif it.get("answered") == "partly":
+                partly += 1
+        c.commit()
+    log_run(c, tid, "truth.recheck", closed, spent, problems); c.commit(); c.close()
+    print(f"RECHECK SUMMARY: {len(qs)} questions checked, {closed} already answered by the documents and closed, {partly} partly answered and left open, spent ${spent:.2f}, problems {len(problems)}")
+
+
+# ------------------------------------------------------------------ knowledge base: one draft page per product, assembled, not written
+
+HEADINGS = [("What it is and who it is for", ("intended_user", "not_for", "setting", "variant", "sizes")),
+            ("Weights and limits", ("safe_working_load", "max_user_weight", "min_user_weight", "user_height", "product_weight", "heaviest_part_weight")),
+            ("Dimensions", ("length_overall", "width_overall", "height_min", "height_max", "platform_length", "platform_width", "side_rail_height", "clearance_under", "lift_range", "turning_circle")),
+            ("Standards, warranty and lifespan", ("standard", "warranty", "lifespan", "ip_rating", "inspection_interval", "service_interval")),
+            ("Power", ("battery", "charge_time")),
+            ("Washing and care", ("wash_temperature", "washing", "drying")),
+            ("Materials and fittings", ("material", "attachment", "compatibility", "included", "accessory")),
+            ("Using it", ("instruction",)),
+            ("Other stated facts", ("feature", "other"))]
+
+
+def kb(m):
+    """No model writes these. Each page is the product's facts under fixed headings, every line carrying its source,
+    so nothing on the page can say more than a document does. Prose comes later, from these."""
+    c = db.connect(); tid = tenant_id(c, m)
+    ents = c.execute("""select e.id, e.name, e.slug from entity e where e.tenant_id=%s and e.status='active' and e.kind='product'
+                        and (select count(*) from fact f where f.entity_id=e.id and f.status<>'retired') >= 5 order by e.name""", (tid,)).fetchall()
+    made = 0
+    for eid, name, sl in ents:
+        fs = c.execute("""select f.id, f.attribute, f.statement, f.status::text,
+                          (select string_agg(distinct d.title, '; ') from fact_source s join document d on d.id=s.document_id where s.fact_id=f.id)
+                          from fact f where f.entity_id=%s and f.status<>'retired' order by f.attribute, f.statement""", (eid,)).fetchall()
+        nq = c.execute("select count(*) from question q join question_link l on l.question_id=q.id where l.entity_id=%s and q.status='open'", (eid,)).fetchone()[0]
+        L = [f"# {name}", "", f"Draft assembled {dt.date.today().isoformat()} from {len(fs)} facts. Nothing here is verified. "
+             + (f"{nq} open questions concern this product." if nq else ""), ""]
+        for head, attrs in HEADINGS:
+            sel = [f for f in fs if f[1] in attrs]
+            if not sel:
+                continue
+            L += [f"## {head}", ""]
+            for f in sel[:40]:
+                L.append(f"- {f[2]}" + (" **(disputed: two documents disagree)**" if f[3] == "disputed" else "") + f" _[{f[4]}]_")
+            if len(sel) > 40:
+                L.append(f"- and {len(sel) - 40} more.")
+            L.append("")
+        body = "\n".join(L)
+        old = c.execute("select id, body_md, status::text from article where tenant_id=%s and slug=%s", (tid, "kb-" + sl)).fetchone()
+        if old and old[2] != "draft":
+            continue                                             # a person has taken this page on: leave it alone
+        if old:
+            aid = old[0]
+            if old[1] != body:
+                c.execute("update article set body_md=%s, version=version+1, updated_at=now() where id=%s", (body, aid))
+        else:
+            aid = c.execute("insert into article (tenant_id, entity_id, slug, title, body_md) values (%s,%s,%s,%s,%s) returning id", (tid, eid, "kb-" + sl, name, body)).fetchone()[0]
+            made += 1
+        with c.cursor() as cur:
+            cur.executemany("insert into article_fact values (%s,%s,%s) on conflict do nothing", [(tid, aid, f[0]) for f in fs])
+    log_run(c, tid, "truth.kb", made, 0, []); c.commit()
+    n = c.execute("select count(*) from article where tenant_id=%s", (tid,)).fetchone()[0]
+    c.close()
+    out = m["_dir"] / "kb"; out.mkdir(exist_ok=True)
+    c = db.connect()
+    for sl, body in c.execute("select slug, body_md from article where tenant_id=%s", (tid,)):
+        (out / f"{sl}.md").write_text(body)
+    c.close()
+    print(f"KB SUMMARY: {len(ents)} products with five or more facts, {made} new draft pages, {n} held; copies written to {out}")
 
 
 # ------------------------------------------------------------------ status and export
@@ -526,4 +650,5 @@ if __name__ == "__main__":
         sys.exit(__doc__)
     step, m, ok = sys.argv[1], manifest(sys.argv[2]), "--confirm" in sys.argv
     {"load": lambda: load(m), "extract": lambda: extract(m, ok), "facts": lambda: facts(m), "conflicts": lambda: conflicts(m, ok),
-     "gaps": lambda: gaps(m), "threads": lambda: threads(m, ok), "status": lambda: status(m), "export": lambda: export(m)}.get(step, lambda: sys.exit(__doc__))()
+     "gaps": lambda: gaps(m), "threads": lambda: threads(m, ok), "status": lambda: status(m), "export": lambda: export(m),
+     "recheck": lambda: recheck(m, ok), "kb": lambda: kb(m)}.get(step, lambda: sys.exit(__doc__))()
