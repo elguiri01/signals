@@ -9,3 +9,4 @@ A company's knowledge base and context layer, the questions its customers are as
 Nothing in this repository is a secret. Keys and connection strings live outside it.
 - `supabase/SCHEMA.md` explains the schema and walks one real case through it.
 - `tools/db.py` connects scripts on the droplet to the database and can dry-run SQL without keeping it.
+- `tools/truth.py` builds a client's truth database from a manifest of documents: facts with a quote each, contradictions, gaps, and the questions people ask in public that no fact answers.
