@@ -1,6 +1,8 @@
-# Signals
+# Fontavera
 
-"Signals" is a working name and will change. It is kept out of table names and stored data so a rename touches only this repository, the dashboard address and this file.
+Your context. Everywhere.
+
+The product is Fontavera (named by Adrian, 2026-12-22; "true source"). "Signals" was the working name and survives only as this repository's name and the pilot dashboard's address, neither of which is in table names or stored data.
 
 A company's knowledge base and context layer, the questions its customers are asking in public, and the loop between the two.
 
