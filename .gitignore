@@ -1,0 +1,6 @@
+# Keys and local files never belong here
+.env
+.env.*
+*.key
+node_modules/
+__pycache__/
