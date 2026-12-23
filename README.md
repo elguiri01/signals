@@ -1,8 +1,8 @@
-# Fontavera
+# VeroContext
 
-Your context. Everywhere.
+Your expertise. Everywhere answers are found.
 
-The product is Fontavera (named by Adrian, 2026-12-22; "true source"). "Signals" was the working name and survives only as this repository's name and the pilot dashboard's address, neither of which is in table names or stored data.
+The product is VeroContext (named by Adrian, 2026-12-23; verocontext.com). It was Fontavera for one day, and fontavera.com redirects to the new address. "Signals" was the working name and survives only as this repository's name and the pilot dashboard's address, neither of which is in table names or stored data.
 
 A company's knowledge base and context layer, the questions its customers are asking in public, and the loop between the two.
 

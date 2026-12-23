@@ -1,4 +1,4 @@
-// fontavera.com: the homepage, and the early-access list. No framework, no build step beyond site/build.py.
+// verocontext.com: the homepage, and the early-access list. No framework, no build step beyond site/build.py.
 import page from "./index.html";
 
 const HEADERS = {
@@ -14,7 +14,7 @@ const json = (o, status = 200) => new Response(JSON.stringify(o), { status, head
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
-    if (url.hostname === "www.fontavera.com") return Response.redirect("https://fontavera.com" + url.pathname, 301);
+    if (url.hostname !== "verocontext.com") return Response.redirect("https://verocontext.com" + (url.hostname.endsWith("verocontext.com") ? url.pathname : "/"), 301);   // www, and the former name fontavera.com
     if (url.pathname === "/" && (req.method === "GET" || req.method === "HEAD")) return new Response(req.method === "HEAD" ? null : page, { headers: HEADERS });
     if (url.pathname === "/robots.txt") return new Response("User-agent: *\nAllow: /\n", { headers: { "content-type": "text/plain" } });
     if (url.pathname === "/early-access" && req.method === "POST") {

@@ -1,7 +1,7 @@
-# Fontavera style
+# VeroContext style
 
-Adrian, 2026-12-22: these styles are universal for the project. The homepage (`site/build.py`) is the reference
-implementation. The app, the dashboards, emails and documents all draw from this file. Change a value here first,
+Adrian, 2026-12-22: these styles are universal for the project. The homepage at verocontext.com (`site/build.py`) is the reference
+implementation. Class names keep the `fv-` prefix from the first build. The app, the dashboards, emails and documents all draw from this file. Change a value here first,
 then in the pages.
 
 ## Colour
@@ -17,6 +17,14 @@ then in the pages.
 | line | `rgba(16,41,65,.16)` | Every hairline border and divider |
 
 Amber is never used for text on paper. On ink it may be.
+
+## Logo
+
+- **Mark**: three linked nodes meeting at a filled centre, drawn at 1.6 stroke on a 24 grid, amber on an ink disc
+  (ink on amber when it sits on a dark panel). The SVG is in `build.py` as the first thing in the header.
+- **Wordmark**: "Vero" in Manrope 800 ink, "Context" in Manrope 600 blue, set tight (-0.9px), no space between.
+  On a dark panel: "Vero" in paper, "Context" in sky.
+- Always written VeroContext, one word, two capitals.
 
 ## Type
 

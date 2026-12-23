@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""deploy.py -- put the homepage on fontavera.com as a Cloudflare Worker, and read the early-access list.
+"""deploy.py -- put the homepage on verocontext.com as a Cloudflare Worker, and read the early-access list.
 
     python3 site/deploy.py check             what exists at the zone now; changes nothing
     python3 site/deploy.py deploy --confirm  build, upload the worker, add the DNS placeholders and routes
     python3 site/deploy.py list              how many addresses are on the early-access list (count only)
 
 The Cloudflare token is read at runtime by cf_ai_control; this file never sees it printed.
-DNS: adds one proxied AAAA 100:: placeholder at fontavera.com and at www, which a Worker route needs. If any
+DNS: adds one proxied AAAA 100:: placeholder at verocontext.com and at www, which a Worker route needs. If any
 other record already sits at either name it stops and touches nothing.
 """
 import datetime as dt, json, pathlib, subprocess, sys
@@ -14,16 +14,17 @@ sys.path.insert(0, "/home/adrian/orchestrator")
 import requests
 
 HERE = pathlib.Path(__file__).parent
-ZONE, WORKER, KV_TITLE, COMPAT = "fontavera.com", "fontavera-site", "fontavera_early_access", "2026-01-01"
-HOSTS = ("fontavera.com", "www.fontavera.com")
+ZONE, WORKER, KV_TITLE, COMPAT = "verocontext.com", "verocontext-site", "verocontext_early_access", "2026-01-01"
+HOSTS = ("verocontext.com", "www.verocontext.com")
+FORMER = "fontavera.com"          # the earlier name: its routes are pointed at this worker, which redirects them
 
 
-def ctx():
+def ctx(zone=None):
     import cf_ai_control as cf
     h = cf.headers()
-    z = requests.get(f"{cf.API}/zones", headers=h, params={"name": ZONE}, timeout=30).json()
+    z = requests.get(f"{cf.API}/zones", headers=h, params={"name": zone or ZONE}, timeout=30).json()
     if not z.get("result"):
-        sys.exit(f"ABORT: the token cannot see a zone named {ZONE}: {z.get('errors')}")
+        sys.exit(f"ABORT: the token cannot see a zone named {zone or ZONE}: {z.get('errors')}")
     return cf, h, z["result"][0]["account"]["id"], z["result"][0]["id"], z["result"][0]["status"]
 
 
@@ -90,7 +91,12 @@ def main():
             if not r.get("success"):
                 sys.exit(f"ABORT: route failed for {pat}: {r.get('errors')}")
             print("route bound:", pat)
-    print("DEPLOY SUMMARY: fontavera.com is served by", WORKER)
+    _, _, _, fzid, _ = ctx(FORMER)
+    for x in requests.get(f"{cf.API}/zones/{fzid}/workers/routes", headers=h, timeout=30).json().get("result") or []:
+        if x.get("script") != WORKER:
+            r = requests.put(f"{cf.API}/zones/{fzid}/workers/routes/{x['id']}", headers=h, json={"pattern": x["pattern"], "script": WORKER}, timeout=30).json()
+            print("former name route", x["pattern"], "now redirects" if r.get("success") else f"NOT changed: {r.get('errors')}")
+    print(f"DEPLOY SUMMARY: {ZONE} is served by", WORKER)
 
 
 if __name__ == "__main__":
