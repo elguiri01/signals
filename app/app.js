@@ -91,9 +91,10 @@
     var mail = $("email").value.trim().toLowerCase(), btn = this.querySelector("button");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail)) return signin("That does not look like an email address.", true);
     btn.disabled = true; $("note").className = "note"; $("note").textContent = "Sending…";
-    call("/auth/v1/otp?redirect_to=" + encodeURIComponent(location.origin + "/"), { method: "POST", body: { email: mail, create_user: true } }).then(function (r) {
+    call("/auth/v1/otp?redirect_to=" + encodeURIComponent(location.origin + "/"), { method: "POST", body: { email: mail, create_user: false } }).then(function (r) {
       btn.disabled = false;
-      if (r.ok) { $("sent-to").textContent = mail; return show("v-sent"); }
+      // An address with no account gets the same message as one with: the page does not say who is a customer.
+      if (r.ok || (r.status >= 400 && r.status < 500 && r.status !== 429)) { $("sent-to").textContent = mail; return show("v-sent"); }
       signin(r.status === 429 ? "Too many requests just now. Please wait a minute and try again." : "We could not send the link. Please try again shortly.", true);
     }).catch(function () { btn.disabled = false; signin("We could not reach the service. Check your connection and try again.", true); });
   });

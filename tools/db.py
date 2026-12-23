@@ -28,6 +28,36 @@ def public_key():
     return e.get("publishable_key") or e.get("anon_key")
 
 
+def secret_key():
+    """The project's secret (service) key, for server-side calls only. Never print it, never put it in a page."""
+    with open(KEYS) as f:
+        e = json.load(f).get("supabase")
+    e = e if isinstance(e, dict) else {}
+    for k in ("secret_key", "service_role_key", "service_key", "secret"):
+        if e.get(k):
+            return e[k]
+    return None
+
+
+SUPA_URL = "https://zqmeprrvkthidrdeeuik.supabase.co"
+
+
+def ensure_user(email):
+    """Create the sign-in account for an invited address if it has none. Returns 'created', 'exists' or an error word.
+    The address counts as confirmed because the only way in is a link sent to it."""
+    import requests
+    k = secret_key()
+    if not k:
+        return "no secret key in the key file"
+    r = requests.post(SUPA_URL + "/auth/v1/admin/users", timeout=30, headers={"apikey": k, "authorization": "Bearer " + k},
+                      json={"email": email, "email_confirm": True})
+    if r.status_code in (200, 201):
+        return "created"
+    if r.status_code == 422 and "already" in r.text.lower():
+        return "exists"
+    return f"refused ({r.status_code})"
+
+
 def scrub(msg):
     return re.sub(r"postgres(ql)?://\S+", "postgresql://[hidden]", str(msg))
 

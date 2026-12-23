@@ -7,6 +7,8 @@
     python3 tools/accounts.py invite EMAIL --agency SLUG [--admin]
     python3 tools/accounts.py invite EMAIL --company SLUG [--admin] [--answer] [--verify] [--engage] [--approve] [--name "Keith"]
 
+    python3 tools/accounts.py accounts                               make sure every open invitation has a sign-in account
+
 An invitation becomes a membership when that person signs in with that address (accept_invites() in the database).
 This tool sends no email. Addresses are stored lower-case and are never printed in full by `list`.
 """
@@ -59,7 +61,11 @@ def main():
             tid = one(c, "select id from tenant where slug=%s", (opt("--company"),), "such company")
             c.execute("""insert into invite (tenant_id, email, display_name, is_admin, can_answer, can_verify, can_engage, can_approve) values (%s,%s,%s,%s,%s,%s,%s,%s)""",
                       (tid, email, opt("--name") or "", flag("--admin"), flag("--answer"), flag("--verify"), flag("--engage"), flag("--approve")))
-        print("invitation recorded for", mask(email), "(no email is sent by this tool)")
+        c.commit()
+        print("invitation recorded for", mask(email), "(no email is sent by this tool); sign-in account:", db.ensure_user(email))
+    elif a[0] == "accounts":
+        for (e,) in c.execute("select email from invite where accepted_at is null and expires_at > now()").fetchall():
+            print(mask(e), db.ensure_user(e))
     else:
         sys.exit(__doc__)
     c.commit(); c.close()
