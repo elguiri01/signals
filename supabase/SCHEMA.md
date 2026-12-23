@@ -57,3 +57,16 @@ Lisclare's manual and brochure give the Dali Eco as 218 cm long. The website say
 
 Billing and plans, an audit log of who changed what, per-role write rules in the database, and the import
 from `threads.db`, `tenant.json` and `learned/lisclare.json`.
+
+## Accounts (migration 20261223100000)
+
+`agency` and `agency_member` sit above `tenant` (a company); `tenant.agency_id` is null for a company that signed
+up on its own. `member` no longer has a role: it has `is_admin` and four switches (`can_answer`, `can_verify`,
+`can_engage`, `can_approve`). `invite` holds an address and the access it will get; `accept_invites()` turns open
+invitations into memberships when that person signs in with a confirmed address.
+
+The rules are triggers, so they bind the service role too: an answer, a verified fact, an approved article, a
+publication and a posted reply each need a company member with the matching switch, and when someone is signed in
+the name recorded must be their own. An agency's person can never be a member of a company it looks after.
+`tools/test_accounts.py` tries 54 cases on the real database and rolls back. `tools/accounts.py` creates agencies
+and invitations from the droplet.
