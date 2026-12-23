@@ -94,22 +94,25 @@
   }
 
   // ---- Users: who is at a company, what each may do, and invitations. The database decides who may change what.
-  var SW = [["is_admin", "Admin"], ["can_answer", "Answer"], ["can_verify", "Verify"], ["can_engage", "Threads"], ["can_approve", "Approve"]];
+  // Two levels are shown: Admin and User. A new user starts with DEFAULTS; the four permissions sit behind a
+  // "Permissions" link for an admin or the agency to adjust later.
+  var PERMS = [["can_answer", "Answer questions"], ["can_verify", "Verify facts"], ["can_engage", "Work on forum threads"], ["can_approve", "Approve content"]];
+  var DEFAULTS = { can_answer: true, can_verify: false, can_engage: true, can_approve: false };
   function authed(fn) { return fresh(load()).then(function (s) { if (!s) { save(null); signin("Please sign in again.", false); throw new Error("signed out"); } return fn(s.access_token); }); }
-  function switches(values, onChange, idp) {
-    var w = el("div", "switches"), boxes = {};
-    function sync() { SW.slice(1).forEach(function (k) { var off = boxes.is_admin.checked; boxes[k[0]].disabled = off; boxes[k[0]].parentNode.className = off ? "off" : ""; }); }
-    SW.forEach(function (k) {
-      var l = el("label"), i = document.createElement("input"); i.type = "checkbox"; i.checked = !!values[k[0]]; i.id = idp + k[0];
-      l.appendChild(i); l.appendChild(document.createTextNode(k[1])); w.appendChild(l); boxes[k[0]] = i;
-      i.addEventListener("change", function () { sync(); if (onChange) onChange(k[0], i.checked, function () { i.checked = !i.checked; sync(); }); });
+  function roleChooser(isAdmin, name, onChange) {
+    var w = el("div", "roles");
+    [["user", "User"], ["admin", "Admin"]].forEach(function (k) {
+      var l = el("label"), i = document.createElement("input"); i.type = "radio"; i.name = name; i.value = k[0]; i.id = name + k[0]; i.checked = (k[0] === "admin") === !!isAdmin;
+      l.appendChild(i); l.appendChild(document.createTextNode(k[1])); w.appendChild(l);
+      i.addEventListener("change", function () { if (i.checked && onChange) onChange(k[0] === "admin", function () { w.set(k[0] !== "admin"); }); });
     });
-    sync(); w.read = function () { var o = {}; SW.forEach(function (k) { o[k[0]] = boxes[k[0]].checked; }); return o; };
+    w.isAdmin = function () { return w.querySelector("input[value=admin]").checked; };
+    w.set = function (a) { w.querySelector("input[value=" + (a ? "admin" : "user") + "]").checked = true; };
     return w;
   }
   function people(c, uid, box) {
     var p = el("div", "panel"), list = el("div", "people"), msg = el("p", "note");
-    p.appendChild(el("h2", null, c.name + ": people")); p.appendChild(el("p", null, "Who is at this company and what each may do. An admin may do everything and manage this list."));
+    p.appendChild(el("h2", null, c.name + ": people")); p.appendChild(el("p", null, "Who is at this company. An admin can do everything and manage this list."));
     p.appendChild(list); p.appendChild(msg);
     function say(t, bad) { t = t || ""; if (t) { t = t.charAt(0).toUpperCase() + t.slice(1); if (!/[.!?]$/.test(t)) t += "."; } msg.textContent = t; msg.className = "note" + (bad ? " bad" : ""); }
     function twoClick(label, sure, act) {
@@ -128,22 +131,29 @@
         if (!ms.length && !inv.length) list.appendChild(el("div", "empty", "Nobody yet. Invite the first person below; make them an admin so they can invite the rest."));
         ms.forEach(function (m) {
           var row = el("div", "person"), who = el("div"); who.appendChild(el("b", null, m.display_name || m.email || "Unnamed")); who.appendChild(el("small", null, m.email)); row.appendChild(who);
-          var right = el("div", "switches");
-          var sw = switches(m, function (field, value, undo) {
-            var body = {}; body[field] = value;
+          var right = el("div", "switches"), more = el("div", "perms"), toggle = el("button", "linkish", "Permissions"); toggle.type = "button";
+          function patch(body, undo, done) {
             authed(function (t) { return call("/rest/v1/member?tenant_id=eq." + c.id + "&user_id=eq." + m.user_id, { method: "PATCH", body: body, prefer: "return=representation" }, t); })
-              .then(function (x) { if (x.ok && x.data && x.data.length) say("Saved."); else { undo(); say(x.data && x.data.message ? x.data.message : "That change was not allowed.", true); } });
-          }, "m" + m.user_id);
-          right.appendChild(sw);
+              .then(function (x) { if (x.ok && x.data && x.data.length) { say("Saved."); if (done) done(); } else { undo(); say(x.data && x.data.message ? x.data.message : "That change was not allowed.", true); } });
+          }
+          function showPerms() { toggle.hidden = m.is_admin; if (m.is_admin) more.hidden = true; }
+          right.appendChild(roleChooser(m.is_admin, "r" + m.user_id, function (admin, undo) { patch({ is_admin: admin }, undo, function () { m.is_admin = admin; showPerms(); }); }));
+          PERMS.forEach(function (k) {
+            var l = el("label"), i = document.createElement("input"); i.type = "checkbox"; i.checked = !!m[k[0]]; i.id = "p" + m.user_id + k[0];
+            l.appendChild(i); l.appendChild(document.createTextNode(k[1])); more.appendChild(l);
+            i.addEventListener("change", function () { var b = {}; b[k[0]] = i.checked; patch(b, function () { i.checked = !i.checked; }); });
+          });
+          more.hidden = true; toggle.addEventListener("click", function () { more.hidden = !more.hidden; });
+          right.appendChild(toggle); showPerms();
           right.appendChild(twoClick("Remove", "Click again to remove", function () {
             authed(function (t) { return call("/rest/v1/member?tenant_id=eq." + c.id + "&user_id=eq." + m.user_id, { method: "DELETE", prefer: "return=representation" }, t); })
               .then(function (x) { if (x.ok && x.data && x.data.length) { say("Removed."); refresh(); } else say(x.data && x.data.message ? x.data.message : "That person could not be removed.", true); });
           }));
-          row.appendChild(right); list.appendChild(row);
+          row.appendChild(right); row.appendChild(more); list.appendChild(row);
         });
         inv.forEach(function (i) {
           var row = el("div", "person"), who = el("div"), b = el("b", null, i.display_name || i.email); b.appendChild(el("span", "tag quiet", "Invited")); who.appendChild(b);
-          var may = i.is_admin ? "Admin" : SW.slice(1).filter(function (k) { return i[k[0]]; }).map(function (k) { return k[1]; }).join(", ") || "Read only";
+          var may = i.is_admin ? "Admin" : "User";
           who.appendChild(el("small", null, i.email + " · " + may)); row.appendChild(who);
           var right = el("div", "switches");
           right.appendChild(twoClick("Withdraw", "Click again to withdraw", function () {
@@ -158,17 +168,18 @@
     n.type = "text"; n.placeholder = "Keith"; n.id = "n" + c.id; n.autocomplete = "off"; e.type = "email"; e.placeholder = "keith@company.com"; e.id = "e" + c.id; e.autocomplete = "off";
     var ln = el("label", null, "Name"); ln.htmlFor = n.id; var le = el("label", null, "Work email"); le.htmlFor = e.id;
     a.appendChild(ln); a.appendChild(n); b2.appendChild(le); b2.appendChild(e); fields.appendChild(a); fields.appendChild(b2); f.appendChild(fields);
-    var sw = switches({}, null, "i" + c.id); f.appendChild(sw);
+    var role = roleChooser(false, "ir" + c.id, null); f.appendChild(role);
+    f.appendChild(el("p", "hint", "An admin can do everything and manage this list. A user can answer questions and work on forum threads; an admin can change that later."));
     var go = el("button", "btn", "Send invitation"); go.type = "submit"; f.appendChild(go); f.appendChild(note); p.appendChild(f);
     f.addEventListener("submit", function (ev) {
       ev.preventDefault();
       var mail = e.value.trim().toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail)) { note.textContent = "That does not look like an email address."; note.className = "note bad"; return; }
-      var body = sw.read(); body.email = mail; body.display_name = n.value.trim(); body.tenant_id = c.id;
+      var body = role.isAdmin() ? { is_admin: true } : Object.assign({ is_admin: false }, DEFAULTS); body.email = mail; body.display_name = n.value.trim(); body.tenant_id = c.id;
       go.disabled = true; note.className = "note"; note.textContent = "Sending…";
       authed(function (t) { return call("/api/invite", { method: "POST", body: body, own: true }, t); }).then(function (x) {
         go.disabled = false;
-        if (x.ok && x.data && x.data.ok) { note.textContent = x.data.emailed ? "Invitation emailed to " + mail + "." : "Added. " + mail + " already has an account, so no email was sent: ask them to sign in."; n.value = ""; e.value = ""; refresh(); }
+        if (x.ok && x.data && x.data.ok) { note.textContent = x.data.emailed ? "Invitation emailed to " + mail + "." : "Added. " + mail + " already has an account, so no email was sent: ask them to sign in."; n.value = ""; e.value = ""; role.set(false); refresh(); }
         else { note.textContent = (x.data && x.data.message) || "That invitation could not be sent."; note.className = "note bad"; }
       }).catch(function () { go.disabled = false; });
     });
