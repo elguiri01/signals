@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""deploy.py -- put the sign-in page on app.verocontext.com as a Cloudflare Worker.
+
+    python3 app/deploy.py check             what exists now; changes nothing
+    python3 app/deploy.py deploy --confirm  upload the worker, add the DNS placeholder and the route
+
+The Supabase project address and its publishable key are written into the script at upload time. The key is read
+at runtime from the key file (supabase.publishable_key, or anon_key) and is never printed. It is the key meant
+for browsers; the service key must never be put here.
+"""
+import datetime as dt, json, pathlib, sys
+HERE = pathlib.Path(__file__).parent
+sys.path.insert(0, str(HERE.parent / "site")); sys.path.insert(0, str(HERE.parent / "tools")); sys.path.insert(0, "/home/adrian/orchestrator")
+import requests, db
+import deploy as site
+
+SUPA, HOST, WORKER = "https://zqmeprrvkthidrdeeuik.supabase.co", "app.verocontext.com", "verocontext-app"
+
+
+def main():
+    step = sys.argv[1] if len(sys.argv) > 1 else ""
+    cf, h, acct, zid, _ = site.ctx()
+    recs, routes = site.state(cf, h, zid)
+    key = db.public_key()
+    if step == "check":
+        print("publishable key in the key file:", "yes" if key else "NO: add supabase.publishable_key")
+        print("dns at", HOST + ":", [(r["type"], r["content"]) for r in recs if r["name"] == HOST] or "none")
+        print("route:", [(r["pattern"], r.get("script")) for r in routes if r["pattern"].startswith(HOST)] or "none")
+        return
+    if step != "deploy" or "--confirm" not in sys.argv:
+        sys.exit(__doc__)
+    if not key:
+        sys.exit("ABORT: no supabase.publishable_key (or anon_key) in the key file")
+    if key.startswith("sb_secret_") or '"service_role"' in key or "service_role" in key:
+        sys.exit("ABORT: that is a secret key; only the publishable key may go in a page")
+    try:                                       # an old-style key is a token whose middle part names its role
+        import base64
+        role = json.loads(base64.urlsafe_b64decode(key.split(".")[1] + "==")).get("role") if key.count(".") == 2 else "publishable"
+    except Exception:
+        role = "unreadable"
+    if role not in ("anon", "publishable"):
+        sys.exit(f"ABORT: the key's role is {role!r}, not the browser key")
+    other = [r for r in recs if r["name"] == HOST and not (r["type"] == "AAAA" and r["content"] == "100::")]
+    if other:
+        sys.exit(f"ABORT: {HOST} already has {[(r['type'], r['content']) for r in other]}")
+    fill = lambda t: t.replace("__SUPABASE_URL__", SUPA).replace("__SUPABASE_KEY__", key)
+    meta = {"main_module": "worker.js", "compatibility_date": site.COMPAT, "bindings": []}
+    files = {"metadata": ("metadata.json", json.dumps(meta), "application/json"),
+             "worker.js": ("worker.js", fill((HERE / "worker.js").read_text()), "application/javascript+module"),
+             "icons.js": ("icons.js", (HERE.parent / "site" / "icons.js").read_text(), "application/javascript+module"),
+             "app.js.txt": ("app.js.txt", fill((HERE / "app.js").read_text()), "text/plain"),
+             "index.html": ("index.html", (HERE / "index.html").read_text(), "text/plain")}
+    hh = {k: v for k, v in h.items() if k.lower() != "content-type"}
+    r = requests.put(f"{cf.API}/accounts/{acct}/workers/scripts/{WORKER}", headers=hh, files=files, timeout=120).json()
+    if not r.get("success"):
+        sys.exit(f"ABORT: upload failed: {json.dumps(r.get('errors'))[:400]}")
+    print("uploaded worker", WORKER)
+    if not any(x["name"] == HOST for x in recs):
+        r = requests.post(f"{cf.API}/zones/{zid}/dns_records", headers=h, timeout=30,
+                          json={"type": "AAAA", "name": HOST, "content": "100::", "proxied": True, "ttl": 1,
+                                "comment": "sign-in worker placeholder (signals/app/deploy.py), added " + dt.date.today().isoformat()}).json()
+        print("dns record added:" if r.get("success") else f"DNS FAILED: {r.get('errors')}", HOST)
+    if not any(x.get("pattern") == HOST + "/*" for x in routes):
+        r = requests.post(f"{cf.API}/zones/{zid}/workers/routes", headers=h, json={"pattern": HOST + "/*", "script": WORKER}, timeout=30).json()
+        print("route bound:" if r.get("success") else f"ROUTE FAILED: {r.get('errors')}", HOST + "/*")
+    print("DEPLOY SUMMARY:", HOST, "is served by", WORKER)
+
+
+if __name__ == "__main__":
+    main()

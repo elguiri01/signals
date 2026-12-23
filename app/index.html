@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in · VeroContext</title><meta name="robots" content="noindex">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="48x48"><meta name="theme-color" content="#102941">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
+:root { --ink:#102941; --blue:#174C8C; --paper:#FAF7F0; --sky:#C9E1F3; --muted:#607287; --amber:#F2AE30; --line:rgba(16,41,65,.16); }
+* { box-sizing:border-box; } html,body { margin:0; min-height:100%; }
+body { background:var(--paper); color:var(--ink); font-family:'DM Sans',sans-serif; line-height:1.5; -webkit-font-smoothing:antialiased; min-height:100vh; display:flex; flex-direction:column; }
+h1,h2,p { margin:0; } a { color:inherit; } button,input { font:inherit; } svg { display:block; }
+.grain { position:fixed; inset:0; pointer-events:none; z-index:4; opacity:.16; background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.17'/%3E%3C/svg%3E"); mix-blend-mode:multiply; }
+.wrap { width:min(1160px, 100% - 64px); margin:0 auto; position:relative; z-index:5; }
+header.wrap { height:84px; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid var(--line); }
+.brand { display:flex; align-items:center; gap:11px; font:800 20px 'Manrope',sans-serif; letter-spacing:-.9px; text-decoration:none; }
+.mark { width:33px; height:33px; border-radius:50%; display:grid; place-items:center; background:var(--ink); color:var(--amber); } .mark svg { width:19px; height:19px; }
+.brand i { font-style:normal; font-weight:600; color:var(--blue); }
+.linkish { background:none; border:0; padding:0; cursor:pointer; font:400 10px 'DM Mono',monospace; letter-spacing:1.2px; text-transform:uppercase; color:var(--muted); } .linkish:hover { color:var(--blue); }
+main { flex:1; display:grid; place-items:center; padding:60px 0 90px; position:relative; z-index:5; }
+.card { width:min(470px, 100% - 44px); }
+.kicker { font:400 10px 'DM Mono',monospace; letter-spacing:1.45px; text-transform:uppercase; display:flex; align-items:center; gap:10px; } .kicker:before { content:""; width:23px; height:1px; background:var(--blue); }
+h1 { font:600 clamp(36px,6vw,50px)/1.06 'Manrope',sans-serif; letter-spacing:-.05em; margin:20px 0 16px; } h1 em { font:italic 400 1em Georgia,serif; color:var(--blue); letter-spacing:-.03em; }
+.lede { color:var(--muted); font-size:15px; line-height:1.75; }
+form { margin-top:34px; } label { display:block; font:400 10px 'DM Mono',monospace; letter-spacing:1.2px; text-transform:uppercase; margin-bottom:6px; }
+.row { display:flex; border-bottom:1px solid rgba(16,41,65,.4); }
+.row input { min-width:0; flex:1; border:0; outline:0; background:transparent; padding:12px 4px 13px; font-size:15px; color:var(--ink); border-radius:0; }
+.row input::placeholder { color:var(--muted); } .row:focus-within { border-bottom-color:var(--blue); box-shadow:0 1px 0 var(--blue); }
+.row button { width:47px; border:0; background:var(--ink); color:var(--paper); display:grid; place-items:center; cursor:pointer; transition:background .2s; border-radius:2px 2px 0 0; } .row button:hover { background:var(--blue); } .row button:disabled { opacity:.5; cursor:default; }
+.note { margin-top:13px; font-size:12px; color:var(--muted); min-height:18px; } .note.bad { color:#9A3412; }
+.panel { margin-top:30px; border:1px solid var(--line); padding:22px 24px; } .panel + .panel { margin-top:14px; }
+.panel h2 { font:600 18px 'Manrope',sans-serif; letter-spacing:-.035em; } .panel p { color:var(--muted); font-size:14px; line-height:1.7; margin-top:6px; }
+.tag { display:inline-block; font:400 9px 'DM Mono',monospace; letter-spacing:1.1px; text-transform:uppercase; background:var(--amber); color:var(--ink); padding:3px 7px; margin:10px 6px 0 0; } .tag.quiet { background:var(--sky); }
+.sent { display:flex; gap:16px; align-items:flex-start; margin-top:34px; padding:22px 24px; background:var(--sky); } .sent b { font:600 16px 'Manrope',sans-serif; letter-spacing:-.03em; } .sent p { font-size:14px; color:#415D79; margin-top:4px; line-height:1.65; }
+.dot { flex:none; width:30px; height:30px; border-radius:50%; background:var(--ink); color:var(--amber); display:grid; place-items:center; }
+footer.wrap { padding:22px 0 28px; border-top:1px solid var(--line); font:400 9px 'DM Mono',monospace; letter-spacing:1.2px; text-transform:uppercase; color:var(--muted); display:flex; justify-content:space-between; gap:16px; }
+[hidden] { display:none!important; }
+@media (max-width:600px) { .wrap { width:calc(100% - 38px); } header.wrap { height:72px; } main { padding:40px 0 60px; } }
+@media (prefers-reduced-motion:reduce) { * { transition:none!important; } }
+</style></head><body>
+<div class="grain" aria-hidden="true"></div>
+<header class="wrap"><a class="brand" href="https://verocontext.com/" aria-label="VeroContext home"><span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M6 7.5 12 12m6-4.5L12 12m0 0v6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path><circle cx="6" cy="6" r="2.4" stroke="currentColor" stroke-width="1.6"></circle><circle cx="18" cy="6" r="2.4" stroke="currentColor" stroke-width="1.6"></circle><circle cx="12" cy="12" r="2.1" fill="currentColor"></circle><circle cx="12" cy="18" r="2.4" stroke="currentColor" stroke-width="1.6"></circle></svg></span><span>Vero<i>Context</i></span></a><button class="linkish" id="signout" hidden>Sign out</button></header>
+<main>
+  <section class="card" id="v-loading"><div class="kicker">One moment</div></section>
+  <section class="card" id="v-signin" hidden>
+    <div class="kicker">Sign in</div>
+    <h1>Welcome <em>back.</em></h1>
+    <p class="lede">Enter your work email and we will send you a link. There is no password to remember.</p>
+    <form id="form" novalidate><label for="email">Work email</label>
+      <div class="row"><input id="email" type="email" autocomplete="email" inputmode="email" placeholder="you@yourcompany.com" required><button type="submit" aria-label="Email me a sign-in link"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></button></div>
+      <p class="note" id="note" role="status">The link works once and lasts an hour.</p></form>
+  </section>
+  <section class="card" id="v-sent" hidden>
+    <div class="kicker">Check your inbox</div>
+    <h1>A link is <em>on its way.</em></h1>
+    <div class="sent"><span class="dot" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span><div><b id="sent-to"></b><p>Open the email from VeroContext and follow the link on this device. If nothing arrives in a couple of minutes, look in junk, then try again.</p></div></div>
+    <p class="note"><button class="linkish" id="again">Use a different address</button></p>
+  </section>
+  <section class="card" id="v-home" hidden>
+    <div class="kicker">Signed in</div>
+    <h1>Hello<em id="hello-name"></em></h1>
+    <p class="lede" id="who"></p>
+    <div id="panels"></div>
+  </section>
+</main>
+<footer class="wrap"><span>Verified knowledge · everywhere it matters</span><span>verocontext.com</span></footer>
+<script src="/app.js" defer></script>
+</body></html>

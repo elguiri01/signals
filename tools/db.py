@@ -20,6 +20,14 @@ def _url():
     return e["db_url"]
 
 
+def public_key():
+    """The project's publishable (anon) key: the one made to sit in browser code. None if it has not been added."""
+    with open(KEYS) as f:
+        e = json.load(f).get("supabase")
+    e = e if isinstance(e, dict) else {}
+    return e.get("publishable_key") or e.get("anon_key")
+
+
 def scrub(msg):
     return re.sub(r"postgres(ql)?://\S+", "postgresql://[hidden]", str(msg))
 
