@@ -126,6 +126,7 @@ html = f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VeroContext: your expertise, everywhere answers are found</title>
 <meta name="description" content="VeroContext turns your verified expertise into a living knowledge base, ready for customers, communities and AI search.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="theme-color" content="#102941">
 <style>{CSS}</style></head><body>
 {re.sub(r"\{\{([a-z-]+)(?::(\d+))?\}\}", ico, BODY)}
 <script>{JS}</script></body></html>

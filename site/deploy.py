@@ -71,6 +71,7 @@ def main():
     meta = {"main_module": "worker.js", "compatibility_date": COMPAT, "bindings": [{"type": "kv_namespace", "name": "LIST", "namespace_id": nid}]}
     files = {"metadata": ("metadata.json", json.dumps(meta), "application/json"),
              "worker.js": ("worker.js", (HERE / "worker.js").read_text(), "application/javascript+module"),
+             "icons.js": ("icons.js", (HERE / "icons.js").read_text(), "application/javascript+module"),
              "index.html": ("index.html", (HERE / "index.html").read_text(), "text/plain")}
     hh = {k: v for k, v in h.items() if k.lower() != "content-type"}
     r = requests.put(f"{cf.API}/accounts/{acct}/workers/scripts/{WORKER}", headers=hh, files=files, timeout=120).json()
