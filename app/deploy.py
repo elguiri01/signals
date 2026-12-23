@@ -45,7 +45,10 @@ def main():
     if other:
         sys.exit(f"ABORT: {HOST} already has {[(r['type'], r['content']) for r in other]}")
     fill = lambda t: t.replace("__SUPABASE_URL__", SUPA).replace("__SUPABASE_KEY__", key)
-    meta = {"main_module": "worker.js", "compatibility_date": site.COMPAT, "bindings": []}
+    secret = db.secret_key()                   # held by the worker only; never printed, never in the page
+    if not secret:
+        sys.exit("ABORT: no Supabase secret key in the key file; the invite endpoint needs it")
+    meta = {"main_module": "worker.js", "compatibility_date": site.COMPAT, "bindings": [{"type": "secret_text", "name": "SUPABASE_SECRET", "text": secret}]}
     files = {"metadata": ("metadata.json", json.dumps(meta), "application/json"),
              "worker.js": ("worker.js", fill((HERE / "worker.js").read_text()), "application/javascript+module"),
              "icons.js": ("icons.js", (HERE.parent / "site" / "icons.js").read_text(), "application/javascript+module"),

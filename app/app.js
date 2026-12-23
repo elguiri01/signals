@@ -12,8 +12,9 @@
   function call(path, opts, token) {
     opts = opts || {};
     var h = { apikey: KEY, "content-type": "application/json" };
+    if (opts.prefer) h.prefer = opts.prefer;
     if (token) h.authorization = "Bearer " + token;
-    return fetch(SUPA + path, { method: opts.method || "GET", headers: h, body: opts.body ? JSON.stringify(opts.body) : undefined })
+    return fetch((opts.own ? "" : SUPA) + path, { method: opts.method || "GET", headers: h, body: opts.body ? JSON.stringify(opts.body) : undefined })
       .then(function (r) { return r.text().then(function (t) { var d = null; try { d = t ? JSON.parse(t) : null; } catch (e) {} return { ok: r.ok, status: r.status, data: d }; }); });
   }
 
@@ -79,11 +80,99 @@
           var p = el("div", "panel"); p.appendChild(el("h2", null, "No access yet"));
           p.appendChild(el("p", null, "This address is not attached to a company. Ask your admin to invite " + email + ", then sign in again.")); box.appendChild(p);
         } else {
+          companies.forEach(function (c) {
+            var agencyHere = am.some(function (m) { return m.agency_id === c.agency_id; });
+            var adminHere = mem.some(function (m) { return m.tenant_id === c.id && m.is_admin; });
+            if (agencyHere || adminHere) people(c, uid, box);
+          });
+          $("v-home").classList.add("wide");
           var q = el("div", "panel"); q.appendChild(el("h2", null, "More is on its way")); q.appendChild(el("p", null, "Your questions, knowledge base and forum threads will appear here.")); box.appendChild(q);
         }
         show("v-home");
       });
     });
+  }
+
+  // ---- Users: who is at a company, what each may do, and invitations. The database decides who may change what.
+  var SW = [["is_admin", "Admin"], ["can_answer", "Answer"], ["can_verify", "Verify"], ["can_engage", "Threads"], ["can_approve", "Approve"]];
+  function authed(fn) { return fresh(load()).then(function (s) { if (!s) { save(null); signin("Please sign in again.", false); throw new Error("signed out"); } return fn(s.access_token); }); }
+  function switches(values, onChange, idp) {
+    var w = el("div", "switches"), boxes = {};
+    function sync() { SW.slice(1).forEach(function (k) { var off = boxes.is_admin.checked; boxes[k[0]].disabled = off; boxes[k[0]].parentNode.className = off ? "off" : ""; }); }
+    SW.forEach(function (k) {
+      var l = el("label"), i = document.createElement("input"); i.type = "checkbox"; i.checked = !!values[k[0]]; i.id = idp + k[0];
+      l.appendChild(i); l.appendChild(document.createTextNode(k[1])); w.appendChild(l); boxes[k[0]] = i;
+      i.addEventListener("change", function () { sync(); if (onChange) onChange(k[0], i.checked, function () { i.checked = !i.checked; sync(); }); });
+    });
+    sync(); w.read = function () { var o = {}; SW.forEach(function (k) { o[k[0]] = boxes[k[0]].checked; }); return o; };
+    return w;
+  }
+  function people(c, uid, box) {
+    var p = el("div", "panel"), list = el("div", "people"), msg = el("p", "note");
+    p.appendChild(el("h2", null, c.name + ": people")); p.appendChild(el("p", null, "Who is at this company and what each may do. An admin may do everything and manage this list."));
+    p.appendChild(list); p.appendChild(msg);
+    function say(t, bad) { t = t || ""; if (t) { t = t.charAt(0).toUpperCase() + t.slice(1); if (!/[.!?]$/.test(t)) t += "."; } msg.textContent = t; msg.className = "note" + (bad ? " bad" : ""); }
+    function twoClick(label, sure, act) {
+      var b = el("button", "linkish", label), armed = false; b.type = "button";
+      b.addEventListener("click", function () { if (!armed) { armed = true; b.textContent = sure; setTimeout(function () { armed = false; b.textContent = label; }, 4000); return; } act(); });
+      return b;
+    }
+    function refresh() {
+      return authed(function (t) {
+        return Promise.all([
+          call("/rest/v1/member?select=user_id,display_name,email,is_admin,can_answer,can_verify,can_engage,can_approve&tenant_id=eq." + c.id + "&order=added_at", null, t),
+          call("/rest/v1/invite?select=id,email,display_name,is_admin,can_answer,can_verify,can_engage,can_approve&tenant_id=eq." + c.id + "&accepted_at=is.null&order=created_at", null, t)
+        ]);
+      }).then(function (r) {
+        var ms = r[0].data || [], inv = r[1].data || []; list.textContent = "";
+        if (!ms.length && !inv.length) list.appendChild(el("div", "empty", "Nobody yet. Invite the first person below; make them an admin so they can invite the rest."));
+        ms.forEach(function (m) {
+          var row = el("div", "person"), who = el("div"); who.appendChild(el("b", null, m.display_name || m.email || "Unnamed")); who.appendChild(el("small", null, m.email)); row.appendChild(who);
+          var right = el("div", "switches");
+          var sw = switches(m, function (field, value, undo) {
+            var body = {}; body[field] = value;
+            authed(function (t) { return call("/rest/v1/member?tenant_id=eq." + c.id + "&user_id=eq." + m.user_id, { method: "PATCH", body: body, prefer: "return=representation" }, t); })
+              .then(function (x) { if (x.ok && x.data && x.data.length) say("Saved."); else { undo(); say(x.data && x.data.message ? x.data.message : "That change was not allowed.", true); } });
+          }, "m" + m.user_id);
+          right.appendChild(sw);
+          right.appendChild(twoClick("Remove", "Click again to remove", function () {
+            authed(function (t) { return call("/rest/v1/member?tenant_id=eq." + c.id + "&user_id=eq." + m.user_id, { method: "DELETE", prefer: "return=representation" }, t); })
+              .then(function (x) { if (x.ok && x.data && x.data.length) { say("Removed."); refresh(); } else say(x.data && x.data.message ? x.data.message : "That person could not be removed.", true); });
+          }));
+          row.appendChild(right); list.appendChild(row);
+        });
+        inv.forEach(function (i) {
+          var row = el("div", "person"), who = el("div"), b = el("b", null, i.display_name || i.email); b.appendChild(el("span", "tag quiet", "Invited")); who.appendChild(b);
+          var may = i.is_admin ? "Admin" : SW.slice(1).filter(function (k) { return i[k[0]]; }).map(function (k) { return k[1]; }).join(", ") || "Read only";
+          who.appendChild(el("small", null, i.email + " · " + may)); row.appendChild(who);
+          var right = el("div", "switches");
+          right.appendChild(twoClick("Withdraw", "Click again to withdraw", function () {
+            authed(function (t) { return call("/rest/v1/invite?id=eq." + i.id, { method: "DELETE" }, t); }).then(function () { say("Invitation withdrawn."); refresh(); });
+          }));
+          row.appendChild(right); list.appendChild(row);
+        });
+      }).catch(function () {});
+    }
+    var f = document.createElement("form"); f.className = "invite"; f.noValidate = true; f.appendChild(el("h3", null, "Invite someone"));
+    var fields = el("div", "fields"), a = el("div"), b2 = el("div"), n = document.createElement("input"), e = document.createElement("input"), note = el("p", "note");
+    n.type = "text"; n.placeholder = "Keith"; n.id = "n" + c.id; n.autocomplete = "off"; e.type = "email"; e.placeholder = "keith@company.com"; e.id = "e" + c.id; e.autocomplete = "off";
+    var ln = el("label", null, "Name"); ln.htmlFor = n.id; var le = el("label", null, "Work email"); le.htmlFor = e.id;
+    a.appendChild(ln); a.appendChild(n); b2.appendChild(le); b2.appendChild(e); fields.appendChild(a); fields.appendChild(b2); f.appendChild(fields);
+    var sw = switches({}, null, "i" + c.id); f.appendChild(sw);
+    var go = el("button", "btn", "Send invitation"); go.type = "submit"; f.appendChild(go); f.appendChild(note); p.appendChild(f);
+    f.addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      var mail = e.value.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail)) { note.textContent = "That does not look like an email address."; note.className = "note bad"; return; }
+      var body = sw.read(); body.email = mail; body.display_name = n.value.trim(); body.tenant_id = c.id;
+      go.disabled = true; note.className = "note"; note.textContent = "Sending…";
+      authed(function (t) { return call("/api/invite", { method: "POST", body: body, own: true }, t); }).then(function (x) {
+        go.disabled = false;
+        if (x.ok && x.data && x.data.ok) { note.textContent = x.data.emailed ? "Invitation emailed to " + mail + "." : "Added. " + mail + " already has an account, so no email was sent: ask them to sign in."; n.value = ""; e.value = ""; refresh(); }
+        else { note.textContent = (x.data && x.data.message) || "That invitation could not be sent."; note.className = "note bad"; }
+      }).catch(function () { go.disabled = false; });
+    });
+    box.appendChild(p); refresh();
   }
 
   $("form").addEventListener("submit", function (e) {
@@ -101,7 +190,7 @@
   $("again").addEventListener("click", function () { signin("The link works once and lasts an hour.", false); });
   $("signout").addEventListener("click", function () {
     var s = load(); save(null);
-    (s ? call("/auth/v1/logout", { method: "POST", body: {} }, s.access_token) : Promise.resolve()).catch(function () {}).then(function () { $("email").value = ""; signin("You are signed out.", false); });
+    (s ? call("/auth/v1/logout", { method: "POST", body: {} }, s.access_token) : Promise.resolve()).catch(function () {}).then(function () { $("email").value = ""; $("panels").textContent = ""; signin("You are signed out.", false); });
   });
 
   var h = fromHash();
