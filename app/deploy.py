@@ -4,9 +4,8 @@
     python3 app/deploy.py check             what exists now; changes nothing
     python3 app/deploy.py deploy --confirm  upload the worker, add the DNS placeholder and the route
 
-The Supabase project address and its publishable key are written into the script at upload time. The key is read
-at runtime from the key file (supabase.publishable_key, or anon_key) and is never printed. It is the key meant
-for browsers; the service key must never be put here.
+The Supabase project address and its publishable key are written into the script at upload time. The key is the
+publishable one, meant for browsers; the secret key must never be put here, and the script refuses one.
 """
 import datetime as dt, json, pathlib, sys
 HERE = pathlib.Path(__file__).parent
@@ -15,15 +14,17 @@ import requests, db
 import deploy as site
 
 SUPA, HOST, WORKER = "https://zqmeprrvkthidrdeeuik.supabase.co", "app.verocontext.com", "verocontext-app"
+# The publishable key is made to be public (it is served to every visitor), so it may live here. Given by Adrian 2026-12-23.
+PUBLISHABLE = "sb_publishable_KbXEtU8Uym5Xd25cIj_ctg_OO5m7WK7"
 
 
 def main():
     step = sys.argv[1] if len(sys.argv) > 1 else ""
     cf, h, acct, zid, _ = site.ctx()
     recs, routes = site.state(cf, h, zid)
-    key = db.public_key()
+    key = PUBLISHABLE or db.public_key()
     if step == "check":
-        print("publishable key in the key file:", "yes" if key else "NO: add supabase.publishable_key")
+        print("publishable key:", "set" if key else "NO: add supabase.publishable_key")
         print("dns at", HOST + ":", [(r["type"], r["content"]) for r in recs if r["name"] == HOST] or "none")
         print("route:", [(r["pattern"], r.get("script")) for r in routes if r["pattern"].startswith(HOST)] or "none")
         return
