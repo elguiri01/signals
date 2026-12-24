@@ -202,17 +202,26 @@
     var pane = el("div", "pane"), names = {};
     bar.appendChild(el("p", "co", c.name)); bar.appendChild(el("p", "co-sub", m ? (m.is_admin ? "Admin" : "User") : "Managed by " + (me.agencyNames[0] || "your agency"))); box.appendChild(pane);
     var T = "tenant_id=eq." + c.id;
-    var tabs = [{ label: "Contradictions", open: conflicts, count: "/rest/v1/fact_conflict?select=id&" + T + "&resolved_at=is.null&limit=1" },
-                { label: "Unverified facts", open: function () { facts("draft"); }, count: "/rest/v1/fact?select=id&" + T + "&status=eq.draft&limit=1" },
-                { label: "Verified facts", open: function () { facts("verified"); }, count: "/rest/v1/fact?select=id&" + T + "&status=in.(verified,accepted)&limit=1" }];
+    function soon(what, now) { return function () { var p = el("div", "panel"); p.appendChild(el("h2", null, "Not open here yet")); p.appendChild(el("p", null, what)); if (now) p.appendChild(el("p", "hint", now)); pane.appendChild(p); }; }
+    var FC = "Fact checks";
+    var tabs = [{ label: "Contradictions", group: FC, open: conflicts, count: "/rest/v1/fact_conflict?select=id&" + T + "&resolved_at=is.null&limit=1" },
+                { label: "Unverified facts", group: FC, open: function () { facts("draft"); }, count: "/rest/v1/fact?select=id&" + T + "&status=eq.draft&limit=1" },
+                { label: "Verified facts", group: FC, open: function () { facts("verified"); }, count: "/rest/v1/fact?select=id&" + T + "&status=in.(verified,accepted)&limit=1" },
+                { label: "Context Layer", open: soon("Your verified and accepted facts, organised into a knowledge base that AI engines and your own team can read.", "It is built from the facts under Fact checks, so the work you do there feeds it.") },
+                { label: "Forum tracking", open: soon("The conversations where your customers are asking questions, with the ones worth answering brought to the top.") },
+                { label: "Content Planner", open: soon("Recommendations for your website, drawn from what people are asking and what your content does not yet answer.") }];
     // Account pages live in the menu at the top right, not in the left-hand panel.
     if (manage) { tabs.push({ label: "People", account: true, open: function () { people(c, me.uid, pane); } }); tabs.push({ label: "Settings", title: "Verification settings", account: true, open: settings }); }
     $("go-people").hidden = $("go-settings").hidden = !manage;
+    var heads = {};
     tabs.forEach(function (t, i) {
-      t.btn = el("button", "nav-item", t.label); t.btn.type = "button"; t.n = el("span", "count", ""); t.btn.appendChild(t.n);
-      t.btn.addEventListener("click", function () { select(i); }); if (!t.account) bar.appendChild(t.btn);
+      t.btn = el("button", "nav-item" + (t.group ? " sub" : ""), t.label); t.btn.type = "button"; t.n = el("span", "count", ""); t.btn.appendChild(t.n);
+      t.btn.addEventListener("click", function () { select(i); });
+      if (t.account) return;
+      if (t.group && !heads[t.group]) { var h = el("button", "nav-item head", t.group); h.type = "button"; h.addEventListener("click", function () { select(i); }); heads[t.group] = h; bar.appendChild(h); }
+      bar.appendChild(t.btn);
     });
-    function select(i) { tabs.forEach(function (t, j) { t.btn.classList.toggle("on", i === j); if (i === j) t.btn.setAttribute("aria-current", "page"); else t.btn.removeAttribute("aria-current"); }); $("page-title").textContent = tabs[i].title || tabs[i].label; pane.textContent = ""; tabs[i].open(); window.scrollTo(0, 0); }
+    function select(i) { tabs.forEach(function (t, j) { t.btn.classList.toggle("on", i === j); if (i === j) t.btn.setAttribute("aria-current", "page"); else t.btn.removeAttribute("aria-current"); }); Object.keys(heads).forEach(function (g) { heads[g].classList.toggle("open", tabs[i].group === g); }); $("page-title").textContent = tabs[i].title || tabs[i].label; pane.textContent = ""; tabs[i].open(); window.scrollTo(0, 0); }
     acctGo = function (label) { tabs.forEach(function (t, i) { if (t.label === label) select(i); }); };
     function counts() {
       tabs.forEach(function (t) { if (!t.count) return; authed(function (tk) { return call(t.count, { prefer: "count=exact" }, tk); }).then(function (r) { var n = (r.range.split("/")[1] || ""); t.n.textContent = n === "" || n === "*" ? "" : Number(n).toLocaleString("en-GB"); }).catch(function () {}); });

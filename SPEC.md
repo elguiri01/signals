@@ -145,7 +145,7 @@ Advanced sets each row separately. A re-check period for facts that go out of da
 - Tightening the setting moves accepted facts back to unverified. Facts a person confirmed are not touched.
 
 **Signed-in layout** (Adrian, 2026-12-24: "standard and intuitive"). Service sections in a left-hand panel
-(Contradictions, Unverified facts, Verified facts, more as they arrive). Account items in a menu at the top
+with four entries: Fact checks (sub-items Contradictions, Unverified facts, Verified facts), Context Layer, Forum tracking, Content Planner. Only Fact checks is built; the other three open a page saying so. Account items in a menu at the top
 right (People, Verification settings, Sign out; billing will go here).
 
 ## Not decided
