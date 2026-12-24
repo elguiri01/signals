@@ -5,7 +5,7 @@ test transaction if it is not applied yet."""
 import json, pathlib, sys, uuid
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import db
-MIG = pathlib.Path(__file__).parent.parent / "supabase/migrations/20261224120100_verification_policy.sql"
+MIG = pathlib.Path(__file__).parent.parent / "supabase/migrations/20261224150000_website_specs.sql"
 c = db.connect(); results = []
 
 
@@ -48,7 +48,7 @@ def conflict_state():
 
 
 with c.transaction(force_rollback=True):
-    if not c.execute("select to_regprocedure('public.apply_policy(uuid)')").fetchone()[0]:
+    if not c.execute("select 1 from information_schema.columns where table_name='fact' and column_name='accepted_on'").fetchone():
         c.execute(MIG.read_text()); print("migration applied inside the test transaction")
     AG, AD, ANS, VER, VER2 = (uuid.uuid4() for _ in range(5))
     ag = c.execute("insert into agency (slug, name) values ('t-ag','T') returning id").fetchone()[0]
@@ -81,7 +81,8 @@ with c.transaction(force_rollback=True):
     AP = "select apply_policy(%s)"
 
     # --- what each policy accepts: statement, spec from PDF, spec from web only, other, external, unclassified, the two in a contradiction
-    run("standard policy accepts statements and brochure specifications only", None, AP, (co,), ("ok", "accepted accepted draft draft draft draft disputed disputed"), lambda: st(*order))
+    run("standard policy accepts statements and specifications, not advice", None, AP, (co,), ("ok", "accepted accepted accepted draft draft draft disputed disputed"), lambda: st(*order))
+    run("a specification found only on the website is marked as such", None, AP, (co,), ("ok", "document website"), lambda: " ".join(c.execute("select accepted_on from fact where id=%s", (i,)).fetchone()[0] for i in (f_spec_pdf, f_spec_web)))
     run("light policy accepts everything sourced, except external and disputed", None, AP, (co,), ("ok", "accepted accepted accepted accepted draft draft disputed disputed"), lambda: st(*order), "light")
     run("strict policy accepts nothing", None, AP, (co,), ("ok", "draft draft draft draft draft draft disputed disputed"), lambda: st(*order), "strict")
     c.execute("""create function pg_temp.tighten(t uuid) returns void language plpgsql as $f$
