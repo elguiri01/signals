@@ -8,6 +8,8 @@ nobody has written down.
     python3 tools/truth.py conflicts MANIFEST [--confirm]  find figures that contradict each other (paid)
     python3 tools/truth.py gaps      MANIFEST            what a product's documents never state
     python3 tools/truth.py threads   MANIFEST [--confirm]  what people ask in public that no fact answers (paid)
+    python3 tools/truth.py classify  MANIFEST [--confirm] [--limit N]  give each fact a kind, so the policy knows its proof (paid)
+    python3 tools/truth.py policy    MANIFEST            apply the company's verification policy to its facts
     python3 tools/truth.py recheck   MANIFEST [--confirm]  close open questions the documents already answer (paid)
     python3 tools/truth.py kb        MANIFEST            one draft knowledge-base page per product, assembled from facts
     python3 tools/truth.py status    MANIFEST
@@ -475,6 +477,78 @@ def threads(m, confirm):
         print("  problem:", p)
 
 
+# ------------------------------------------------------------------ classify: what kind of fact is each, so the policy knows what proof it needs
+
+CLASSIFY_SYSTEM = """You sort facts a company's own documents state about itself and its products into four kinds.
+Each kind needs a different proof, so sort by WHAT WOULD PROVE IT, not by topic.
+
+c  company statement. What the company or the maker says a product or the company is, does, is for, includes or
+   offers: descriptions, features, intended users, available versions and accessories, services offered.
+   Proof: the company saying so.
+s  specification. A checkable property of a product, as product documentation gives it: any figure with a unit
+   (loads, weights, dimensions, times, temperatures, intervals), a rating or class, a standard the product is
+   certified to, warranty length, materials, which named products it fits, and the maker's care, charging,
+   washing and operating instructions for that product. Proof: the maker's document.
+e  external. A claim about the world outside the company and its products: what a law, standard, regulator or
+   guideline requires in general, statistics, and any clinical or health-outcome claim (reduces pressure ulcers,
+   prevents falls, improves recovery). Proof: an outside citation.
+o  other. The company's own advice, recommendations, comparisons between products, policies and practice
+   (delivery, servicing, training, returns), and anything that fits none of the above. Proof: a named person.
+
+When torn between c and e, a benefit stated as a medical or safety OUTCOME is e; a description of what a feature
+does mechanically is c. When torn between s and o, an instruction from the product's manual is s; general advice is o.
+
+You get numbered lines: number | product | attribute | statement. Reply with a JSON array and nothing else, one
+item per line: {"n": number, "k": "c" | "s" | "e" | "o"}."""
+KINDS = {"c": "company_statement", "s": "specification", "e": "external", "o": "other"}
+
+
+def classify(m, confirm):
+    c = db.connect(); tid = tenant_id(c, m)
+    rows = c.execute("""select f.id, coalesce(e.name, ''), coalesce(f.attribute, ''), f.statement from fact f left join entity e on e.id=f.entity_id
+                        where f.tenant_id=%s and f.kind is null and f.status <> 'retired' order by f.entity_id, f.id""", (tid,)).fetchall()
+    limit = int(sys.argv[sys.argv.index("--limit") + 1]) if "--limit" in sys.argv else None
+    batches = [rows[i:i + 70] for i in range(0, len(rows), 70)][:limit]
+    print(f"{len(rows)} facts without a kind, {len(batches)} batches to run, estimate ${len(batches) * 0.012:.2f}")
+    if not confirm or not rows:
+        print("nothing classified: add --confirm" if rows else "nothing to classify"); c.close(); return
+    spent, problems, done = 0.0, [], collections.Counter()
+    for bi, batch in enumerate(batches):
+        if spent > MAX_RUN:
+            problems.append("stopped at the spending cap"); break
+        text = "\n".join(f"{i} | {r[1][:50]} | {r[2]} | {squash(r[3])[:300]}" for i, r in enumerate(batch))
+        try:
+            txt, cost = llm(text, READER, CLASSIFY_SYSTEM, 2200); spent += cost
+        except Exception as e:
+            problems.append(f"batch {bi}: {type(e).__name__}"); continue
+        seen = set()
+        for it in parse_items(txt):
+            try:
+                i, k = int(it["n"]), KINDS[str(it["k"]).strip().lower()[:1]]
+                fid = batch[i][0]
+            except (KeyError, ValueError, IndexError, TypeError):
+                continue
+            if i in seen:
+                continue
+            seen.add(i); c.execute("update fact set kind=%s where id=%s", (k, fid)); done[k] += 1
+        if len(seen) < len(batch):
+            problems.append(f"batch {bi}: {len(batch) - len(seen)} facts left without a kind")
+        c.commit()
+    log_run(c, tid, "truth.classify", sum(done.values()), spent, problems); c.commit(); c.close()
+    print(f"CLASSIFY SUMMARY: {sum(done.values())} facts given a kind {dict(done)}, spent ${spent:.2f}, problems {len(problems)}")
+    for x in problems[:6]:
+        print("  problem:", x)
+
+
+def policy(m):
+    """Apply the company's verification policy: accept what it takes on its source, return what it no longer takes."""
+    c = db.connect(); tid = tenant_id(c, m)
+    r = c.execute("select apply_policy(%s)", (tid,)).fetchone()[0]
+    st = dict(c.execute("select status::text, count(*) from fact where tenant_id=%s group by 1", (tid,)).fetchall())
+    log_run(c, tid, "truth.policy", r["accepted"], 0, []); c.commit(); c.close()
+    print(f"POLICY SUMMARY: {r['accepted']} newly accepted, {r['returned_to_unverified']} returned to unverified; facts now {st}")
+
+
 # ------------------------------------------------------------------ recheck: has a new document answered an open question?
 
 RECHECK_SYSTEM = """You check whether a company's own documents already answer questions we were about to put to the company.
@@ -651,4 +725,4 @@ if __name__ == "__main__":
     step, m, ok = sys.argv[1], manifest(sys.argv[2]), "--confirm" in sys.argv
     {"load": lambda: load(m), "extract": lambda: extract(m, ok), "facts": lambda: facts(m), "conflicts": lambda: conflicts(m, ok),
      "gaps": lambda: gaps(m), "threads": lambda: threads(m, ok), "status": lambda: status(m), "export": lambda: export(m),
-     "recheck": lambda: recheck(m, ok), "kb": lambda: kb(m)}.get(step, lambda: sys.exit(__doc__))()
+     "recheck": lambda: recheck(m, ok), "kb": lambda: kb(m), "classify": lambda: classify(m, ok), "policy": lambda: policy(m)}.get(step, lambda: sys.exit(__doc__))()

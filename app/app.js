@@ -4,7 +4,14 @@
   var SUPA = "__SUPABASE_URL__", KEY = "__SUPABASE_KEY__", STORE = "vc.session";
   var $ = function (id) { return document.getElementById(id); };
   var views = ["v-loading", "v-signin", "v-sent", "v-home"];
-  function show(id) { views.forEach(function (v) { $(v).hidden = v !== id; }); $("signout").hidden = id !== "v-home"; }
+  function show(id) { views.forEach(function (v) { $(v).hidden = v !== id; }); $("acct").hidden = id !== "v-home"; document.body.classList.toggle("app", id === "v-home"); closeMenu(); }
+  function closeMenu() { $("acct-menu").hidden = true; $("acct-btn").setAttribute("aria-expanded", "false"); }
+  var acctGo = function () {};
+  $("acct-btn").addEventListener("click", function (e) { e.stopPropagation(); var open = $("acct-menu").hidden; $("acct-menu").hidden = !open; this.setAttribute("aria-expanded", open); });
+  document.addEventListener("click", function (e) { if (!$("acct").contains(e.target)) closeMenu(); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeMenu(); });
+  $("go-people").addEventListener("click", function () { closeMenu(); acctGo("People"); });
+  $("go-settings").addEventListener("click", function () { closeMenu(); acctGo("Settings"); });
   function load() { try { return JSON.parse(localStorage.getItem(STORE)); } catch (e) { return null; } }
   function save(s) { if (s) localStorage.setItem(STORE, JSON.stringify(s)); else localStorage.removeItem(STORE); }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -53,28 +60,29 @@
         return Promise.all([
           call("/rest/v1/agency?select=id,name", null, t),
           call("/rest/v1/agency_member?select=agency_id,is_admin,display_name&user_id=eq." + uid, null, t),
-          call("/rest/v1/tenant?select=id,name,agency_id&order=name", null, t),
+          call("/rest/v1/tenant?select=id,name,agency_id,verify_preset,accept_statements,accept_specifications,accept_other,confirmations_needed,agency_may_confirm&order=name", null, t),
           call("/rest/v1/member?select=tenant_id,display_name,is_admin,can_answer,can_verify,can_engage,can_approve&user_id=eq." + uid, null, t)
         ]);
       }).then(function (r) {
         var agencies = r[0].data || [], am = r[1].data || [], companies = r[2].data || [], mem = r[3].data || [];
         var name = ((am[0] && am[0].display_name) || (mem[0] && mem[0].display_name) || "").trim();
-        $("hello-name").textContent = name ? ", " + name + "." : ".";
-        var ag = am.map(function (m) { var a = agencies.filter(function (x) { return x.id === m.agency_id; })[0]; return a ? a.name + (m.is_admin ? " (agency admin)" : " (agency)") : null; }).filter(Boolean);
-        $("who").textContent = "Signed in as " + email + (ag.length ? " · " + ag.join(", ") : "") + ".";
+        var ag = am.map(function (m) { var a = agencies.filter(function (x) { return x.id === m.agency_id; })[0]; return a ? a.name : null; }).filter(Boolean);
+        $("acct-name").textContent = name || email.split("@")[0]; $("acct-initial").textContent = (name || email).charAt(0);
+        $("acct-email").textContent = email + (ag.length ? " · " + ag.join(", ") : "");
+        var nav = $("nav"); nav.textContent = ""; $("page-title").textContent = ""; $("go-people").hidden = $("go-settings").hidden = true;
         var box = $("panels"); box.textContent = "";
         if (!companies.length) {
+          $("page-title").textContent = "Welcome";
           var p = el("div", "panel"); p.appendChild(el("h2", null, "No access yet"));
           p.appendChild(el("p", null, ag.length ? "Your agency looks after no companies yet." : "This address is not attached to a company. Ask your admin to invite " + email + ", then sign in again.")); box.appendChild(p);
         } else {
-          $("v-home").classList.add("wide");
-          var me = { uid: uid, agencies: am.map(function (m) { return m.agency_id; }), mem: mem }, holder = el("div");
+          var me = { uid: uid, agencies: am.map(function (m) { return m.agency_id; }), mem: mem, agencyNames: ag }, holder = el("div"), navHolder = el("div");
           if (companies.length > 1) {
             var sel = document.createElement("select"); sel.className = "pick"; sel.setAttribute("aria-label", "Company");
             companies.forEach(function (c, i) { var o = el("option", null, c.name); o.value = i; sel.appendChild(o); });
-            sel.addEventListener("change", function () { holder.textContent = ""; workspace(companies[sel.value], me, holder); }); box.appendChild(sel);
+            sel.addEventListener("change", function () { holder.textContent = ""; navHolder.textContent = ""; workspace(companies[sel.value], me, holder, navHolder); }); nav.appendChild(sel);
           }
-          box.appendChild(holder); workspace(companies[0], me, holder);
+          nav.appendChild(navHolder); box.appendChild(holder); workspace(companies[0], me, holder, navHolder);
         }
         show("v-home");
       });
@@ -100,7 +108,7 @@
   }
   function people(c, uid, box) {
     var p = el("div", "panel"), list = el("div", "people"), msg = el("p", "note");
-    p.appendChild(el("h2", null, c.name + ": people")); p.appendChild(el("p", null, "Who is at this company. An admin can do everything and manage this list."));
+    p.appendChild(el("h2", null, "People at " + c.name)); p.appendChild(el("p", null, "Who is at this company. An admin can do everything and manage this list."));
     p.appendChild(list); p.appendChild(msg);
     function say(t, bad) { t = t || ""; if (t) { t = t.charAt(0).toUpperCase() + t.slice(1); if (!/[.!?]$/.test(t)) t += "."; } msg.textContent = t; msg.className = "note" + (bad ? " bad" : ""); }
     function twoClick(label, sure, act) {
@@ -175,26 +183,42 @@
   }
 
   // ---- The workspace: one company, its contradictions and its facts.
-  function workspace(c, me, box) {
+  function workspace(c, me, box, bar) {
     var m = me.mem.filter(function (x) { return x.tenant_id === c.id; })[0] || null, agency = me.agencies.indexOf(c.agency_id) >= 0;
-    var canAnswer = !!m && (m.is_admin || m.can_answer), canVerify = !!m && (m.is_admin || m.can_verify), manage = agency || (!!m && m.is_admin);
-    var wrap = el("div", "ws"), bar = el("div", "tabs"), pane = el("div", "pane"), names = {};
-    wrap.appendChild(el("h2", "ws-name", c.name)); bar.setAttribute("role", "tablist"); wrap.appendChild(bar); wrap.appendChild(pane); box.appendChild(wrap);
+    var manage = agency || (!!m && m.is_admin), asAgency = !m && agency;
+    // The company's policy says whether its agency may confirm and settle. When it may, it must say on whose word.
+    function canAnswer() { return m ? (m.is_admin || m.can_answer) : (agency && c.agency_may_confirm); }
+    function canVerify() { return m ? (m.is_admin || m.can_verify) : (agency && c.agency_may_confirm); }
+    var WKEY = "vc.word." + c.id;
+    function word() { return asAgency ? (sessionStorage.getItem(WKEY) || "").trim() : ""; }
+    function wordBar() {
+      if (!asAgency || !c.agency_may_confirm) return;
+      var w = el("div", "wordbar"), l = el("label", null, "On whose word are you recording this?"), i = document.createElement("input");
+      i.type = "text"; i.id = "w" + c.id; l.htmlFor = i.id; i.placeholder = "For example: Keith, call of 21 December"; i.value = sessionStorage.getItem(WKEY) || "";
+      i.addEventListener("input", function () { sessionStorage.setItem(WKEY, i.value); i.classList.remove("need"); });
+      w.appendChild(l); w.appendChild(i); w.appendChild(el("p", "hint", "You are signed in for the agency. Each thing you confirm is recorded as confirmed by the agency on this person's word.")); pane.appendChild(w);
+    }
+    function needWord() { if (!asAgency || word()) return false; var i = $("w" + c.id); if (i) { i.classList.add("need"); i.focus(); } return true; }
+    var pane = el("div", "pane"), names = {};
+    bar.appendChild(el("p", "co", c.name)); bar.appendChild(el("p", "co-sub", m ? (m.is_admin ? "Admin" : "User") : "Managed by " + (me.agencyNames[0] || "your agency"))); box.appendChild(pane);
     var T = "tenant_id=eq." + c.id;
     var tabs = [{ label: "Contradictions", open: conflicts, count: "/rest/v1/fact_conflict?select=id&" + T + "&resolved_at=is.null&limit=1" },
                 { label: "Unverified facts", open: function () { facts("draft"); }, count: "/rest/v1/fact?select=id&" + T + "&status=eq.draft&limit=1" },
-                { label: "Verified facts", open: function () { facts("verified"); }, count: "/rest/v1/fact?select=id&" + T + "&status=eq.verified&limit=1" }];
-    if (manage) tabs.push({ label: "People", open: function () { people(c, me.uid, pane); } });
+                { label: "Verified facts", open: function () { facts("verified"); }, count: "/rest/v1/fact?select=id&" + T + "&status=in.(verified,accepted)&limit=1" }];
+    // Account pages live in the menu at the top right, not in the left-hand panel.
+    if (manage) { tabs.push({ label: "People", account: true, open: function () { people(c, me.uid, pane); } }); tabs.push({ label: "Settings", title: "Verification settings", account: true, open: settings }); }
+    $("go-people").hidden = $("go-settings").hidden = !manage;
     tabs.forEach(function (t, i) {
-      t.btn = el("button", "tab", t.label); t.btn.type = "button"; t.btn.setAttribute("role", "tab"); t.n = el("span", "count", ""); t.btn.appendChild(t.n);
-      t.btn.addEventListener("click", function () { select(i); }); bar.appendChild(t.btn);
+      t.btn = el("button", "nav-item", t.label); t.btn.type = "button"; t.n = el("span", "count", ""); t.btn.appendChild(t.n);
+      t.btn.addEventListener("click", function () { select(i); }); if (!t.account) bar.appendChild(t.btn);
     });
-    function select(i) { tabs.forEach(function (t, j) { t.btn.classList.toggle("on", i === j); t.btn.setAttribute("aria-selected", i === j); }); pane.textContent = ""; tabs[i].open(); }
+    function select(i) { tabs.forEach(function (t, j) { t.btn.classList.toggle("on", i === j); if (i === j) t.btn.setAttribute("aria-current", "page"); else t.btn.removeAttribute("aria-current"); }); $("page-title").textContent = tabs[i].title || tabs[i].label; pane.textContent = ""; tabs[i].open(); window.scrollTo(0, 0); }
+    acctGo = function (label) { tabs.forEach(function (t, i) { if (t.label === label) select(i); }); };
     function counts() {
       tabs.forEach(function (t) { if (!t.count) return; authed(function (tk) { return call(t.count, { prefer: "count=exact" }, tk); }).then(function (r) { var n = (r.range.split("/")[1] || ""); t.n.textContent = n === "" || n === "*" ? "" : Number(n).toLocaleString("en-GB"); }).catch(function () {}); });
     }
     function notice(text) { pane.appendChild(el("p", "notice", text)); }
-    function readOnly(what) { return agency ? "You are signed in for the agency. Only someone at " + c.name + " can " + what + "." : "You can read these. Ask your admin if you need to " + what.replace("these", "them") + "."; }
+    function readOnly(what) { return asAgency ? c.name + " has not allowed its agency to " + what.replace(" these", "") + ". Only someone at the company can." : "You can read these. Ask your admin if you need to " + what.replace("these", "them") + "."; }
     function sources(f, into) {
       (f.fact_source || []).slice(0, 2).forEach(function (s) {
         var d = el("div", "src"); d.appendChild(el("span", "doc", s.document ? s.document.title : "Answer from the company"));
@@ -205,7 +229,7 @@
     function fail(x, fallback) { var t = (x && x.data && x.data.message) || fallback; t = t.charAt(0).toUpperCase() + t.slice(1); return /[.!?]$/.test(t) ? t : t + "."; }
 
     function conflicts() {
-      if (!canAnswer) notice(readOnly("settle these"));
+      if (!canAnswer()) notice(readOnly("settle these")); else wordBar();
       var F = "id,statement,status,fact_source(quote,document(title))";
       authed(function (tk) { return call("/rest/v1/fact_conflict?select=id,note,question(body),a:fact!fact_conflict_tenant_id_fact_a_fkey(" + F + "),b:fact!fact_conflict_tenant_id_fact_b_fkey(" + F + ")&" + T + "&resolved_at=is.null&order=id", null, tk); }).then(function (r) {
         var rows = r.data || [];
@@ -219,11 +243,11 @@
             var f = x[1] || {}, side = el("div", "side"); side.appendChild(el("span", "letter", x[0].toUpperCase()));
             side.appendChild(el("p", "stmt", f.statement || "")); if (f.status === "retired") side.appendChild(el("span", "tag quiet", "Already set aside"));
             sources(f, side);
-            if (canAnswer) { var b = el("button", "btn small", "This one is right"); b.type = "button"; b.addEventListener("click", function () { settle(x[0], ""); }); side.appendChild(b); }
+            if (canAnswer()) { var b = el("button", "btn small", "This one is right"); b.type = "button"; b.addEventListener("click", function () { settle(x[0], ""); }); side.appendChild(b); }
             pair.appendChild(side);
           });
           card.appendChild(pair);
-          if (canAnswer) {
+          if (canAnswer()) {
             var alt = el("div", "alt"), both = el("button", "linkish", "Both are right"), neither = el("button", "linkish", "Neither is right"), more = el("div", "more"), ta = document.createElement("textarea"), save = el("button", "btn small", "Save"), mode = "";
             both.type = neither.type = save.type = "button"; more.hidden = true; ta.rows = 2; more.appendChild(ta); more.appendChild(save);
             function open(md) { mode = md; more.hidden = false; ta.placeholder = md === "both" ? "Why both hold, for example different versions (optional)" : "What is the right answer? Write it as one plain sentence."; ta.focus(); }
@@ -233,8 +257,9 @@
           }
           card.appendChild(msg);
           function settle(choice, note) {
+            if (needWord()) { msg.textContent = "Say on whose word you are recording this, at the top of the page."; msg.className = "note bad"; return; }
             card.classList.add("busy");
-            authed(function (tk) { return call("/rest/v1/rpc/resolve_conflict", { method: "POST", body: { p_conflict: k.id, p_choice: choice, p_note: note } }, tk); }).then(function (x) {
+            authed(function (tk) { return call("/rest/v1/rpc/resolve_conflict", { method: "POST", body: { p_conflict: k.id, p_choice: choice, p_note: note, p_on_word_of: word() } }, tk); }).then(function (x) {
               card.classList.remove("busy");
               if (!x.ok) { msg.textContent = fail(x, "That could not be saved"); msg.className = "note bad"; return; }
               card.textContent = ""; card.classList.add("done"); card.appendChild(el("p", "note", "Settled. Thank you.")); counts();
@@ -245,50 +270,110 @@
       }).catch(function () {});
     }
 
-    function facts(status) {
-      var verified = status === "verified";
-      if (!canVerify) notice(readOnly(verified ? "change these" : "verify these"));
-      var tools = el("div", "tools"), prod = document.createElement("select"), find = document.createElement("input"), list = el("div", "facts"), foot = el("div", "foot"), more = el("button", "btn small", "Show more"), shown = 0, total = 0;
-      prod.setAttribute("aria-label", "Product"); prod.appendChild(el("option", null, "All products")); prod.firstChild.value = "";
+    var KIND = { company_statement: "Company statement", specification: "Specification", external: "Outside claim", other: "Advice or policy" };
+    function facts(tab) {
+      var verified = tab === "verified";
+      if (!canVerify()) notice(readOnly(verified ? "change these" : "confirm these")); else wordBar();
+      if (verified) pane.appendChild(el("p", "lead", "Facts that stand: confirmed by a person, or accepted from their source under this company's settings."));
+      else pane.appendChild(el("p", "lead", "Facts found in the documents that still need a person. Anything the settings accept from its source is already under Verified facts."));
+      var tools = el("div", "tools"), prod = document.createElement("select"), kind = document.createElement("select"), find = document.createElement("input"), list = el("div", "facts"), foot = el("div", "foot"), more = el("button", "btn small", "Show more"), shown = 0, total = 0;
+      function opt(sel, label, value) { var o = el("option", null, label); o.value = value; sel.appendChild(o); }
+      prod.setAttribute("aria-label", "Product"); opt(prod, "All products", "");
+      kind.setAttribute("aria-label", "Kind"); opt(kind, verified ? "All" : "All kinds", "");
+      if (verified) { opt(kind, "Confirmed by a person", "status=eq.verified"); opt(kind, "Accepted from source", "status=eq.accepted"); }
+      else { Object.keys(KIND).forEach(function (k) { opt(kind, KIND[k], "kind=eq." + k); }); opt(kind, "Not yet sorted", "kind=is.null"); }
       find.type = "search"; find.placeholder = "Search these facts"; find.setAttribute("aria-label", "Search"); more.type = "button";
-      tools.appendChild(prod); tools.appendChild(find); pane.appendChild(tools); pane.appendChild(list); foot.appendChild(more); pane.appendChild(foot);
+      tools.appendChild(prod); tools.appendChild(kind); tools.appendChild(find); pane.appendChild(tools); pane.appendChild(list); foot.appendChild(more); pane.appendChild(foot);
       authed(function (tk) { return Promise.all([call("/rest/v1/entity?select=id,name&" + T + "&status=in.(active,proposed)&order=name", null, tk), call("/rest/v1/member?select=user_id,display_name,email&" + T, null, tk)]); }).then(function (r) {
-        (r[0].data || []).forEach(function (e) { var o = el("option", null, e.name); o.value = e.id; prod.appendChild(o); });
+        (r[0].data || []).forEach(function (e) { opt(prod, e.name, e.id); });
         (r[1].data || []).forEach(function (p) { names[p.user_id] = p.display_name || p.email; });
       }).catch(function () {});
       function load(reset) {
         if (reset) { shown = 0; list.textContent = ""; }
-        var q = "/rest/v1/fact?select=id,statement,verified_by,verified_at,entity(name),fact_source(quote,document(title))&" + T + "&status=eq." + status + (prod.value ? "&entity_id=eq." + prod.value : "");
+        var q = "/rest/v1/fact?select=id,statement,status,kind,verified_by,verified_at,accepted_at,agency_confirmed_by,on_word_of,entity(name),fact_source(quote,document(title))&" + T
+              + "&status=" + (verified ? "in.(verified,accepted)" : "eq.draft") + (prod.value ? "&entity_id=eq." + prod.value : "") + (kind.value ? "&" + kind.value : "");
         var term = find.value.trim().replace(/[*(),%]/g, " "); if (term) q += "&statement=ilike.*" + encodeURIComponent(term) + "*";
-        q += "&order=" + (verified ? "verified_at.desc" : "entity_id,attribute,id") + "&limit=25&offset=" + shown;
+        q += "&order=" + (verified ? "verified_at.desc.nullslast,entity_id,id" : "entity_id,attribute,id") + "&limit=25&offset=" + shown;
         more.disabled = true;
         authed(function (tk) { return call(q, { prefer: "count=exact" }, tk); }).then(function (r) {
           var rows = r.data || []; total = Number(r.range.split("/")[1]) || 0;
-          if (reset && !rows.length) list.appendChild(el("p", "empty", verified ? "Nothing verified yet. A fact moves here when someone at the company confirms it." : "Nothing here matches."));
+          if (reset && !rows.length) list.appendChild(el("p", "empty", verified ? "Nothing here yet." : "Nothing here needs a person."));
           rows.forEach(row); shown += rows.length; more.disabled = false; more.hidden = shown >= total;
         }).catch(function () { more.disabled = false; });
       }
+      function day(t) { return new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }); }
       function row(f) {
         var d = el("div", "fact"), body = el("div"), act = el("div", "acts"), msg = el("span", "note");
-        body.appendChild(el("p", "stmt", f.statement)); body.appendChild(el("span", "ent", f.entity ? f.entity.name : "")); sources(f, body);
-        if (verified && f.verified_at) body.appendChild(el("span", "by", "Verified by " + (names[f.verified_by] || "a colleague") + ", " + new Date(f.verified_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })));
-        function change(bodyJson, label) {
+        body.appendChild(el("p", "stmt", f.statement)); body.appendChild(el("span", "ent", f.entity ? f.entity.name : ""));
+        if (f.kind) body.appendChild(el("span", "ent kind", KIND[f.kind]));
+        sources(f, body);
+        if (f.status === "verified") body.appendChild(el("span", "by", f.verified_by ? "Confirmed by " + (names[f.verified_by] || "a colleague") + ", " + day(f.verified_at) : "Confirmed by the agency on the word of " + f.on_word_of + ", " + day(f.verified_at)));
+        if (f.status === "accepted") body.appendChild(el("span", "by", "Accepted from its source" + (f.accepted_at ? ", " + day(f.accepted_at) : "")));
+        function finish(label) { d.textContent = ""; d.classList.add("done"); d.appendChild(el("span", "note", label)); total -= 1; shown -= 1; counts(); }
+        function bad(x, fallback) { msg.textContent = fail(x, fallback); msg.className = "note bad"; }
+        function rpc(fn, args, after) {
           d.classList.add("busy");
-          authed(function (tk) { return call("/rest/v1/fact?id=eq." + f.id, { method: "PATCH", body: bodyJson, prefer: "return=representation" }, tk); }).then(function (x) {
-            d.classList.remove("busy");
-            if (x.ok && x.data && x.data.length) { d.textContent = ""; d.classList.add("done"); d.appendChild(el("span", "note", label)); total -= 1; shown -= 1; counts(); }
-            else { msg.textContent = fail(x, "That change was not allowed"); msg.className = "note bad"; }
-          }).catch(function () { d.classList.remove("busy"); });
+          authed(function (tk) { return call("/rest/v1/rpc/" + fn, { method: "POST", body: args }, tk); }).then(function (x) { d.classList.remove("busy"); if (x.ok) after(x.data); else bad(x, "That change was not allowed"); }).catch(function () { d.classList.remove("busy"); });
         }
         function button(label, cls, fn) { var b = el("button", cls, label); b.type = "button"; b.addEventListener("click", fn); act.appendChild(b); }
-        if (!verified && canVerify) button("Correct", "btn small", function () { change({ status: "verified", verified_by: me.uid, verified_at: new Date().toISOString() }, "Verified."); });
-        if (!verified && (canVerify || manage)) button("Wrong", "linkish", function () { change({ status: "retired" }, "Set aside."); });
-        if (verified && canVerify) button("Undo", "linkish", function () { change({ status: "draft", verified_by: null, verified_at: null }, "Moved back to unverified."); });
+        function confirmIt() {
+          if (needWord()) { msg.textContent = "Say on whose word, at the top of the page."; msg.className = "note bad"; return; }
+          rpc("confirm_fact", { p_fact: f.id, p_on_word_of: word() }, function (res) { if (res === "verified") finish(verified ? "Confirmed." : "Verified."); else { msg.textContent = fail({ data: { message: res } }, ""); msg.className = "note"; } });
+        }
+        function wrong() {
+          d.classList.add("busy");
+          authed(function (tk) { return call("/rest/v1/fact?id=eq." + f.id, { method: "PATCH", body: { status: "retired" }, prefer: "return=representation" }, tk); }).then(function (x) { d.classList.remove("busy"); if (x.ok && x.data && x.data.length) finish("Set aside."); else bad(x, "That change was not allowed"); }).catch(function () { d.classList.remove("busy"); });
+        }
+        if (f.status !== "verified" && canVerify()) button(f.status === "accepted" ? "Confirm" : "Correct", f.status === "accepted" ? "linkish" : "btn small", confirmIt);
+        if (f.status !== "verified" && (canVerify() || manage)) button("Wrong", "linkish", wrong);
+        if (f.status === "verified" && canVerify()) button("Undo", "linkish", function () { rpc("unconfirm_fact", { p_fact: f.id }, function () { finish("Moved back to unverified."); }); });
         act.appendChild(msg); d.appendChild(body); d.appendChild(act); list.appendChild(d);
       }
       var timer; find.addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(function () { load(true); }, 350); });
-      prod.addEventListener("change", function () { load(true); }); more.addEventListener("click", function () { load(false); });
+      prod.addEventListener("change", function () { load(true); }); kind.addEventListener("change", function () { load(true); }); more.addEventListener("click", function () { load(false); });
       load(true);
+    }
+
+    // ---- Settings: how much proof this company asks for.
+    var PRESETS = [["light", "Light", "What your website and documents say is taken as stated. Suits a small firm or a consultancy."],
+                   ["standard", "Standard", "Website statements and manufacturer specifications are taken as stated. Advice and policy need one person to confirm."],
+                   ["strict", "Strict", "Nothing is taken as stated. Every fact needs two people at the company, and the agency cannot confirm."],
+                   ["advanced", "Advanced", "Set each rule yourself."]];
+    var RULES = [["accept_statements", "Accept company statements as the website and documents give them"],
+                 ["accept_specifications", "Accept specifications from manufacturer documents"],
+                 ["accept_other", "Accept everything else as stated, including advice and policy"],
+                 ["agency_may_confirm", "Allow the agency to confirm and update facts, on a named person's word"]];
+    function settings() {
+      var p = el("div", "panel"), msg = el("p", "note"), adv = el("div", "adv"), boxes = {}, two = document.createElement("input"), chosen = c.verify_preset;
+      p.appendChild(el("h2", null, "How facts are verified")); p.appendChild(el("p", null, "Choose how much proof " + c.name + " asks for before a fact counts as verified."));
+      var cards = el("div", "presets");
+      PRESETS.forEach(function (x) {
+        var l = el("label", "preset"), i = document.createElement("input"); i.type = "radio"; i.name = "preset" + c.id; i.value = x[0]; i.checked = x[0] === chosen;
+        l.appendChild(i); var t = el("span"); t.appendChild(el("b", null, x[1])); t.appendChild(el("small", null, x[2])); l.appendChild(t); cards.appendChild(l);
+        i.addEventListener("change", function () { chosen = x[0]; adv.hidden = chosen !== "advanced"; });
+      });
+      p.appendChild(cards);
+      RULES.forEach(function (r) { var l = el("label"), i = document.createElement("input"); i.type = "checkbox"; i.checked = !!c[r[0]]; l.appendChild(i); l.appendChild(document.createTextNode(r[1])); adv.appendChild(l); boxes[r[0]] = i; });
+      var l2 = el("label"); two.type = "checkbox"; two.checked = c.confirmations_needed === 2; l2.appendChild(two); l2.appendChild(document.createTextNode("Ask for two people to confirm each fact")); adv.appendChild(l2);
+      adv.hidden = chosen !== "advanced"; p.appendChild(adv);
+      p.appendChild(el("p", "hint", "In every setting: a contradiction between two of your own documents always needs a person, and a claim about the outside world always needs a citation."));
+      var save = el("button", "btn", "Save and apply"); save.type = "button"; p.appendChild(save); p.appendChild(msg); pane.appendChild(p);
+      save.addEventListener("click", function () {
+        var body = { verify_preset: chosen };
+        if (chosen === "advanced") { RULES.forEach(function (r) { body[r[0]] = boxes[r[0]].checked; }); body.confirmations_needed = two.checked ? 2 : 1; }
+        save.disabled = true; msg.className = "note"; msg.textContent = "Applying…";
+        authed(function (tk) {
+          return call("/rest/v1/tenant?id=eq." + c.id, { method: "PATCH", body: body, prefer: "return=representation" }, tk).then(function (x) {
+            if (!x.ok || !x.data || !x.data.length) throw x;
+            Object.assign(c, x.data[0]);
+            return call("/rest/v1/rpc/apply_policy", { method: "POST", body: { p_tenant: c.id } }, tk);
+          });
+        }).then(function (x) {
+          save.disabled = false; if (!x.ok) throw x;
+          RULES.forEach(function (r) { boxes[r[0]].checked = !!c[r[0]]; }); two.checked = c.confirmations_needed === 2;
+          msg.textContent = "Saved. " + Number(x.data.accepted).toLocaleString("en-GB") + " facts newly accepted from their source, " + Number(x.data.returned_to_unverified).toLocaleString("en-GB") + " returned to unverified."; counts();
+        }).catch(function (x) { save.disabled = false; msg.textContent = fail(x, "Those settings could not be saved"); msg.className = "note bad"; });
+      });
     }
     counts(); select(0);
   }
