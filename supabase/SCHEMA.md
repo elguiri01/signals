@@ -70,3 +70,20 @@ publication and a posted reply each need a company member with the matching swit
 the name recorded must be their own. An agency's person can never be a member of a company it looks after.
 `tools/test_accounts.py` tries 54 cases on the real database and rolls back. `tools/accounts.py` creates agencies
 and invitations from the droplet.
+
+## Verification policy (migrations 20261224090000, 20261224120000, 20261224120100)
+
+- `tenant.verify_preset` (light, standard, strict, advanced) and five settings a trigger fixes for the named
+  presets: `accept_statements`, `accept_specifications`, `accept_other`, `confirmations_needed` (1 or 2),
+  `agency_may_confirm`.
+- `fact.kind` (company_statement, specification, external, other; null until classified by
+  `tools/truth.py classify`). `fact.status` gains `accepted`. `fact.accepted_at`, `fact.agency_confirmed_by`,
+  `fact.on_word_of`. A verified fact names a company member, or an agency person plus whose word.
+- `fact_confirmation` holds one row per person per fact, so a strict company can ask for two.
+- `answer.answered_by` may be null when `recorded_by_agency` and `on_word_of` are set.
+- `may_act(tenant, user, perm)` returns member, agency or null. The agency counts only when the company allows it.
+- Functions, all security definer, callable only when signed in (or by the service):
+  `apply_policy(tenant)`, `confirm_fact(fact, on_word_of)`, `unconfirm_fact(fact)`,
+  `resolve_conflict(conflict, choice, note, on_word_of)`.
+- A fact becomes `accepted` only inside `apply_policy`; a direct update is refused by trigger.
+- Tests: `tools/test_settle.py` (27 cases), `tools/test_accounts.py` (54), all rolled back.

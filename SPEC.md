@@ -87,9 +87,10 @@ shown to ordinary users; how long skipped-file names are kept; whether the scree
 | User | A person at the company | What the four switches allow |
 
 - **A company can sign up without an agency.** There is no built-in house agency.
-- **An agency person cannot answer a question.** Nor verify a fact, approve or publish an article, or be recorded
-  as having replied on a forum. They can sort threads and tune the tracker. "Verified by the company" has to mean
-  the company. The database enforces this, including for our own workers.
+- **An agency person speaks for a company only on a named person's word, and only if the company allows it**
+  (changed 2026-12-24; see "How facts are verified"). That covers answering a question and confirming a fact.
+  An agency person still cannot approve or publish an article, or be recorded as having replied on a forum.
+  They can sort threads and tune the tracker. The database enforces this, including for our own workers.
 - **Four switches for a user**: answer questions; verify facts; mark and reply to forum threads; approve content
   for publishing.
 - **Sign-in is an emailed link**, no password. SMS sign-in may be added later.
@@ -105,6 +106,47 @@ shown to ordinary users; how long skipped-file names are kept; whether the scree
 **If billing is handled by the agency, the company sees only Users.** Billing, invoices and subscription then
 belong to the agency's account. Not built; nothing in the schema records who pays yet. It needs one field on the
 company (who is billed: the company or its agency) and a payment provider, which is a decision still to make.
+
+## How facts are verified (2026-12-24)
+
+Adrian, 2026-12-24. This replaces "an agency person can never answer". What really happens is a conversation:
+the client talks, the agency takes notes and updates. A small company does not want 5,000 facts to tick.
+
+**A fact has a kind, and each kind has a natural proof.**
+
+| Kind | Example | What makes it good |
+|---|---|---|
+| Company statement | "We install double-glazed windows" | The company's own website or documents |
+| Specification | A safe working load | The manufacturer's brochure or manual (a PDF) |
+| Outside claim | A figure from a government report, a health outcome | A citation, always. Never automatic |
+| Advice or policy | Recommendations, delivery, servicing | A named person |
+
+**Two statuses that stand.** *Accepted*: taken on the strength of its source under the company's settings, no
+person involved. *Verified*: confirmed by a named person. The screens show which, and never blur them.
+
+**Three standard settings and an advanced one**, chosen by the company admin or set by its agency.
+
+| | Light | Standard (default) | Strict |
+|---|---|---|---|
+| Suits | A consultancy, a small firm | Most companies | Pharmaceutical, regulated |
+| Company statements | Accepted | Accepted | Need a person |
+| Specifications from a manufacturer document | Accepted | Accepted | Need a person |
+| Everything else | Accepted | One person | Two people |
+| Agency may confirm and update | Yes | Yes | No |
+
+Advanced sets each row separately. A re-check period for facts that go out of date is not built.
+
+**Rules that hold in every setting.**
+
+- A contradiction always needs a person. Nothing in an unsettled contradiction is ever accepted.
+- An outside claim is never accepted automatically.
+- When the agency confirms a fact or settles a contradiction, it must say on whose word: "Keith, call of
+  21 December". The record reads "confirmed by the agency on the word of ...", never just "verified".
+- Tightening the setting moves accepted facts back to unverified. Facts a person confirmed are not touched.
+
+**Signed-in layout** (Adrian, 2026-12-24: "standard and intuitive"). Service sections in a left-hand panel
+(Contradictions, Unverified facts, Verified facts, more as they arrive). Account items in a menu at the top
+right (People, Verification settings, Sign out; billing will go here).
 
 ## Not decided
 
