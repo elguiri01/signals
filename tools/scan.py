@@ -13,7 +13,7 @@ import collections, html, json, pathlib, re, sys, time, urllib.robotparser
 from html.parser import HTMLParser
 import requests
 
-UA = "FontaveraBot/0.1 (+https://fontavera.com; site scan run for the site owner)"
+UA = "VeroContextBot/0.1 (+https://verocontext.com; site scan run for the site owner)"
 SKIP_TAGS = {"script", "style", "noscript", "svg", "nav", "header", "footer", "form", "template", "iframe", "select", "button"}
 BLOCK = {"p", "div", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "br", "section", "article", "td", "th", "dt", "dd", "figcaption", "blockquote"}
 

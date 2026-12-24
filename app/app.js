@@ -289,7 +289,7 @@
       function opt(sel, label, value) { var o = el("option", null, label); o.value = value; sel.appendChild(o); }
       prod.setAttribute("aria-label", "Product"); opt(prod, "All products", "");
       kind.setAttribute("aria-label", "Kind"); opt(kind, verified ? "All" : "All kinds", "");
-      if (verified) { opt(kind, "Confirmed by a person", "status=eq.verified"); opt(kind, "Accepted from source", "status=eq.accepted"); }
+      if (verified) { opt(kind, "Confirmed by a person", "status=eq.verified"); opt(kind, "Accepted from a document", "status=eq.accepted&accepted_on=eq.document"); opt(kind, "Accepted from the website only", "status=eq.accepted&accepted_on=eq.website"); }
       else { Object.keys(KIND).forEach(function (k) { opt(kind, KIND[k], "kind=eq." + k); }); opt(kind, "Not yet sorted", "kind=is.null"); }
       find.type = "search"; find.placeholder = "Search these facts"; find.setAttribute("aria-label", "Search"); more.type = "button";
       tools.appendChild(prod); tools.appendChild(kind); tools.appendChild(find); pane.appendChild(tools); pane.appendChild(list); foot.appendChild(more); pane.appendChild(foot);
@@ -299,7 +299,7 @@
       }).catch(function () {});
       function load(reset) {
         if (reset) { shown = 0; list.textContent = ""; }
-        var q = "/rest/v1/fact?select=id,statement,status,kind,verified_by,verified_at,accepted_at,agency_confirmed_by,on_word_of,entity(name),fact_source(quote,document(title))&" + T
+        var q = "/rest/v1/fact?select=id,statement,status,kind,verified_by,verified_at,accepted_at,accepted_on,agency_confirmed_by,on_word_of,entity(name),fact_source(quote,document(title))&" + T
               + "&status=" + (verified ? "in.(verified,accepted)" : "eq.draft") + (prod.value ? "&entity_id=eq." + prod.value : "") + (kind.value ? "&" + kind.value : "");
         var term = find.value.trim().replace(/[*(),%]/g, " "); if (term) q += "&statement=ilike.*" + encodeURIComponent(term) + "*";
         q += "&order=" + (verified ? "verified_at.desc.nullslast,entity_id,id" : "entity_id,attribute,id") + "&limit=25&offset=" + shown;
@@ -317,7 +317,7 @@
         if (f.kind) body.appendChild(el("span", "ent kind", KIND[f.kind]));
         sources(f, body);
         if (f.status === "verified") body.appendChild(el("span", "by", f.verified_by ? "Confirmed by " + (names[f.verified_by] || "a colleague") + ", " + day(f.verified_at) : "Confirmed by the agency on the word of " + f.on_word_of + ", " + day(f.verified_at)));
-        if (f.status === "accepted") body.appendChild(el("span", "by", "Accepted from its source" + (f.accepted_at ? ", " + day(f.accepted_at) : "")));
+        if (f.status === "accepted") body.appendChild(el("span", "by" + (f.accepted_on === "website" ? " web" : ""), (f.accepted_on === "website" ? "Accepted from the website only, no manufacturer document found" : "Accepted from its source") + (f.accepted_at ? ", " + day(f.accepted_at) : "")));
         function finish(label) { d.textContent = ""; d.classList.add("done"); d.appendChild(el("span", "note", label)); total -= 1; shown -= 1; counts(); }
         function bad(x, fallback) { msg.textContent = fail(x, fallback); msg.className = "note bad"; }
         function rpc(fn, args, after) {

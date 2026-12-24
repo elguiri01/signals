@@ -130,11 +130,15 @@ person involved. *Verified*: confirmed by a named person. The screens show which
 |---|---|---|---|
 | Suits | A consultancy, a small firm | Most companies | Pharmaceutical, regulated |
 | Company statements | Accepted | Accepted | Need a person |
-| Specifications from a manufacturer document | Accepted | Accepted | Need a person |
+| Specifications | Accepted | Accepted | Need a person |
 | Everything else | Accepted | One person | Two people |
 | Agency may confirm and update | Yes | Yes | No |
 
 Advanced sets each row separately. A re-check period for facts that go out of date is not built.
+
+**Specifications found only on the website** (Adrian, 2026-12-24, "middle path"). Accepted where the setting
+accepts specifications, but marked "from the website only, no manufacturer document found". When a document
+later disagrees it becomes a contradiction, which needs a person.
 
 **Rules that hold in every setting.**
 
