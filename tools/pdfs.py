@@ -14,6 +14,8 @@ import requests
 UA = "VeroContextBot/0.1 (+https://verocontext.com; document scan run for the site owner)"
 MAX_BYTES = 40 * 1024 * 1024
 HERE = pathlib.Path(__file__).parent
+import pypdf
+LIB = str(pathlib.Path(pypdf.__file__).parent.parent)
 
 
 def main():
@@ -54,7 +56,7 @@ def main():
             time.sleep(delay)
         size += f.stat().st_size
         try:
-            p = subprocess.run([sys.executable, "-I", str(HERE / "pdf_text.py"), str(f)], capture_output=True, text=True, timeout=120)
+            p = subprocess.run([sys.executable, "-I", str(HERE / "pdf_text.py"), str(f), LIB], capture_output=True, text=True, timeout=120)
             got = json.loads(p.stdout) if p.returncode == 0 else None
         except (subprocess.TimeoutExpired, ValueError):
             got = None

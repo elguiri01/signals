@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""pdf_text.py FILE.pdf -- print a PDF's text as JSON {pages, text}. Run with python3 -I: the file is untrusted.
+"""pdf_text.py FILE.pdf [LIBDIR] -- print a PDF's text as JSON {pages, text}. Run with python3 -I: the file is untrusted.
 Text only: no scripts, attachments or links are followed. Gives up on a file over 400 pages."""
 import json, sys
+if len(sys.argv) > 2:
+    sys.path.append(sys.argv[2])     # where pypdf is installed: isolated mode hides the user site directory
 from pypdf import PdfReader
 r = PdfReader(sys.argv[1])
 if r.is_encrypted:
