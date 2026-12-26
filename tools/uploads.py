@@ -59,7 +59,9 @@ def read_one(c, u, work):
         if why:
             return "held", why, None                           # the text is dropped here: it is not stored or sent anywhere
     h = hashlib.sha256(body.encode()).hexdigest()
-    same = c.execute("select title from document where tenant_id=%s and content_hash=%s and gone_at is null", (tid, h)).fetchone()
+    # The same document read by a different tool differs in spacing, so compare letters and digits only.
+    same = c.execute("""select title from document where tenant_id=%s and gone_at is null
+                        and md5(left(regexp_replace(lower(body), '[^a-z0-9]', '', 'g'), 20000)) = md5(left(regexp_replace(lower(%s), '[^a-z0-9]', '', 'g'), 20000)) limit 1""", (tid, body)).fetchone()
     if same:
         return "failed", f"we already hold this document as \"{same[0]}\"", None
     title = re.sub(r"\.[A-Za-z0-9]{2,5}$", "", name)[:200]
