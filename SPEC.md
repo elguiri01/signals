@@ -331,3 +331,15 @@ Documents -> facts -> product pages and `product_point` (customer problem, benef
   signals.galenahall.co.uk still runs from the same data.
 - Run order for a rebuild: context.py build, pain_queries.py, discover.py --run, tracker.py extract, dash.py screen,
   forum_rules.py, tracker_sync.py, tracker_story.py. Only sync and story run daily; the searches are run by hand.
+
+## Fact verification pass (26 December 2026)
+
+`tools/verify_facts.py COMPANY --confirm`, run after classify and before policy. Claude Sonnet is shown each accepted
+or draft fact beside about 500 characters of the document around its quote and gives ok, wrong_measure, wrong_value,
+wrong_product, not_stated or unclear. Every failure gets a second opinion from a separate call that is told checkers
+over-fail; a fact is sent back only when both agree. wrong_measure between physical measures corrects the attribute and
+the fact stands (`relabelled`). Results in `fact.check_result`, `check_note`, `checked_at`. `apply_policy` will not
+accept a fact whose check failed; a person confirming or correcting it overrides. Facts a person verified are never
+touched. App: Unverified facts has the filter "Our check found a problem" and shows the reason on the row.
+The first design failed about a third of facts, mostly for being filed against a parent product; see the prompt for
+what was changed. Cost about 0.15 cents a fact.

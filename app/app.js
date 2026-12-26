@@ -314,7 +314,8 @@
       prod.setAttribute("aria-label", "Product"); opt(prod, "All products", "");
       kind.setAttribute("aria-label", "Kind"); opt(kind, verified ? "All" : "All kinds", "");
       if (verified) { opt(kind, "Confirmed by a person", "status=eq.verified"); opt(kind, "Accepted from a document", "status=eq.accepted&accepted_on=eq.document"); opt(kind, "Accepted from the website only", "status=eq.accepted&accepted_on=eq.website"); }
-      else { Object.keys(KIND).forEach(function (k) { opt(kind, KIND[k], "kind=eq." + k); }); opt(kind, "Not yet sorted", "kind=is.null"); }
+      else { opt(kind, "Our check found a problem", "check_result=in.(wrong_value,wrong_product,not_stated)"); Object.keys(KIND).forEach(function (k) { opt(kind, KIND[k], "kind=eq." + k); }); opt(kind, "Not yet sorted", "kind=is.null"); }
+      if (!verified && route().sub === "check") kind.value = "check_result=in.(wrong_value,wrong_product,not_stated)";
       find.type = "search"; find.placeholder = "Search these facts"; find.setAttribute("aria-label", "Search"); more.type = "button";
       tools.appendChild(prod); tools.appendChild(kind); tools.appendChild(find); pane.appendChild(tools); pane.appendChild(list); foot.appendChild(more); pane.appendChild(foot);
       authed(function (tk) { return Promise.all([call("/rest/v1/entity?select=id,name&" + T + "&status=in.(active,proposed)&order=name", null, tk), call("/rest/v1/member?select=user_id,display_name,email&" + T, null, tk)]); }).then(function (r) {
@@ -323,7 +324,7 @@
       }).catch(function () {});
       function load(reset) {
         if (reset) { shown = 0; list.textContent = ""; }
-        var q = "/rest/v1/fact?select=id,statement,status,kind,verified_by,verified_at,accepted_at,accepted_on,internal,agency_confirmed_by,on_word_of,entity(name),fact_source(quote,document(title))&" + T
+        var q = "/rest/v1/fact?select=id,statement,status,kind,verified_by,verified_at,accepted_at,accepted_on,internal,agency_confirmed_by,on_word_of,check_result,check_note,entity(name),fact_source(quote,document(title))&" + T
               + "&status=" + (verified ? "in.(verified,accepted)" : "eq.draft") + (prod.value ? "&entity_id=eq." + prod.value : "") + (kind.value ? "&" + kind.value : "");
         var term = find.value.trim().replace(/[*(),%]/g, " "); if (term) q += "&statement=ilike.*" + encodeURIComponent(term) + "*";
         q += "&order=" + (verified ? "verified_at.desc.nullslast,entity_id,id" : "entity_id,attribute,id") + "&limit=25&offset=" + shown;
@@ -339,6 +340,8 @@
         var d = el("div", "fact"), body = el("div"), act = el("div", "acts"), msg = el("span", "note");
         body.appendChild(el("p", "stmt", f.statement)); body.appendChild(el("span", "ent", f.entity ? f.entity.name : ""));
         if (f.kind) body.appendChild(el("span", "ent kind", KIND[f.kind]));
+        var CK = { wrong_value: "Our check: this does not match the document", wrong_product: "Our check: the document gives this for a different product", not_stated: "Our check: the document does not say this", relabelled: "Our check moved this to the right measure", unclear: "Our check could not tell from the passage" };
+        if (CK[f.check_result] && (f.status === "draft" || f.check_result !== "unclear")) { var ck = el("p", "ckflag" + (f.status === "draft" && f.check_result !== "relabelled" && f.check_result !== "unclear" ? " bad" : ""), CK[f.check_result] + (f.check_note ? ". " + f.check_note : "")); body.appendChild(ck); }
         if (f.internal) body.appendChild(el("span", "ent kind int", "Internal: from an uploaded document"));
         sources(f, body);
         if (f.status === "verified") body.appendChild(el("span", "by", f.verified_by ? "Confirmed by " + (names[f.verified_by] || "a colleague") + ", " + day(f.verified_at) : "Confirmed by the agency on the word of " + f.on_word_of + ", " + day(f.verified_at)));
@@ -1027,12 +1030,14 @@
       ],
       "notes": [
        "Which facts land here depends on Verification settings. On Standard, website statements and manufacturer specifications are accepted as stated, and advice and policy need one person.",
-       "If you can read this page but not confirm, ask your admin for permission."
+       "If you can read this page but not confirm, ask your admin for permission.",
+       "Every fact is checked twice by us against the passage it came from. One that fails is sent here with the reason, for example a figure that does not match the document. Pick Our check found a problem in the filter to see these first, then correct the fact or retire it."
       ],
       "why": [
        "Only the facts that need a human eye are put in front of you. Everything your settings accept is handled already.",
        "Each confirmation takes a click and is recorded with your name, so there is a clear trail.",
-       "The more you confirm, the more your team and your published content can rely on."
+       "The more you confirm, the more your team and your published content can rely on.",
+       "Mistakes made by our own reading are caught before they reach a product page, and shown to you with the reason."
       ]
      },
      {
@@ -1075,7 +1080,8 @@
       ],
       "notes": [
        "Accepted from the website only means we found the figure on your website but not in a manufacturer's document.",
-       "A fact marked Internal came only from a document you uploaded."
+       "A fact marked Internal came only from a document you uploaded.",
+       "A fact accepted from a document has passed our second check against the passage it came from. It has still not been confirmed by a person."
       ],
       "why": [
        "This is the list you can stand behind: every fact with its source and who confirmed it.",
