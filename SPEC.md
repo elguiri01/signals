@@ -173,8 +173,19 @@ Deciding records the outcome only: it does not change our fact and nothing is se
 First run on Lisclare: 99 pages on 11 followed sites, 72 read, 27 not (PDFs, 401/404, one site refusing), 9
 differences. The check is not stable between runs: a 11 kg against 13.3 kg mattress weight and a 222 kg against
 254 kg load limit were proposed on the first pass and dropped on the stricter second.
-**Not built:** acting on "Ours is wrong" (reopening the fact); a list of corrections to send to each site; reading
-outside PDFs. Only the first 40
+**Outcomes (built 2026-12-27).** "Ours is wrong" asks for the right statement, retires our fact and puts the new
+statement in its place resting on the person's answer, confirmed under the company's policy (the same path as
+"Neither is right" on an internal contradiction); it cannot be decided again. "Their site is wrong" adds the item to
+**To raise with sites**: one list a site, a plain note to copy, and "Mark as raised". We never contact the site.
+**Not built:** checking later whether the outside site corrected its page; reading outside PDFs.
+
+### Help (built 2026-12-27; Adrian)
+
+"Help" in the header, left of the account menu, opens an index at `#/help` with one page of instructions for each
+page or tab (`#/help/<slug>`): what it is for, how to use it, good to know, and a button to open the page. The text
+lives in `HELP` in `app/app.js`. **Every new page or tab gets a Help page in the same change.** Each has a space
+for a short video; Adrian will record Looms. Setting `video` to a Loom address shows a link today; embedding the
+player needs `frame-src https://www.loom.com` added to the worker's content security policy. Only the first 40
 products are searched. ChatGPT, Gemini and Perplexity citations are not asked for yet (Google AI Overview only).
 
 ## How facts are verified (2026-12-24)

@@ -16,6 +16,7 @@
   $("acct-btn").addEventListener("click", function (e) { e.stopPropagation(); var open = $("acct-menu").hidden; $("acct-menu").hidden = !open; this.setAttribute("aria-expanded", open); });
   document.addEventListener("click", function (e) { if (!$("acct").contains(e.target)) closeMenu(); });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeMenu(); });
+  $("go-help").addEventListener("click", function (e) { e.preventDefault(); closeMenu(); setRoute("help", ""); routeGo(); });
   $("go-people").addEventListener("click", function () { closeMenu(); acctGo("People"); });
   $("go-settings").addEventListener("click", function () { closeMenu(); acctGo("Settings"); });
   function load() { try { return JSON.parse(localStorage.getItem(STORE)); } catch (e) { return null; } }
@@ -224,6 +225,7 @@
                 { label: "Content Planner", open: soon("Recommendations for your website, drawn from what people are asking and what your content does not yet answer.") }];
     // Account pages live in the menu at the top right, not in the left-hand panel.
     if (manage) { tabs.push({ label: "People", account: true, open: function () { people(c, me.uid, pane); } }); tabs.push({ label: "Settings", title: "Verification settings", account: true, open: settings }); }
+    tabs.push({ label: "Help", account: true, anyone: true, open: helpPage });
     $("go-people").hidden = $("go-settings").hidden = !manage;
     var heads = {};
     tabs.forEach(function (t, i) {
@@ -235,7 +237,7 @@
     });
     function select(i, quiet) { tabs.forEach(function (t, j) { t.btn.classList.toggle("on", i === j); if (i === j) t.btn.setAttribute("aria-current", "page"); else t.btn.removeAttribute("aria-current"); }); Object.keys(heads).forEach(function (g) { heads[g].classList.toggle("open", tabs[i].group === g); }); $("page-title").textContent = tabs[i].title || tabs[i].label; pane.textContent = ""; tabs[i].open(); window.scrollTo(0, 0); }
     function go(i) { setRoute(slugOf(tabs[i]), ""); select(i); }
-    routeGo = function () { var r = route(), k = 0; tabs.forEach(function (t, i) { if (slugOf(t) === r.page && (!t.account || manage)) k = i; }); select(k); };
+    routeGo = function () { var r = route(), k = 0; tabs.forEach(function (t, i) { if (slugOf(t) === r.page && (!t.account || manage || t.anyone)) k = i; }); select(k); };
     acctGo = function (label) { tabs.forEach(function (t, i) { if (t.label === label) go(i); }); };
     function counts() {
       tabs.forEach(function (t) { if (!t.count) return; authed(function (tk) { return call(t.count, { prefer: "count=exact" }, tk); }).then(function (r) { var n = (r.range.split("/")[1] || ""); t.n.textContent = n === "" || n === "*" || (t.countTitle && n === "0") ? "" : Number(n).toLocaleString("en-GB"); if (t.countTitle) t.n.title = t.countTitle; }).catch(function () {}); });
@@ -583,17 +585,295 @@
       versions(); load(true);
     }
 
+    // ---- Help: one page of instructions for each page or tab. `video` takes a Loom address when one is recorded.
+    var HELP = [
+     {
+      "slug": "finding-your-way",
+      "group": "Start here",
+      "title": "Finding your way around",
+      "go": "sources",
+      "goLabel": "Open Sources",
+      "intro": "VeroContext gathers what your company says about its products, checks that it agrees with itself and with other websites, and keeps a list of facts you can stand behind.",
+      "steps": [
+       "Use the dark panel on the left to move between the main areas: Sources, then Fact checks. Context Layer, Forum tracking and Content Planner are listed but not open yet.",
+       "A number beside an item means something there is waiting for you.",
+       "Your name, top right, opens People, Verification settings and Sign out. People and Verification settings are shown to admins and to your agency.",
+       "Each page has its own address, so you can refresh the browser, use Back, or bookmark a page.",
+       "A sensible first visit: check Sources, then work through Contradictions, then look at Unverified facts."
+      ],
+      "notes": [
+       "You sign in with a link sent to your email. There is no password.",
+       "If you are signed in for an agency, you will be asked on whose word at the company you are recording a decision."
+      ]
+     },
+     {
+      "slug": "sources-overview",
+      "group": "Sources",
+      "title": "Sources: Overview",
+      "go": "sources",
+      "goLabel": "Open Overview",
+      "intro": "This is where you tell us where your company's information lives, and where you see how much of it has been read and analysed.",
+      "steps": [
+       "Read the status cards at the top. Each kind of source shows how many items we hold, how many have been read, and how many have been analysed for facts.",
+       "Under Website, enter your domain. Choose whether we respect robots.txt, whether to include subdomains, and add any second domains you own.",
+       "Under Uploads, drop in PDF, Word or text files, up to 40 MB each. Each file shows its progress: waiting, read, then analysed.",
+       "Under YouTube, save your channel's address.",
+       "Google Drive, OneDrive and Dropbox are listed but cannot be connected yet."
+      ],
+      "notes": [
+       "A file that looks private, for example accounts, customer lists or staff records, is held and not read. Only an admin at your company can release or remove it.",
+       "A file we already hold is not read twice.",
+       "Facts drawn only from an uploaded document are marked Internal.",
+       "Your YouTube channel is saved but its videos are not read yet."
+      ]
+     },
+     {
+      "slug": "documents",
+      "group": "Sources",
+      "title": "Documents: All documents",
+      "go": "documents",
+      "goLabel": "Open Documents",
+      "intro": "Every document in your knowledge base in one list: web pages, PDFs, Word files, text files and notes.",
+      "steps": [
+       "Use the type menu to show one kind of document, or type part of a name or address in the search box.",
+       "Read across a row: type, where it came from, the document's own date, the date we read it, how many facts came from it, and the products it is mostly about.",
+       "Choose Open the original to see the page or file on your website.",
+       "Choose View the text we hold to see exactly what we read. Facts are drawn from this text.",
+       "Tick Show retired to see documents taken out of the knowledge base. A reviewer can choose Bring back."
+      ],
+      "notes": [
+       "The document date is what the document says about itself: the website's last-modified date for a page, or the date stored inside a file. We do not check it.",
+       "Documents you supplied directly have no web address, so only the text view is available for them."
+      ]
+     },
+     {
+      "slug": "new-versions",
+      "group": "Sources",
+      "title": "Documents: Possible new versions",
+      "go": "documents/versions",
+      "goLabel": "Open Possible new versions",
+      "intro": "When we hold two documents that look like an older and a newer edition of the same thing, they are paired here so the old one can be retired.",
+      "steps": [
+       "Compare the two sides. Each shows the name, type, date and how many facts came from it.",
+       "Open both if you are unsure, using the links under each name.",
+       "Choose Retire the older one if the newer replaces it.",
+       "Choose They are different documents if both should stay, for example two products with similar names."
+      ],
+      "notes": [
+       "Retiring removes the old document from the knowledge base, along with any unconfirmed fact that rested only on it. The text is kept, and it can be brought back from the All documents tab.",
+       "Pairs are suggested by name and shared text. Products named by a number, such as a 6 and an 8 model, are sometimes paired wrongly. Dismiss those.",
+       "A new edition that was also renamed will not be spotted."
+      ]
+     },
+     {
+      "slug": "external-sources",
+      "group": "Sources",
+      "title": "External sources",
+      "go": "external-sources",
+      "goLabel": "Open External sources",
+      "intro": "Other websites that describe your products: directories, retailers, reviewers, manufacturers and public bodies. You choose which ones we follow.",
+      "steps": [
+       "Read the status bar. It shows whether a search is running, when the last one finished and what it found.",
+       "Work through To review. Each site shows how it was found: cited in AI answers, ranking for a product name, or linking to your product pages.",
+       "Open Pages we found to see the actual pages before deciding.",
+       "Choose Follow for a site worth checking against your documents, or Ignore for one that is not relevant.",
+       "To add a site we did not find, type its address under Add a site yourself.",
+       "Choose Refresh to search again. The number beside it is how many refreshes your plan has left this month."
+      ],
+      "notes": [
+       "A search takes about twenty minutes. You can leave the page.",
+       "Pages of a site you follow are read within a few minutes, and any differences appear under Fact checks, External contradictions.",
+       "We read politely: we say who we are, obey each site's robots.txt and read slowly. Some sites refuse, and PDFs on other sites are not read.",
+       "Sites that appear because a product shares its name with something else are expected. Ignore them."
+      ]
+     },
+     {
+      "slug": "contradictions",
+      "group": "Fact checks",
+      "title": "Contradictions",
+      "go": "contradictions",
+      "goLabel": "Open Contradictions",
+      "intro": "Places where two of your own documents say different things about the same product. Each one needs a person to settle it.",
+      "steps": [
+       "Read the two statements and the document each came from.",
+       "Choose the statement that is right. The other is retired.",
+       "Choose Both are right if they do not really conflict, for example different sizes or versions. You can add a short reason.",
+       "Choose Neither is right and type the correct answer. It replaces both."
+      ],
+      "notes": [
+       "A contradiction is never settled automatically, whatever your verification settings.",
+       "Your choice is recorded with your name. Agency staff must name the person at the company whose word they are acting on."
+      ]
+     },
+     {
+      "slug": "unverified-facts",
+      "group": "Fact checks",
+      "title": "Unverified facts",
+      "go": "unverified-facts",
+      "goLabel": "Open Unverified facts",
+      "intro": "Facts we have drawn from your documents that your verification settings do not accept as stated. They wait here for a person to confirm.",
+      "steps": [
+       "Use the filter to show one kind of fact at a time.",
+       "Read the fact and the source beneath it. The quoted words are taken from the document.",
+       "Confirm a fact you know to be right."
+      ],
+      "notes": [
+       "Which facts land here depends on Verification settings. On Standard, website statements and manufacturer specifications are accepted as stated, and advice and policy need one person.",
+       "If you can read this page but not confirm, ask your admin for permission."
+      ]
+     },
+     {
+      "slug": "external-contradictions",
+      "group": "Fact checks",
+      "title": "External contradictions",
+      "go": "external-contradictions",
+      "goLabel": "Open External contradictions",
+      "intro": "Places where a website you follow says something about one of your products that your own documents do not. Either side may be the one that is out of date.",
+      "steps": [
+       "Read both sides. Yours shows the statement and the document it came from. Theirs shows the exact words from their page, with a link to open it.",
+       "Choose Their site is wrong if your documents are right. The correction is added to the To raise with sites tab.",
+       "Choose Ours is wrong if they are right. Type the statement as it should stand. Your old statement is retired and the new one takes its place.",
+       "Choose Not a real difference if the two are not about the same thing.",
+       "Open To raise with sites. For each site, choose Copy the note, send it to the site yourself, then choose Mark as raised.",
+       "The Decided tab keeps the record. Decide again is offered except where your own fact was replaced."
+      ],
+      "notes": [
+       "We never contact another website. Raising a correction is for you or your agency.",
+       "Check the note before you send it. It is a plain starting point.",
+       "Differences are found by software and some will be wrong, especially where a product comes in several sizes. Some real ones will be missed."
+      ]
+     },
+     {
+      "slug": "verified-facts",
+      "group": "Fact checks",
+      "title": "Verified facts",
+      "go": "verified-facts",
+      "goLabel": "Open Verified facts",
+      "intro": "The facts that stand: confirmed by a person, or accepted from their source under your verification settings.",
+      "steps": [
+       "Use the filter to show one kind of fact.",
+       "Read the label on each fact. It says whether it was accepted from a document, accepted from the website only, or confirmed by a person, and by whom.",
+       "Check the source beneath the fact if you want to see where it came from."
+      ],
+      "notes": [
+       "Accepted from the website only means we found the figure on your website but not in a manufacturer's document.",
+       "A fact marked Internal came only from a document you uploaded."
+      ]
+     },
+     {
+      "slug": "people",
+      "group": "Your account",
+      "title": "People",
+      "go": "people",
+      "goLabel": "Open People",
+      "intro": "Who at your company can sign in, and what each person can do. Shown to admins and to your agency.",
+      "steps": [
+       "Open your name, top right, and choose People.",
+       "Under Invite someone, enter their email address and choose Admin or User.",
+       "They receive an email with a link. There is no password to set.",
+       "Change a person's level or remove them from the list at any time."
+      ],
+      "notes": [
+       "An admin can do everything and manage this list.",
+       "A user starts with a standard set of permissions, which an admin can change later."
+      ]
+     },
+     {
+      "slug": "verification-settings",
+      "group": "Your account",
+      "title": "Verification settings",
+      "go": "verification-settings",
+      "goLabel": "Open Verification settings",
+      "intro": "How much proof your company asks for before a fact is treated as settled. Shown to admins and to your agency.",
+      "steps": [
+       "Open your name, top right, and choose Verification settings.",
+       "Choose a level. Light accepts most of what your documents say. Standard accepts website statements and manufacturer specifications and asks a person for advice and policy. Strict accepts nothing as stated and asks two people for every fact.",
+       "Choose Advanced to set each rule yourself.",
+       "Decide whether your agency may confirm and update facts for you, on a named person's word."
+      ],
+      "notes": [
+       "Changing the level moves facts between Verified and Unverified straight away.",
+       "Contradictions always need a person, at every level.",
+       "Facts quoted from outside bodies are never accepted automatically."
+      ]
+     },
+     {
+      "slug": "coming-next",
+      "group": "Not open yet",
+      "title": "Context Layer, Forum tracking and Content Planner",
+      "go": "",
+      "goLabel": "",
+      "intro": "Three areas are listed in the left panel but are not open in your account yet.",
+      "steps": [
+       "Context Layer: your verified and accepted facts, organised into a knowledge base that AI engines and your own team can read.",
+       "Forum tracking: the public conversations where people ask about the problems your products solve.",
+       "Content Planner: suggestions for your website, drawn from what people are asking."
+      ],
+      "notes": [
+       "Instructions for each will be added here when it opens."
+      ]
+     }
+    ];
+    function helpPage() {
+      var sub = route().sub, h = HELP.filter(function (x) { return x.slug === sub; })[0];
+      function open(slug) { setRoute("help", slug); pane.textContent = ""; helpPage(); window.scrollTo(0, 0); }
+      if (!h) {
+        $("page-title").textContent = "Help";
+        pane.appendChild(el("p", "lead", "One page of instructions for each page and tab. Each says what the page is for, how to use it, and what to know before you rely on it."));
+        var groups = [], by = {}; HELP.forEach(function (x) { if (!by[x.group]) { by[x.group] = []; groups.push(x.group); } by[x.group].push(x); });
+        var grid = el("div", "helpgrid");
+        groups.forEach(function (g) { var box = el("div", "helpgroup"); box.appendChild(el("h2", "sect", g)); by[g].forEach(function (x) { var a = el("a", "helpitem"); a.href = "#/help/" + x.slug; a.appendChild(el("b", null, x.title)); a.appendChild(el("span", null, x.intro)); a.addEventListener("click", function (e) { e.preventDefault(); open(x.slug); }); box.appendChild(a); }); grid.appendChild(box); });
+        pane.appendChild(grid); return;
+      }
+      $("page-title").textContent = h.title;
+      var back = el("a", "helpback", "All help"); back.href = "#/help"; back.addEventListener("click", function (e) { e.preventDefault(); open(""); }); pane.appendChild(back);
+      var art = el("article", "helpart"); art.appendChild(el("p", "lead", h.intro));
+      var vid = el("div", "helpvideo"); if (h.video && /^https:\/\/www\.loom\.com\/(share|embed)\/[a-z0-9]+/i.test(h.video)) { var l = el("a", null, "Watch the short video"); l.href = h.video; l.target = "_blank"; l.rel = "noopener noreferrer"; vid.appendChild(l); } else vid.appendChild(el("span", null, "A short video for this page is on its way."));
+      art.appendChild(vid);
+      art.appendChild(el("h2", "sect", h.go === "" ? "What each will do" : "How to use it")); var ol = el(h.go === "" ? "ul" : "ol", "helpsteps"); h.steps.forEach(function (t) { ol.appendChild(el("li", null, t)); }); art.appendChild(ol);
+      art.appendChild(el("h2", "sect", "Good to know")); var ul = el("ul", "helpsteps"); h.notes.forEach(function (t) { ul.appendChild(el("li", null, t)); }); art.appendChild(ul);
+      if (h.go && (manage || ["people", "verification-settings"].indexOf(h.go) < 0)) { var goB = el("a", "btn small", h.goLabel); goB.href = "#/" + h.go; goB.addEventListener("click", function (e) { e.preventDefault(); var p = h.go.split("/"); setRoute(p[0], p[1] || ""); routeGo(); }); var w = el("p", "helpgo"); w.appendChild(goB); art.appendChild(w); }
+      var i = HELP.indexOf(h), nav = el("p", "helpnav"); [[i - 1, "Before: "], [i + 1, "Next: "]].forEach(function (x) { var o = HELP[x[0]]; if (!o) return; var a = el("a", null, x[1] + o.title); a.href = "#/help/" + o.slug; a.addEventListener("click", function (e) { e.preventDefault(); open(o.slug); }); nav.appendChild(a); });
+      art.appendChild(nav); pane.appendChild(art);
+    }
+
     // ---- External contradictions: where a followed website says something our documents do not.
     function externalConflicts() {
       var dt = function (t) { return t ? new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : ""; };
       function rpc(fn, args) { return authed(function (tk) { return call("/rest/v1/rpc/" + fn, { method: "POST", body: args }, tk); }); }
-      var review = canVerify(), cur = route().sub === "decided" ? "decided" : "open";
+      var review = canVerify(), cur = ({ decided: "decided", "to-raise": "raise" })[route().sub] || "open";
       pane.appendChild(el("p", "lead", "Places where a website you follow says something about one of your products that your own documents do not. Either side can be the one that is out of date. If the other site is wrong, it is for you or your agency to ask them to correct it: we never contact them."));
       wordBar();
-      var subs = el("div", "subtabs"), list = el("div"), tabO = el("button", "subtab", "To decide"), tabD = el("button", "subtab", "Decided"); tabO.type = tabD.type = "button"; subs.appendChild(tabO); subs.appendChild(tabD); pane.appendChild(subs); pane.appendChild(list);
-      var LAB = { theirs_wrong: "Their site is wrong. To raise with them.", ours_wrong: "Ours is wrong. To correct in our documents.", not_conflict: "Not a real difference." };
-      function show(k, quiet) { cur = k; tabO.classList.toggle("on", k === "open"); tabD.classList.toggle("on", k === "decided"); if (!quiet) setRoute("external-contradictions", k === "open" ? "" : k); load(); }
-      tabO.addEventListener("click", function () { show("open"); }); tabD.addEventListener("click", function () { show("decided"); });
+      var subs = el("div", "subtabs"), list = el("div"), tabO = el("button", "subtab", "To decide"), tabR = el("button", "subtab", "To raise with sites"), tabD = el("button", "subtab", "Decided"); tabO.type = tabR.type = tabD.type = "button"; subs.appendChild(tabO); subs.appendChild(tabR); subs.appendChild(tabD); pane.appendChild(subs); pane.appendChild(list);
+      var LAB = { theirs_wrong: "Their site is wrong. It is on the list to raise with them.", ours_wrong: "Ours was wrong. It has been replaced with the right statement.", not_conflict: "Not a real difference." };
+      function show(k, quiet) { cur = k; tabO.classList.toggle("on", k === "open"); tabD.classList.toggle("on", k === "decided"); tabR.classList.toggle("on", k === "raise"); if (!quiet) setRoute("external-contradictions", k === "open" ? "" : k === "raise" ? "to-raise" : k); if (k === "raise") raise(); else load(); }
+      tabO.addEventListener("click", function () { show("open"); }); tabD.addEventListener("click", function () { show("decided"); }); tabR.addEventListener("click", function () { show("raise"); });
+      // The corrections to send to each outside site. We write the note; a person at the company or agency sends it.
+      function raise() {
+        rpc("external_corrections", { p_tenant: c.id }).then(function (r) {
+          if (cur !== "raise" || !list.isConnected) return; var rows = Array.isArray(r.data) ? r.data : [], by = {}, order = []; list.textContent = "";
+          if (!r.ok) { list.appendChild(el("p", "empty", "The list could not be loaded just now.")); return; }
+          list.appendChild(el("p", "hint", "One list for each site. Copy the note, send it to the site yourself in whatever way they ask for corrections, then mark it as raised. We never contact the site."));
+          if (!rows.length) { list.appendChild(el("p", "empty", "Nothing to raise. When you decide that another site is wrong, the correction is added here.")); return; }
+          rows.forEach(function (x) { if (!by[x.domain]) { by[x.domain] = []; order.push(x.domain); } by[x.domain].push(x); });
+          order.forEach(function (dom) {
+            var items = by[dom], todo = items.filter(function (x) { return !x.raised_at; }), card = el("div", "conflict"), top = el("div", "exttop"), msg = el("span", "note"), ul = el("ul", "fixes");
+            top.appendChild(el("h3", null, dom)); top.appendChild(el("span", "sig", todo.length ? todo.length + (todo.length === 1 ? " correction to raise" : " corrections to raise") : "All raised")); card.appendChild(top);
+            items.forEach(function (x) { var li = el("li"); li.appendChild(el("b", null, x.product || "A product")); if (x.raised_at) li.appendChild(el("span", "sig", "Raised " + dt(x.raised_at)));
+              li.appendChild(el("p", null, "Their page says: \u201c" + x.their_quote + "\u201d")); li.appendChild(el("p", null, "Our documents say: " + x.our_statement + (x.our_sources ? " (" + x.our_sources + ")" : "")));
+              if (/^https?:\/\//i.test(x.url)) { var a = el("a", null, x.page_title || x.url); a.href = x.url; a.target = "_blank"; a.rel = "noopener noreferrer nofollow"; var w = el("span", "doclinks"); w.appendChild(a); li.appendChild(w); } ul.appendChild(li); });
+            card.appendChild(ul);
+            var o = el("div", "other"), copy = el("button", "btn small", "Copy the note"), mark = el("button", todo.length ? "btn small ghost" : "linkish", todo.length ? "Mark as raised" : "Mark as not raised"); copy.type = mark.type = "button";
+            copy.addEventListener("click", function () {
+              var use = todo.length ? todo : items, text = "Hello,\n\nWe are " + c.name + ". Your site lists some of our products, and we have found " + (use.length === 1 ? "a detail that differs" : "some details that differ") + " from our current product documents. Could you correct " + (use.length === 1 ? "it" : "them") + "?\n\n" +
+                use.map(function (x, i) { return (i + 1) + ". " + (x.product || "Product") + "\n   Page: " + x.url + "\n   Your page says: \"" + x.their_quote + "\"\n   Our current documents say: " + x.our_statement + (x.our_sources ? "\n   Our source: " + x.our_sources : ""); }).join("\n\n") + "\n\nWe can send the documents if that helps.\n\nThank you,\n";
+              (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { msg.textContent = "Copied. Paste it into an email or the site's own form, and check it before sending."; msg.className = "note"; }, function () { msg.textContent = "Your browser did not allow copying."; msg.className = "note bad"; });
+            });
+            mark.addEventListener("click", function () { card.classList.add("busy"); rpc("mark_corrections_raised", { p_ids: (todo.length ? todo : items).map(function (x) { return x.id; }), p_raised: !!todo.length }).then(function (x) { card.classList.remove("busy"); if (!x.ok) { msg.textContent = fail(x, "That was not allowed"); msg.className = "note bad"; return; } raise(); }); });
+            o.appendChild(copy); if (manage) o.appendChild(mark); o.appendChild(msg); card.appendChild(o); list.appendChild(card);
+          });
+        }).catch(function () {});
+      }
       function load() {
         var mine = cur; rpc("external_conflicts", { p_tenant: c.id, p_status: cur }).then(function (r) {
           if (mine !== cur || !list.isConnected) return; var rows = Array.isArray(r.data) ? r.data : []; list.textContent = "";
@@ -606,13 +886,19 @@
             b.appendChild(el("span", "tag wide plain", k.their_domain)); b.appendChild(el("p", "stmt", k.their_statement)); b.appendChild(el("p", "quote", "\u201c" + k.their_quote + "\u201d"));
             var w = el("span", "doclinks"); if (/^https?:\/\//i.test(k.their_url)) { var l = el("a", null, "Open their page"); l.href = k.their_url; l.target = "_blank"; l.rel = "noopener noreferrer nofollow"; w.appendChild(l); } b.appendChild(w); b.appendChild(el("span", "doc", (k.their_title || "") + " · read " + dt(k.their_read)));
             pair.appendChild(a); pair.appendChild(b); card.appendChild(pair);
-            function decide(choice) {
+            function decide(choice, right) {
+              if (choice === "ours_wrong" && right === undefined) {          // first ask what the right statement is
+                if (card.querySelector(".more")) return; var box = el("div", "more"), lab = el("label", null, "What is the right statement? It replaces ours."), ta = document.createElement("textarea"), save = el("button", "btn small", "Replace our statement"), cancel = el("button", "linkish", "Cancel");
+                ta.rows = 2; ta.maxLength = 600; ta.placeholder = "Write the full statement, naming the product and the figure"; ta.id = "r" + k.id; lab.htmlFor = ta.id; save.type = cancel.type = "button";
+                save.addEventListener("click", function () { if (ta.value.trim().length < 3) { ta.focus(); return; } decide("ours_wrong", ta.value.trim()); }); cancel.addEventListener("click", function () { box.remove(); });
+                box.appendChild(lab); box.appendChild(ta); box.appendChild(el("p", "hint", "Write it as you want it to stand, in your own words. Our old statement is retired and this one takes its place, recorded as your answer.")); var bb = el("div", "other"); bb.appendChild(save); bb.appendChild(cancel); box.appendChild(bb); card.insertBefore(box, o.nextSibling); ta.focus(); return;
+              }
               if (choice !== "not_conflict" && choice !== "open" && needWord()) { msg.textContent = "Say on whose word you are recording this, at the top of the page."; msg.className = "note bad"; return; }
-              card.classList.add("busy"); rpc("decide_external_conflict", { p_conflict: k.id, p_choice: choice, p_on_word_of: word() }).then(function (x) { card.classList.remove("busy"); if (!x.ok) { msg.textContent = fail(x, "That was not allowed"); msg.className = "note bad"; return; } card.textContent = ""; card.classList.add("done"); card.appendChild(el("p", "note", choice === "open" ? "Moved back to decide." : "Recorded: " + LAB[choice])); counts(); }).catch(function () { card.classList.remove("busy"); });
+              card.classList.add("busy"); rpc("decide_external_conflict", { p_conflict: k.id, p_choice: choice, p_on_word_of: word(), p_correct: right || "" }).then(function (x) { card.classList.remove("busy"); if (!x.ok) { msg.textContent = fail(x, "That was not allowed"); msg.className = "note bad"; return; } card.textContent = ""; card.classList.add("done"); card.appendChild(el("p", "note", choice === "open" ? "Moved back to decide." : "Recorded: " + LAB[choice])); counts(); }).catch(function () { card.classList.remove("busy"); });
             }
             var o = el("div", "other");
-            if (cur === "decided") { o.appendChild(el("b", "verdict", LAB[k.status] || k.status)); o.appendChild(el("span", "hint", dt(k.decided_at) + (k.on_word_of ? ", on the word of " + k.on_word_of : ""))); }
-            if (review) { (cur === "open" ? [["Their site is wrong", "theirs_wrong", "btn small"], ["Ours is wrong", "ours_wrong", "btn small ghost"], ["Not a real difference", "not_conflict", "linkish"]] : [["Decide again", "open", "linkish"]]).forEach(function (x) { var bt = el("button", x[2], x[0]); bt.type = "button"; bt.addEventListener("click", function () { decide(x[1]); }); o.appendChild(bt); }); }
+            if (cur === "decided") { o.appendChild(el("b", "verdict", LAB[k.status] || k.status)); o.appendChild(el("span", "hint", dt(k.decided_at) + (k.on_word_of ? ", on the word of " + k.on_word_of : ""))); if (k.correct_statement) card.insertBefore(el("p", "stands", "Now stands: " + k.correct_statement), pair.nextSibling); }
+            if (review) { ((cur === "open") ? [["Their site is wrong", "theirs_wrong", "btn small"], ["Ours is wrong", "ours_wrong", "btn small ghost"], ["Not a real difference", "not_conflict", "linkish"]] : (k.status === "ours_wrong" ? [] : [["Decide again", "open", "linkish"]])).forEach(function (x) { var bt = el("button", x[2], x[0]); bt.type = "button"; bt.addEventListener("click", function () { decide(x[1]); }); o.appendChild(bt); }); }
             o.appendChild(msg); card.appendChild(o); list.appendChild(card);
           });
         }).catch(function () {});
