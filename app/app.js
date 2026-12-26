@@ -226,6 +226,7 @@
                 { label: "llm-info", group: CL, open: function () { contextDoc("ctx-llm-info", "llm-info", "One page about your company for AI assistants and for anyone who wants the facts in one place: what you do, who you serve, and your products. Publish it as a page on your site, usually at /llm-info/."); } },
                 { label: "Pain points and benefits", group: CL, open: painPoints, count: "/rest/v1/product_point?select=id&" + T + "&limit=1", countTitle: "Pain points matched to a product" },
                 { label: "Product pages", group: CL, open: productPages, count: "/rest/v1/article?select=id&" + T + "&slug=like.ctx-product-*&limit=1", countTitle: "Product fact pages" },
+                { label: "Forum list", group: "Forum tracking", open: forumList, count: "/rest/v1/thread?select=id&" + T + "&listed=is.true&or=(verdict.is.null,verdict.eq.keep)&closed=is.false&limit=1", countTitle: "Open conversations on the list" },
                 { label: "How the list is made", group: "Forum tracking", open: trackerStory },
                 { label: "Content Planner", open: soon("Recommendations for your website, drawn from what people are asking and what your content does not yet answer.") }];
     // Account pages live in the menu at the top right, not in the left-hand panel.
@@ -698,30 +699,55 @@
     // ---- Pain points and benefits: for each product, the problems customers have and what the product does about each.
     // The same pain points are what the forum tracker sorts conversations into, so this is the join between the two.
     function painPoints() {
-      pane.appendChild(el("p", "lead", "The problems your customers describe, matched to the product that addresses each one and the fact that shows it. These are the same pain points the forum tracker sorts conversations into, so this page shows which conversations each product has something to say in."));
+      pane.appendChild(el("p", "lead", "The problems your customers describe, matched to the product that addresses each one and the fact that shows it. We wrote the problems from your documents, and you know your customers better than we do: confirm each one, put it in your own words, or tell us it is not a problem your customers have. The forum searches are written from this list."));
+      wordBar();
       var subs = el("div", "subtabs"), box = el("div"), tabP = el("button", "subtab", "By product"), tabT = el("button", "subtab", "By pain point"), cur = route().sub === "by-pain-point" ? "theme" : "product", data = null;
       tabP.type = tabT.type = "button"; subs.appendChild(tabP); subs.appendChild(tabT); pane.appendChild(subs); pane.appendChild(box); box.appendChild(el("p", "empty", "Loading\u2026"));
       function show(k, quiet) { cur = k; tabP.classList.toggle("on", k === "product"); tabT.classList.toggle("on", k === "theme"); if (!quiet) setRoute("pain-points-and-benefits", k === "theme" ? "by-pain-point" : ""); if (data) draw(); }
       tabP.addEventListener("click", function () { show("product"); }); tabT.addEventListener("click", function () { show("theme"); });
-      function pointRow(pt, lead) { var r = el("div", "ppt"), a = el("div", "ppain"), b = el("div", "pben", pt.benefit); if (lead) a.appendChild(el("span", "pwho", lead)); a.appendChild(el("b", null, pt.pain)); r.appendChild(a); r.appendChild(b); return r; }
+      var SLAB = { confirmed: "Confirmed", reworded: "Reworded by you", rejected: "Not a problem our customers have" };
+      function rpc(fn, args) { return authed(function (tk) { return call("/rest/v1/rpc/" + fn, { method: "POST", body: args }, tk); }); }
+      function pointRow(pt, lead, act) {
+        var r = el("div", "ppt" + (pt.status === "rejected" ? " off" : "")), a = el("div", "ppain"), b = el("div", "pben", pt.benefit); if (lead) a.appendChild(el("span", "pwho", lead)); a.appendChild(el("b", null, pt.pain));
+        if (pt.status !== "proposed") a.appendChild(el("span", "pstat " + pt.status, SLAB[pt.status] + (pt.on_word_of ? ", on the word of " + pt.on_word_of : "")));
+        if (pt.status === "reworded" && pt.original_pain) a.appendChild(el("span", "hint pwas", "We had written: " + pt.original_pain));
+        if (pt.status === "rejected" && pt.reason) a.appendChild(el("span", "hint pwas", "Reason given: " + pt.reason));
+        r.appendChild(a); r.appendChild(b);
+        if (act) {
+          var bar = el("div", "pacts"), msg = el("span", "note");
+          var send = function (choice, text) { if (choice !== "reset" && needWord()) return; r.classList.add("busy"); rpc("decide_product_point", { p_point: pt.id, p_choice: choice, p_text: text || "", p_on_word_of: word() }).then(function (x) {
+            r.classList.remove("busy"); if (!x.ok) { msg.textContent = fail(x, "That could not be saved"); return; }
+            if (choice === "reword") { pt.original_pain = pt.original_pain || pt.pain; pt.pain = text; } if (choice === "reset") { pt.pain = pt.original_pain || pt.pain; pt.original_pain = null; } pt.reason = choice === "reject" ? text : ""; pt.on_word_of = choice === "reset" ? "" : word(); pt.status = x.data; draw(); }); };
+          var form = function (label, ph, choice, need) { bar.textContent = ""; var i = document.createElement("input"), ok = el("button", "btn small", "Save"), no = el("button", "linkish", "Cancel"); i.type = "text"; i.placeholder = ph; i.maxLength = 160; i.setAttribute("aria-label", label); if (choice === "reword") i.value = pt.pain;
+            ok.type = no.type = "button"; ok.addEventListener("click", function () { var v = i.value.trim(); if (need && v.length < 8) { msg.textContent = "Write it as your customers would say it."; return; } send(choice, v); }); no.addEventListener("click", draw);
+            bar.appendChild(i); bar.appendChild(ok); bar.appendChild(no); bar.appendChild(msg); i.focus(); };
+          var mk = function (label, fn, cls) { var x = el("button", cls || "linkish", label); x.type = "button"; x.addEventListener("click", fn); bar.appendChild(x); };
+          if (pt.status === "proposed") { mk("That is right", function () { send("confirm"); }); mk("Reword it", function () { form("The problem in your customers' words", "The problem in your customers' words", "reword", true); }); mk("Not a problem our customers have", function () { form("Why not (optional)", "Why not? (optional)", "reject", false); }); }
+          else mk("Undo", function () { send("reset"); });
+          bar.appendChild(msg); r.appendChild(bar);
+        }
+        return r;
+      }
       function draw() {
         box.textContent = "";
         if (!data.points.length) { box.appendChild(el("p", "empty", "Nothing here yet. The list is written when the product pages are built.")); return; }
         if (cur === "product") {
-          var find = document.createElement("input"), list = el("div"), by = {}, order = [];
+          var find = document.createElement("input"), list = el("div"), by = {}, order = [], nd = data.points.filter(function (pt) { return pt.status !== "proposed"; }).length;
+          box.appendChild(el("p", "hint", nd + " of " + data.points.length + " looked at by a person so far. A change shows on the product page and in the forum searches the next time they are rebuilt."));
+          find.value = data.find || ""; find.addEventListener("input", function () { data.find = find.value; });
           find.type = "search"; find.placeholder = "Find a product"; find.className = "pfind"; find.setAttribute("aria-label", "Find a product"); box.appendChild(find); box.appendChild(list);
           data.points.forEach(function (pt) { var n = pt.entity ? pt.entity.name : "?"; if (!by[n]) { by[n] = { slug: pt.entity && pt.entity.slug, rows: [] }; order.push(n); } by[n].rows.push(pt); });
           order.sort(function (a, b) { return a.localeCompare(b); });
           var paint = function () { var q = find.value.trim().toLowerCase(); list.textContent = "";
             order.filter(function (n) { return !q || n.toLowerCase().indexOf(q) >= 0; }).forEach(function (n) {
               var card = el("div", "pcard"), top = el("div", "ptop"), go = el("a", "linkish", "Open the product page"); go.href = "#/product-pages/" + by[n].slug; top.appendChild(el("h3", null, n)); top.appendChild(go); card.appendChild(top);
-              by[n].rows.forEach(function (pt) { var r = pointRow(pt), th = data.themes[pt.pain_point_id]; if (th) r.lastChild.appendChild(el("span", "ptheme", "Forum theme: " + th.name)); card.appendChild(r); }); list.appendChild(card); });
+              by[n].rows.forEach(function (pt) { var r = pointRow(pt, "", true), th = data.themes[pt.pain_point_id]; if (th) r.children[1].appendChild(el("span", "ptheme", "Forum theme: " + th.name)); card.appendChild(r); }); list.appendChild(card); });
             if (!list.children.length) list.appendChild(el("p", "empty", "No product matches.")); };
           find.addEventListener("input", paint); paint();
         } else {
           var counts = (data.tracker && data.tracker.by_theme) || {}, ids = Object.keys(data.themes).sort(function (a, b) { return (counts[data.themes[b].slug] || 0) - (counts[data.themes[a].slug] || 0); });
           box.appendChild(el("p", "notice", "Each pain point below is a theme the forum tracker sorts conversations into. The number is how many conversations on your forum list carry it. A pain point with conversations and no product is a gap: people are asking and nothing in your documents answers."));
-          ids.forEach(function (id) { var th = data.themes[id], rows = data.points.filter(function (pt) { return pt.pain_point_id === id; }), card = el("div", "pcard"), top = el("div", "ptop"), n = counts[th.slug] || 0, prods = {};
+          ids.forEach(function (id) { var th = data.themes[id], rows = data.points.filter(function (pt) { return pt.pain_point_id === id && pt.status !== "rejected"; }), card = el("div", "pcard"), top = el("div", "ptop"), n = counts[th.slug] || 0, prods = {};
             rows.forEach(function (pt) { if (pt.entity) prods[pt.entity.name] = 1; });
             top.appendChild(el("h3", null, th.name)); top.appendChild(el("span", "pnum", n + (n === 1 ? " conversation" : " conversations") + " \u00b7 " + Object.keys(prods).length + (Object.keys(prods).length === 1 ? " product" : " products"))); card.appendChild(top);
             if (!rows.length) card.appendChild(el("p", "hint", "No product has a fact that addresses this yet."));
@@ -731,12 +757,73 @@
           box.appendChild(el("p", "hint", loose + " pain points on the product list fit none of these themes. They are candidates for new themes."));
         }
       }
-      Promise.all([authed(function (tk) { return call("/rest/v1/product_point?select=pain,benefit,pain_point_id,position,entity:entity_id(name,slug)&" + T + "&order=position&limit=3000", null, tk); }),
+      Promise.all([authed(function (tk) { return call("/rest/v1/product_point?select=id,pain,benefit,pain_point_id,position,status,original_pain,reason,on_word_of,entity:entity_id(name,slug)&" + T + "&order=position&limit=3000", null, tk); }),
                    authed(function (tk) { return call("/rest/v1/pain_point?select=id,slug,name,coverage&" + T + "&merged_into=is.null&limit=200", null, tk); }),
                    authed(function (tk) { return call("/rest/v1/tenant?select=settings&id=eq." + c.id, null, tk); })]).then(function (r) {
         if (!box.isConnected) return; if (!r[0].ok) { box.textContent = ""; box.appendChild(el("p", "empty", "The list could not be loaded just now.")); return; }
         var themes = {}; (Array.isArray(r[1].data) ? r[1].data : []).forEach(function (t) { themes[t.id] = t; });
         data = { points: Array.isArray(r[0].data) ? r[0].data : [], themes: themes, tracker: r[2].ok && r[2].data && r[2].data[0] && r[2].data[0].settings ? r[2].data[0].settings.tracker : null }; show(cur, true);
+      });
+    }
+    // ---- The forum list: conversations where someone at the company could add something useful. We never post.
+    function forumList() {
+      var dt = function (t) { return t ? new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "date not known"; };
+      pane.appendChild(el("p", "lead", "Conversations on forums and Reddit where someone is asking about a problem your products address, and where a person at " + c.name + " could add something useful. Open one, reply there in your own name, then mark it here. We never post anything."));
+      var subs = el("div", "subtabs"), tools = el("div", "ftools"), list = el("div"), rows = null, tabs4 = {}, cur = ({ replied: "replied", "not-relevant": "notrel", "filtered-out": "dropped" })[route().sub] || "todo", shown = 40;
+      var selT = document.createElement("select"), selS = document.createElement("select"), find = document.createElement("input"), openOnly = document.createElement("input"), ol = el("label", "fcheck");
+      [["todo", "To look at", ""], ["replied", "Replied", "replied"], ["notrel", "Marked not relevant", "not-relevant"], ["dropped", "Filtered out by us", "filtered-out"]].forEach(function (t) { var b = el("button", "subtab", t[1]), n = el("span", "count", ""); b.type = "button"; b.appendChild(n); b.n = n; b.addEventListener("click", function () { cur = t[0]; shown = 40; setRoute("forum-list", t[2]); draw(); }); tabs4[t[0]] = b; subs.appendChild(b); });
+      selT.setAttribute("aria-label", "Pain point"); selS.setAttribute("aria-label", "Order"); [["rel", "Most worth a look first"], ["new", "Newest first"]].forEach(function (o) { var x = document.createElement("option"); x.value = o[0]; x.textContent = o[1]; selS.appendChild(x); });
+      find.type = "search"; find.placeholder = "Search the list"; find.setAttribute("aria-label", "Search the list"); openOnly.type = "checkbox"; openOnly.checked = true; ol.appendChild(openOnly); ol.appendChild(document.createTextNode(" Still open only"));
+      tools.appendChild(selT); tools.appendChild(selS); tools.appendChild(find); tools.appendChild(ol); pane.appendChild(subs); pane.appendChild(tools); pane.appendChild(list); list.appendChild(el("p", "empty", "Loading\u2026"));
+      [selT, selS, openOnly].forEach(function (x) { x.addEventListener("change", function () { shown = 40; draw(); }); }); find.addEventListener("input", function () { shown = 40; draw(); });
+      function bucket(r) { return r.mark === "commented" ? "replied" : r.mark === "not_relevant" ? "notrel" : r.verdict === "drop" && r.mark !== "relevant" ? "dropped" : "todo"; }
+      function rules(place) {
+        var dlg = document.createElement("dialog"), bar = el("div", "dlg-bar"), x = el("button", "linkish", "Close"), body = el("div", "rulesbody"); dlg.className = "reader"; x.type = "button"; x.addEventListener("click", function () { dlg.close(); }); dlg.addEventListener("close", function () { dlg.remove(); });
+        bar.appendChild(el("b", null, "Posting rules: " + place)); bar.appendChild(x); dlg.appendChild(bar); dlg.appendChild(body); body.appendChild(el("p", "empty", "Loading\u2026")); document.body.appendChild(dlg); dlg.showModal();
+        Promise.all([authed(function (tk) { return call("/rest/v1/community?select=rules&" + T + "&place=eq." + encodeURIComponent(place) + "&limit=1", null, tk); }), authed(function (tk) { return call("/rest/v1/tenant?select=settings&id=eq." + c.id, null, tk); })]).then(function (r) {
+          body.textContent = ""; var ru = r[0].ok && r[0].data && r[0].data[0] ? r[0].data[0].rules : null, g = r[1].ok && r[1].data && r[1].data[0] && r[1].data[0].settings && r[1].data[0].settings.tracker ? r[1].data[0].settings.tracker.guidelines : null;
+          var sect = function (h, arr) { if (typeof arr === "string") arr = [arr]; if (!Array.isArray(arr) || !arr.length) return; body.appendChild(el("h3", null, h)); var ul = el("ul"); arr.forEach(function (t) { ul.appendChild(el("li", null, typeof t === "string" ? t : JSON.stringify(t))); }); body.appendChild(ul); };
+          if (!ru) body.appendChild(el("p", "notice", "Nobody has read this forum's rules yet. Read them yourself before you post."));
+          else { body.appendChild(el("p", "rhead", ru.headline || "")); sect("You must", ru.must); sect("You must not", ru.must_not); sect("Ask the moderators first", ru.ask_first); sect("What the rules do not say", ru.gaps);
+            if (ru.sources && ru.sources.length) { body.appendChild(el("h3", null, "Read the rules yourself")); ru.sources.forEach(function (u) { var href = typeof u === "string" ? u : u.url; if (!/^https?:\/\//.test(href || "")) return; var a = el("a", null, href); a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer"; var p2 = el("p"); p2.appendChild(a); body.appendChild(p2); }); }
+            body.appendChild(el("p", "hint", "Our summary, read " + (ru.read_on || "on an earlier date") + ". The forum's own page is what counts.")); }
+          if (g && g.rules) { body.appendChild(el("h3", null, g.title || "Posting guidelines")); body.appendChild(el("p", null, g.intro || "")); g.rules.forEach(function (x2) { var p3 = el("p"); p3.appendChild(el("b", null, x2.head + ". ")); p3.appendChild(document.createTextNode(x2.body)); body.appendChild(p3); }); }
+        });
+      }
+      function card(r) {
+        var k = el("div", "fthread"), h = el("a", "ftitle", r.title || r.url), meta = el("div", "fmeta"), q = el("button", "qmark", "?"), acts = el("div", "facts"), msg = el("span", "note");
+        h.href = r.url; h.target = "_blank"; h.rel = "noopener noreferrer"; k.appendChild(h);
+        meta.appendChild(el("span", null, r.place)); q.type = "button"; q.title = "Posting rules for " + r.place; q.setAttribute("aria-label", "Posting rules for " + r.place); q.addEventListener("click", function () { rules(r.place); }); meta.appendChild(q);
+        meta.appendChild(el("span", null, "Last post " + dt(r.last_post))); meta.appendChild(el("span", "tag " + (r.closed ? "quiet" : ""), r.closed ? "Closed or gone quiet" : "Open")); k.appendChild(meta);
+        if (r.question) k.appendChild(el("p", "fq", r.question)); if (r.pain) { var pp2 = el("p", "fpain"); pp2.appendChild(el("b", null, "The difficulty behind it: ")); pp2.appendChild(document.createTextNode(r.pain)); k.appendChild(pp2); }
+        var tags = el("div", "ftags"); if (r.theme) tags.appendChild(el("span", "chip", (r.theme_slug ? "" : "Possible new pain point: ") + r.theme)); (r.flags || []).forEach(function (f) { tags.appendChild(el("span", "chip hot", f.charAt(0).toUpperCase() + f.slice(1))); }); (r.products || []).forEach(function (n) { tags.appendChild(el("span", "chip", "Names " + n)); }); if (r.found_by) tags.appendChild(el("span", "chip dim", "Found by " + r.found_by)); k.appendChild(tags);
+        if (r.verdict === "drop" && r.mark !== "relevant") k.appendChild(el("p", "fdrop", "We filtered this out. " + r.drop_reason));
+        if (r.mark === "not_relevant") k.appendChild(el("p", "fdrop", "Marked not relevant: " + r.mark_reason + (r.mark_note ? ". " + r.mark_note : "")));
+        function save(status, reason, note) { k.classList.add("busy"); authed(function (tk) { return status ? call("/rest/v1/mark?on_conflict=tenant_id,thread_id", { method: "POST", prefer: "resolution=merge-duplicates,return=minimal", body: { tenant_id: c.id, thread_id: r.id, status: status, reason: reason || "", note: note || "", marked_by: me.uid } }, tk) : call("/rest/v1/mark?" + T + "&thread_id=eq." + r.id, { method: "DELETE" }, tk); }).then(function (x) {
+          k.classList.remove("busy"); if (!x.ok) { msg.textContent = fail(x, "That could not be saved"); return; } r.mark = status || null; r.mark_reason = reason || ""; r.mark_note = note || ""; draw(); }); }
+        var mk = function (label, fn, cls) { var b = el("button", cls || "btn small ghost", label); b.type = "button"; b.addEventListener("click", fn); acts.appendChild(b); return b; };
+        if (r.mark) mk("Undo", function () { save(null); }, "linkish");
+        else { if (!asAgency) mk("I have replied", function () { save("commented"); }, "btn small");
+          if (r.verdict === "drop") mk("This is relevant: put it back", function () { save("relevant"); });
+          else mk("Not relevant", function () { acts.textContent = ""; var sel = document.createElement("select"), note = document.createElement("input"), ok = el("button", "btn small", "Save"), no = el("button", "linkish", "Cancel"); sel.setAttribute("aria-label", "Reason");
+            ["Wrong product", "Wrong audience", "Wrong country", "Too old or closed", "Not a real question", "Nothing we could add", "Other"].forEach(function (o) { var x = document.createElement("option"); x.textContent = o; sel.appendChild(x); }); note.type = "text"; note.placeholder = "Anything that would help us learn (optional)"; note.maxLength = 300; ok.type = no.type = "button";
+            ok.addEventListener("click", function () { save("not_relevant", sel.value, note.value.trim()); }); no.addEventListener("click", draw); acts.appendChild(sel); acts.appendChild(note); acts.appendChild(ok); acts.appendChild(no); acts.appendChild(msg); }); }
+        acts.appendChild(msg); k.appendChild(acts); return k;
+      }
+      function draw() {
+        if (!rows) return; var q = find.value.trim().toLowerCase(), th = selT.value, n = { todo: 0, replied: 0, notrel: 0, dropped: 0 };
+        var pool = rows.filter(function (r) { return (!openOnly.checked || !r.closed) && (!th || (th === "-" ? !r.theme_slug : r.theme_slug === th)) && (!q || (r.title + " " + r.question + " " + r.pain + " " + r.place).toLowerCase().indexOf(q) >= 0); });
+        pool.forEach(function (r) { n[bucket(r)]++; }); Object.keys(tabs4).forEach(function (k2) { tabs4[k2].classList.toggle("on", k2 === cur); tabs4[k2].n.textContent = n[k2]; });
+        var mine = pool.filter(function (r) { return bucket(r) === cur; });
+        if (selS.value === "rel") mine.sort(function (a, b) { return (a.closed - b.closed) || ((b.flags || []).length - (a.flags || []).length) || String(b.last_post || "").localeCompare(String(a.last_post || "")); }); else mine.sort(function (a, b) { return String(b.last_post || "").localeCompare(String(a.last_post || "")); });
+        list.textContent = ""; if (!mine.length) { list.appendChild(el("p", "empty", cur === "todo" ? "Nothing to look at with these filters." : "Nothing here.")); return; }
+        mine.slice(0, shown).forEach(function (r) { list.appendChild(card(r)); });
+        if (mine.length > shown) { var more = el("button", "btn ghost", "Show 40 more of " + (mine.length - shown)); more.type = "button"; more.style.marginTop = "14px"; more.addEventListener("click", function () { shown += 40; draw(); }); list.appendChild(more); }
+      }
+      authed(function (tk) { return call("/rest/v1/rpc/forum_list", { method: "POST", body: { p_tenant: c.id } }, tk); }).then(function (r) {
+        if (!list.isConnected) return; if (!r.ok) { list.textContent = ""; list.appendChild(el("p", "empty", "The list could not be loaded just now.")); return; }
+        rows = Array.isArray(r.data) ? r.data : []; var seen = {}, opts = [["", "Every pain point"]]; rows.forEach(function (x) { if (x.theme_slug && !seen[x.theme_slug]) { seen[x.theme_slug] = 1; opts.push([x.theme_slug, x.theme]); } });
+        opts.sort(function (a, b) { return a[0] === "" ? -1 : b[0] === "" ? 1 : a[1].localeCompare(b[1]); }); opts.push(["-", "Fits no pain point yet"]); opts.forEach(function (o) { var x = document.createElement("option"); x.value = o[0]; x.textContent = o[1]; selT.appendChild(x); }); draw();
       });
     }
     // ---- How the forum list is made: every input and every filter, in the order they are applied, with the counts.
@@ -751,7 +838,7 @@
         var f = k.funnel, se = k.search, n = 0, num = function (x) { return Number(x || 0).toLocaleString("en-GB"); }, themes = Array.isArray(r[1].data) ? r[1].data : [], linked = {};
         (Array.isArray(r[2].data) ? r[2].data : []).forEach(function (x) { linked[x.pain_point_id] = (linked[x.pain_point_id] || 0) + 1; });
         var bar = el("div", "runbar ok"), open = el("a", "btn", "Open the forum list"); bar.appendChild(el("span", "dot")); bar.appendChild(el("div", "runtext", num(f.shown) + " conversations on the list, " + num(f.open) + " of them still open. Last scan " + new Date(k.last_scan).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) + "."));
-        open.href = k.list_url; open.target = "_blank"; open.rel = "noopener noreferrer"; bar.appendChild(open); box.appendChild(bar);
+        open.href = "#/forum-list"; bar.appendChild(open); box.appendChild(bar);
         function step(title, lines, total) { n++; var s2 = el("div", "tstep"), h = el("div", "thead2"); h.appendChild(el("span", "tnum", String(n))); h.appendChild(el("h3", null, title)); if (total !== undefined) h.appendChild(el("span", "tcount", total)); s2.appendChild(h); lines.forEach(function (l) { if (l) s2.appendChild(typeof l === "string" ? el("p", null, l) : l); }); box.appendChild(s2); return s2; }
         function chips(arr) { var w = el("div", "chips"); arr.forEach(function (a) { w.appendChild(el("span", "chip", a)); }); return w; }
         function rows(pairs) { var t = el("div", "trows"); pairs.forEach(function (p2) { if (!p2[1] && p2[1] !== 0) return; var r2 = el("div", "trow"); r2.appendChild(el("span", null, p2[0])); r2.appendChild(el("b", null, typeof p2[1] === "number" ? num(p2[1]) : p2[1])); t.appendChild(r2); }); return t; }
@@ -762,8 +849,8 @@
         var pl = el("div", "trows"); themes.sort(function (a, b) { return (k.by_theme[b.slug] || 0) - (k.by_theme[a.slug] || 0); }).forEach(function (t) { var r2 = el("div", "trow"); r2.appendChild(el("span", null, t.name)); r2.appendChild(el("b", null, (k.by_theme[t.slug] || 0) + " on the list \u00b7 " + (linked[t.id] || 0) + " products")); pl.appendChild(r2); });
         var go = el("a", "linkish", "See the pain points matched to products"); go.href = "#/pain-points-and-benefits/by-pain-point";
         step("The pain points", ["The problems your customers have. Each conversation we find is sorted into one of these, and each of your products is matched to the ones it addresses.", el("p", "hint", k.themes_note), fold("Show all " + themes.length, pl), go], themes.length + " pain points");
-        step("Where we look", [rows([["Questions searched on Google, restricted to forums", se.questions], ["Topic searches inside named forums (" + se.sites_searched.length + " forums \u00d7 " + se.site_topics.length + " topics, plus your brand names)", se.searches_run - se.questions], ["Reddit communities read each day", se.subreddits.length], ["Reddit searches each day", se.reddit_queries.length], ["Forum feeds read each day", se.feeds.length]]),
-          fold("Show examples of the questions", chips(se.examples)), fold("Show the forum topics and Reddit searches", chips(se.site_topics.concat(se.reddit_queries))), fold("Show the Reddit communities", chips(se.subreddits.map(function (x) { return "r/" + x; }))),
+        step("Where we look", [rows([["Google searches written from your pain points and the problems matched to your products", se.pain_queries || 0], ["Google searches from question lists written by hand", se.questions], ["Topic searches inside named forums (" + se.sites_searched.length + " forums \u00d7 " + se.site_topics.length + " topics, plus your brand names)", se.site_searches], ["Reddit communities read each day", se.subreddits.length], ["Reddit searches each day", se.reddit_queries.length], ["Forum feeds read each day", se.feeds.length]]),
+          se.pain_examples && se.pain_examples.length ? fold("Show examples of the pain point searches", chips(se.pain_examples)) : null, fold("Show examples of the hand-written questions", chips(se.examples)), fold("Show the forum topics and Reddit searches", chips(se.site_topics.concat(se.reddit_queries))), fold("Show the Reddit communities", chips(se.subreddits.map(function (x) { return "r/" + x; }))),
           el("p", "hint", "Google searches were last run on " + new Date(se.last_search).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) + ". " + Object.keys(se.feeds_refused).length + " forums do not let us read their feed, so they are covered by search only.")]);
         step("What we found", [rows([["From Reddit", f.from_reddit], ["From Google search", f.from_search], ["From forum feeds", f.from_feeds]])], num(f.found) + " conversations");
         step("Places we may not post", ["Conversations on a forum whose rules exclude companies, or whose rules nobody has read yet, go no further.", rows([["Set aside", f.place_excluded]])], num(f.found - f.place_excluded) + " left");
@@ -772,7 +859,7 @@
         step("Could someone here add something useful?", ["A second reading asks one question: could a person at " + c.name + " add something useful from knowledge of this equipment?", rows(Object.keys(f.screened_out).sort(function (a, b) { return f.screened_out[b] - f.screened_out[a]; }).map(function (a) { return [a, f.screened_out[a]]; })), el("p", "hint", "Dropped conversations stay visible at the bottom of the list with the reason, so a wrong call can be seen and corrected.")], num(f.shown) + " left");
         step("The list", [rows([["Shown", f.shown], ["Still open for replies (last post within " + k.open_months + " months)", f.open], ["Name a product or brand", f.names_a_product], ["Fit none of the pain points and suggest a new one", k.by_theme["new"] || 0]])], num(f.shown) + " conversations");
         step("What it learns from you", ["When someone marks a conversation as commented or not relevant, the reason is kept. Repeated reasons become a proposed rule, which is used only once a person accepts it.", rows([["Marks made so far", String(k.learned.marks)], ["Rules accepted", String(k.learned.rules)]])]);
-        var gap = el("div", "notice"); gap.appendChild(el("b", null, "Where the chain is not joined up yet. ")); gap.appendChild(document.createTextNode("The search questions in step 4 were written by hand for slings and beds. They do not yet come from the pain points matched to your products, so a product outside those two ranges is found only through Reddit and the forum feeds. The pain points in step 3 were also written before your documents were read.")); box.appendChild(gap);
+        var gap = el("div", "notice"); gap.appendChild(el("b", null, "How the chain joins up. ")); gap.appendChild(document.createTextNode("Your documents give the facts. The facts give each product its benefits and the customer problems it addresses. Those problems, grouped under the pain points in step 3, are what the searches in step 4 are written from. When you confirm, reword or reject a problem, the searches follow at the next rebuild.")); box.appendChild(gap);
       });
     }
 
@@ -1050,19 +1137,21 @@
       "goLabel": "Open Pain points and benefits",
       "why": [
        "You see, product by product, which customer problems you can honestly speak to, with the fact that backs each one.",
-       "Your team gets the customer's words, not catalogue words, which is what makes a forum reply or a sales call land.",
-       "Gaps show up: problems people are asking about that none of your documents answer."
+       "You stay in charge of how your customers are described: confirm a problem, put it in your own words, or throw it out.",
+       "The forum searches are written from this list, so correcting it here sharpens what the forum list finds."
       ],
       "intro": "A list of the problems your customers describe, each matched to the product that addresses it and to the fact that shows it.",
       "steps": [
        "Start on By product. Find a product and read its rows: the problem on the left in the customer's words, what the product does about it on the right.",
+       "For each problem choose one: That is right, Reword it, or Not a problem our customers have. Undo puts it back as we wrote it.",
        "Where a row carries a Forum theme label, that problem belongs to one of the pain points the forum tracker follows.",
        "Switch to By pain point to turn it round: each pain point, how many conversations on your forum list carry it, and which products address it.",
        "Look for pain points with conversations and no product. That is content or product information you are missing."
       ],
       "notes": [
-       "The benefit on each row is taken from a fact in your documents. The problem beside it is our reading of what that fact solves for a customer, so read it with a critical eye.",
-       "The list is rebuilt with the product pages. You cannot edit a row here yet.",
+       "The benefit on each row is taken from a fact in your documents and checked against it twice. The problem beside it is our reading of what that fact solves, which is why it is yours to challenge.",
+       "A problem you reject is never written again for that product. One you confirm or reword is kept as it is.",
+       "Your change reaches the product page and the forum searches at the next rebuild, not at once.",
        "If a benefit is wrong, correct the fact under Fact checks."
       ]
      },
@@ -1138,6 +1227,32 @@
       ]
      },
      {
+      "slug": "forum-list",
+      "group": "Forum tracking",
+      "title": "Forum list",
+      "go": "forum-list",
+      "goLabel": "Open the Forum list",
+      "why": [
+       "You find the conversations where a helpful reply from your team puts your expertise in front of people with exactly the problem you solve.",
+       "You spend minutes, not hours: the searching, reading and filtering are done, and each conversation says why it is worth a look.",
+       "Each forum's posting rules are one click away, so your team replies in a way the forum welcomes."
+      ],
+      "intro": "A list of conversations on forums and Reddit where someone is asking about a problem your products address and a person at your company could add something useful.",
+      "steps": [
+       "Start on To look at. The conversations most worth a look are first: still open, and flagged where they name you, carry a wrong answer or rank on Google.",
+       "Read the question and the difficulty behind it. Use the pain point filter to see one kind of problem at a time.",
+       "Before you reply anywhere, click the question mark beside the forum's name and read its posting rules and our general guidelines.",
+       "Click the title to open the conversation. Reply there yourself, in your own name, saying who you work for.",
+       "Come back and click I have replied. If it was not worth it, click Not relevant and pick a reason. The reasons teach the list what to leave out.",
+       "Filtered out by us shows what we removed and why. If we got one wrong, put it back."
+      ],
+      "notes": [
+       "We never post anything, and nobody at your agency can mark a conversation as replied to. Only someone at your company replies.",
+       "Be useful first. A reply that answers the question earns more trust than one that mentions a product.",
+       "Closed or quiet conversations are hidden unless you untick Still open only."
+      ]
+     },
+     {
       "slug": "how-the-list-is-made",
       "group": "Forum tracking",
       "title": "How the list is made",
@@ -1165,10 +1280,10 @@
      {
       "slug": "coming-next",
       "group": "Not open yet",
-      "title": "The forum list and Content Planner",
+      "title": "Content Planner",
       "go": "",
       "goLabel": "",
-      "intro": "The forum list itself opens in its own window for now, and Content Planner is not open in your account yet.",
+      "intro": "Content Planner is listed in the left panel but is not open in your account yet.",
       "steps": [
        "Forum tracking: the public conversations where people ask about the problems your products solve.",
        "Content Planner: suggestions for your website, drawn from what people are asking."

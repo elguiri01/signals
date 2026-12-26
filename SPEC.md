@@ -308,3 +308,26 @@ snapshot in `tenant.settings.tracker`: the description, names listened for, sear
 each filter. The daily scan runs it. App: Forum tracking > How the list is made shows the eleven steps in order with a
 link to the list. Known break in the chain, shown on the page: search questions come from hand-written question banks
 for slings and beds, not from `product_point`, and the 19 pain points predate the reading of the documents.
+
+## The joined-up chain (26 December 2026)
+
+Documents -> facts -> product pages and `product_point` (customer problem, benefit, pain point) -> searches -> forum list.
+
+- **Statement check.** After DeepSeek writes, Claude Sonnet is given each sentence with only the facts it cites and
+  must agree the facts state it; a customer problem must be one the cited facts directly address. Failures are dropped
+  before the figure check. If the check does not answer for every sentence the page is not written. About 2 cents a
+  product page. On Lisclare it removed 198 of about 1,340 sentences.
+- **Challenging a customer problem.** `product_point.status`: proposed, confirmed, reworded, rejected.
+  `decide_product_point(point, choice, text, on_word_of)`; anyone at the company, or its agency naming whose word.
+  A rebuild replaces only proposed rows, keeps confirmed and reworded ones on the page as written, and tells the writer
+  never to repeat a rejected one. App: Pain points and benefits > By product.
+- **Searches from pain points.** `tools/pain_queries.py COMPANY DIR --confirm` writes DIR/pain-queries.json: for each
+  pain point, and for groups of problems that fit none, the searches a carer or clinician would type. No brand or
+  product names. The tracker's `discover.py` runs them as route `pain` beside the older routes.
+- **Forum list in the app.** `tools/tracker_sync.py DIR --commit` writes communities (with posting-rule summaries),
+  listed conversations, flags, which search found each, and the names each mentions, and copies app marks back to the
+  tracker's file. `forum_list(tenant)` reads it. App: Forum tracking > Forum list, with tabs To look at, Replied,
+  Marked not relevant, Filtered out by us; marks go to `mark` (an agency person cannot mark Replied). The old page at
+  signals.galenahall.co.uk still runs from the same data.
+- Run order for a rebuild: context.py build, pain_queries.py, discover.py --run, tracker.py extract, dash.py screen,
+  forum_rules.py, tracker_sync.py, tracker_story.py. Only sync and story run daily; the searches are run by hand.

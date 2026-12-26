@@ -28,6 +28,10 @@ def main():
     reasons = collections.Counter(i["drop"].split(":")[0] for i in items if i["drop"])
     names = {t["name"]: t["id"] for t in T["themes"]}
     by_theme = collections.Counter(names.get(i["theme"], "new" if i["theme"] else "none") for i in shown)
+    pq = json.loads((d / "pain-queries.json").read_text())["queries"] if (d / "pain-queries.json").exists() else []
+    last = one("select max(run_date) from searches")
+    by_route = dict(c.execute("select route, count(*) from searches where run_date=? group by 1", (last,)).fetchall())
+    found_by = dict(c.execute("select route, count(distinct url) from hits group by 1").fetchall())
     words = [re.sub(r"\\b|\\|[()?]", "", w).replace("  ", " ").strip() for w in re.split(r"\|(?![^(]*\))", T["care_terms"])]
     snap = {
         "as_of": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "list_url": dash.url_for(T),
@@ -36,7 +40,8 @@ def main():
         "search": {"questions": len(qs), "banks": dict(banks), "examples": [q for _, _, q in qs[:6]],
                    "site_topics": S["site_topics"], "brand_terms": S["brand_terms"],
                    "sites_searched": [s["name"] for s in S["sources"] if s.get("site_search")],
-                   "searches_run": one("select count(*) from searches"), "last_search": one("select max(run_date) from searches"),
+                   "searches_run": sum(by_route.values()), "last_search": last, "site_searches": by_route.get("site", 0) + by_route.get("brand", 0),
+                   "pain_queries": len(pq), "pain_examples": [x["q"] for x in pq[::max(1, len(pq) // 8)]][:8], "found_by_route": found_by,
                    "reddit_queries": T["reddit"]["queries"], "subreddits": T["reddit"]["subreddits"],
                    "feeds": [f["host"] for f in T["feeds"]], "feeds_refused": T.get("feeds_refused", {})},
         "filter_words": [w for w in words if w][:40],
@@ -50,6 +55,7 @@ def main():
         "by_theme": dict(by_theme),
         "learned": {"rules": len(dash.load_store(T)["rules"]), "examples": len(dash.load_store(T)["examples"]), "marks": one("select count(*) from marks")},
         "last_scan": one("select max(at) from runs"),
+        "guidelines": json.loads((d / "forum_rules" / "GUIDELINES.json").read_text()) if (d / "forum_rules" / "GUIDELINES.json").exists() else None,
     }
     p = db.connect()
     n = p.execute("update tenant set settings = jsonb_set(coalesce(settings, '{}'::jsonb), '{tracker}', %s::jsonb) where slug=%s", (json.dumps(snap), T["tenant"])).rowcount
