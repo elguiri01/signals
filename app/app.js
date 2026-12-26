@@ -300,7 +300,7 @@
       }).catch(function () {});
       function load(reset) {
         if (reset) { shown = 0; list.textContent = ""; }
-        var q = "/rest/v1/fact?select=id,statement,status,kind,verified_by,verified_at,accepted_at,accepted_on,agency_confirmed_by,on_word_of,entity(name),fact_source(quote,document(title))&" + T
+        var q = "/rest/v1/fact?select=id,statement,status,kind,verified_by,verified_at,accepted_at,accepted_on,internal,agency_confirmed_by,on_word_of,entity(name),fact_source(quote,document(title))&" + T
               + "&status=" + (verified ? "in.(verified,accepted)" : "eq.draft") + (prod.value ? "&entity_id=eq." + prod.value : "") + (kind.value ? "&" + kind.value : "");
         var term = find.value.trim().replace(/[*(),%]/g, " "); if (term) q += "&statement=ilike.*" + encodeURIComponent(term) + "*";
         q += "&order=" + (verified ? "verified_at.desc.nullslast,entity_id,id" : "entity_id,attribute,id") + "&limit=25&offset=" + shown;
@@ -316,6 +316,7 @@
         var d = el("div", "fact"), body = el("div"), act = el("div", "acts"), msg = el("span", "note");
         body.appendChild(el("p", "stmt", f.statement)); body.appendChild(el("span", "ent", f.entity ? f.entity.name : ""));
         if (f.kind) body.appendChild(el("span", "ent kind", KIND[f.kind]));
+        if (f.internal) body.appendChild(el("span", "ent kind int", "Internal: from an uploaded document"));
         sources(f, body);
         if (f.status === "verified") body.appendChild(el("span", "by", f.verified_by ? "Confirmed by " + (names[f.verified_by] || "a colleague") + ", " + day(f.verified_at) : "Confirmed by the agency on the word of " + f.on_word_of + ", " + day(f.verified_at)));
         if (f.status === "accepted") body.appendChild(el("span", "by" + (f.accepted_on === "website" ? " web" : ""), (f.accepted_on === "website" ? "Accepted from the website only, no manufacturer document found" : "Accepted from its source") + (f.accepted_at ? ", " + day(f.accepted_at) : "")));
@@ -351,9 +352,9 @@
       pane.appendChild(el("p", "lead", "Where " + c.name + "'s knowledge comes from. Each source is read into documents, and each document is then analysed for facts."));
       var grid = el("div", "srcgrid"); pane.appendChild(grid);
       var TYPES = [["website_pages", "Website pages"], ["website_documents", "Documents on the website"], ["supplied_documents", "Documents supplied"], ["notes", "Notes and calls"],
-                   ["youtube", "YouTube"], ["drives", "Connected drives"], ["uploads", "Uploads"]];
+                   ["uploads", "Uploads"], ["youtube", "YouTube"], ["drives", "Connected drives"]];
       var web = el("div", "panel"), yt = el("div", "panel"), dr = el("div", "panel"), up = el("div", "panel");
-      [web, yt, dr, up].forEach(function (x) { pane.appendChild(x); });
+      [web, up, yt, dr].forEach(function (x) { pane.appendChild(x); });
       if (!manage) notice("You can see the sources. Ask your admin to change them.");
 
       function card(name, st, off) {
@@ -373,7 +374,7 @@
           var chans = src.filter(function (x) { return x.kind === "youtube"; });
           grid.textContent = "";
           TYPES.forEach(function (t) {
-            var off = t[0] === "youtube" ? (chans.length ? chans.length + (chans.length === 1 ? " channel" : " channels") + " saved, not read yet" : "Not connected") : t[0] === "drives" || t[0] === "uploads" ? "Not available yet" : "Nothing read yet";
+            var off = t[0] === "youtube" ? (chans.length ? chans.length + (chans.length === 1 ? " channel" : " channels") + " saved, not read yet" : "Not connected") : t[0] === "drives" ? "Not available yet" : "Nothing read yet";
             grid.appendChild(card(t[1], by[t[0]], off));
           });
           website(src.filter(function (x) { return x.kind === "website"; })[0]); youtube(chans);
@@ -403,6 +404,62 @@
           save(row, { kind: "website", config: Object.assign({}, cfg, { domain: d, respect_robots: robots.checked, include_subdomains: subs.checked, extra_domains: ex }) }, msg, function (saved) { website(saved); web.appendChild(el("p", "note", "Saved. The new settings apply the next time the website is read.")); });
         });
       }
+      function uploads() {
+        var isAdmin = !!m && m.is_admin, list = el("div", "uplist"), msg = el("p", "note"), timer = null;
+        var LABEL = { received: "Waiting to be read", released: "Released, waiting to be read", read: "Read, waiting to be analysed", analysed: "Analysed", failed: "Not read", held: "Held for a decision" };
+        up.appendChild(el("h2", null, "Uploads")); up.appendChild(el("p", null, "Documents sent to us directly: PDFs, Word documents and text files that are not on the website. Up to 40 MB each."));
+        up.appendChild(el("p", "hint", "Every file is checked on our own machine before any of it is analysed. One that looks financial, or about customers or staff, is held and its text discarded until an admin at " + c.name + " decides. Facts drawn only from uploads are kept internal."));
+        if (manage) {
+          var drop = el("label", "drop"), inp = document.createElement("input"); inp.type = "file"; inp.multiple = true; inp.accept = ".pdf,.docx,.txt,.md,.csv";
+          drop.appendChild(inp); drop.appendChild(el("b", null, "Choose files")); drop.appendChild(el("span", null, " or drop them here")); up.appendChild(drop); up.appendChild(msg);
+          inp.addEventListener("change", function () { send(Array.prototype.slice.call(inp.files)); inp.value = ""; });
+          ["dragenter", "dragover"].forEach(function (e) { drop.addEventListener(e, function (ev) { ev.preventDefault(); drop.classList.add("over"); }); });
+          ["dragleave", "drop"].forEach(function (e) { drop.addEventListener(e, function (ev) { ev.preventDefault(); drop.classList.remove("over"); }); });
+          drop.addEventListener("drop", function (ev) { send(Array.prototype.slice.call(ev.dataTransfer.files)); });
+        }
+        up.appendChild(list);
+        function send(files) {
+          var bad = [], done = 0, queue = files.filter(function (f) {
+            if (!/\.(pdf|docx|txt|md|csv)$/i.test(f.name)) { bad.push(f.name + ": not a PDF, Word document or text file"); return false; }
+            if (f.size > 41943040) { bad.push(f.name + ": over 40 MB"); return false; }
+            if (!f.size) { bad.push(f.name + ": empty"); return false; }
+            return true;
+          });
+          function next() {
+            if (!queue.length) { msg.className = bad.length ? "note bad" : "note"; msg.textContent = (done ? done + (done === 1 ? " file" : " files") + " received. " : "") + bad.join(". "); refresh(); return; }
+            var f = queue.shift(), id = crypto.randomUUID(), path = c.id + "/" + id + "/" + (f.name.replace(/[^A-Za-z0-9._-]+/g, "_").slice(-80) || "file");
+            msg.className = "note"; msg.textContent = "Sending " + f.name + "…";
+            authed(function (tk) {
+              return fetch(SUPA + "/storage/v1/object/uploads/" + path, { method: "POST", headers: { apikey: KEY, authorization: "Bearer " + tk, "content-type": f.type || "application/octet-stream" }, body: f }).then(function (r) {
+                if (!r.ok) throw new Error("store");
+                return call("/rest/v1/upload", { method: "POST", body: { id: id, tenant_id: c.id, name: f.name.slice(0, 200), storage_path: path, bytes: f.size } }, tk);
+              });
+            }).then(function (x) { if (x.ok) done += 1; else bad.push(f.name + ": could not be recorded"); next(); }).catch(function () { bad.push(f.name + ": could not be sent"); next(); });
+          }
+          next();
+        }
+        function act(row, fn, args) { row.classList.add("busy"); authed(function (tk) { return call("/rest/v1/rpc/" + fn, { method: "POST", body: args }, tk); }).then(function (x) { if (!x.ok) { row.classList.remove("busy"); msg.textContent = fail(x, "That was not allowed"); msg.className = "note bad"; } else refresh(); }).catch(function () { row.classList.remove("busy"); }); }
+        function refresh() {
+          clearTimeout(timer);
+          if (!list.isConnected) return;
+          authed(function (tk) { return call("/rest/v1/upload?select=id,name,bytes,status,reason,created_at&" + T + "&status=neq.removed&order=created_at.desc&limit=200", null, tk); }).then(function (r) {
+            var rows = Array.isArray(r.data) ? r.data : []; list.textContent = "";
+            rows.forEach(function (u) {
+              var row = el("div", "conn up-" + u.status), t = el("div"); t.appendChild(el("b", null, u.name));
+              t.appendChild(el("small", null, (u.bytes > 1048576 ? (u.bytes / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(u.bytes / 1024)) + " KB") + " · " + new Date(u.created_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })
+                + (u.status === "held" ? " · Held because " + u.reason + ". Its text has not been kept." : u.status === "failed" ? " · " + u.reason.charAt(0).toUpperCase() + u.reason.slice(1) + "." : "")));
+              row.appendChild(t); row.appendChild(el("span", "chip " + u.status, LABEL[u.status] || u.status));
+              function button(label, cls, fn) { var b = el("button", cls, label); b.type = "button"; b.addEventListener("click", fn); row.appendChild(b); }
+              if (u.status === "held" && isAdmin) { button("Read it anyway", "btn small", function () { act(row, "decide_upload", { p_upload: u.id, p_read: true }); }); button("Never read", "linkish", function () { act(row, "decide_upload", { p_upload: u.id, p_read: false }); }); }
+              else if (u.status === "held") row.appendChild(el("span", "soon", "An admin at " + c.name + " decides"));
+              else if (manage) button("Remove", "linkish", function () { act(row, "remove_upload", { p_upload: u.id }); });
+              list.appendChild(row);
+            });
+            if (rows.some(function (u) { return u.status === "received" || u.status === "released" || u.status === "read"; })) timer = setTimeout(function () { refresh(); load(); }, 20000);
+          }).catch(function () {});
+        }
+        refresh();
+      }
       function connector(into, name, what, verb) {
         var r = el("div", "conn"), t = el("div"); t.appendChild(el("b", null, name)); t.appendChild(el("small", null, what)); r.appendChild(t);
         var b = el("button", "btn small ghost", verb || "Connect"); b.type = "button"; b.disabled = true; b.title = "Not available yet"; r.appendChild(b); r.appendChild(el("span", "soon", "Not available yet")); into.appendChild(r);
@@ -426,8 +483,7 @@
       }
       dr.appendChild(el("h2", null, "Connected drives")); dr.appendChild(el("p", null, "Folders of documents kept in cloud storage. Only folders you point us at are read, and nothing in them is changed."));
       connector(dr, "Google Drive", "Brochures, manuals and specifications kept in Drive."); connector(dr, "Microsoft OneDrive", "Including SharePoint document libraries."); connector(dr, "Dropbox", "Shared folders of product documents.");
-      up.appendChild(el("h2", null, "Uploads")); up.appendChild(el("p", null, "Documents sent to us directly: PDFs, Word files and spreadsheets that are not on the website."));
-      connector(up, "Upload documents", "Drag files here once uploads open.", "Upload");
+      uploads();
       load();
     }
 

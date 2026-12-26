@@ -33,7 +33,7 @@ kind of its own before it is loaded.
 ## Documents we should not touch (2026-12-23)
 
 Adrian: "Very important that we have rules about documents we accidentally discover that we shouldn't touch, such
-as financial information or client info." The rules below are a first draft for his review; none is built.
+as financial information or client info." The rules below are a first draft for his review. Built for uploads on 2026-12-26 (rules 2 to 7); not yet for connected storage.
 A website is already public. A company's storage is not, so connected storage and uploads are held to these.
 
 **1. We see only what we are pointed at.**
@@ -117,7 +117,14 @@ The first item in the dashboard, and the place every connection is set up.
   secondary domains. Saved per company; the scanner reads them (`tools/sources.py scan`).
 - **YouTube**: a channel address can be saved. Reading transcripts is not built. The route is the owner signing
   in with Google and granting access to their own captions through the YouTube Data API, not scraping.
-- **Google Drive, OneDrive, Dropbox, uploads**: shown with a Connect place, marked not available yet.
+- **Uploads** (built 2026-12-26): PDF, Word and text files up to 40 MB, into a private bucket. A worker on the
+  droplet (`tools/uploads.py`, every five minutes) reads each in an isolated process and screens the name and
+  the text (`tools/screen.py`) before any model sees it. A file that trips the screen is held, its text
+  discarded; a company admin decides "read it anyway" or "never read", and the agency cannot. Removing an upload
+  removes its text and retires unconfirmed facts that rest only on it. Facts resting only on uploads are marked
+  internal. Not built: the switch that marks an internal fact fit to publish; scanned PDFs (no text layer);
+  spreadsheets. Analysis needs the company's manifest path in `tools/manifests.json`.
+- **Google Drive, OneDrive, Dropbox**: shown with a Connect place, marked not available yet.
   The "documents we should not touch" rules above must be built with them, not after.
 
 ## How facts are verified (2026-12-24)
