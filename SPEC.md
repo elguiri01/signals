@@ -188,6 +188,28 @@ for a short video; Adrian will record Looms. Setting `video` to a Loom address s
 player needs `frame-src https://www.loom.com` added to the worker's content security policy. Only the first 40
 products are searched. ChatGPT, Gemini and Perplexity citations are not asked for yet (Google AI Overview only).
 
+**Help is part of sales and of keeping customers (Adrian, 2026-12-27).** Every Help page opens with "What this does
+for you": two or three benefits of the page it describes, before the steps. No promise of a ranking, a citation or
+revenue.
+
+### Support (built 2026-12-27; Adrian)
+
+Every Help page ends with "I need more help with this", which opens a text box.
+1. The question is saved (`support_ticket`, status `answered`) and answered within about five seconds by a model
+   that is given only the Help manual (read out of `app/app.js`, so there is one copy). It has no tools, treats the
+   question as material and not instructions, sends billing, refunds and dates to a person, and costs about 1.2
+   cents. 15 questions a person a day; $2 a day in all.
+2. Under the answer: "That answered it" (status `resolved`) or **"This did not resolve my problem"**, which makes
+   the ticket `open`. If no answer arrives in 45 seconds the ticket opens by itself.
+3. `tools/support.py loop` (cron, one copy) emails each newly opened ticket to the people in `platform_admin`, from
+   support@verocontext.com with reply-to set to the asker.
+4. **System** (account menu, platform admins only, `#/system`): tickets in four tabs, Open / Answered automatically
+   / Settled by the asker / Closed, with the question, the automatic answer, a mail link to the asker, Close with a
+   note, and Reopen.
+**Not built:** replying from inside the app (replies are by email); the asker seeing their past tickets; anything
+else on the System dashboard.
+
+
 ## How facts are verified (2026-12-24)
 
 Adrian, 2026-12-24. This replaces "an agency person can never answer". What really happens is a conversation:

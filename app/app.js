@@ -19,6 +19,7 @@
   $("go-help").addEventListener("click", function (e) { e.preventDefault(); closeMenu(); setRoute("help", ""); routeGo(); });
   $("go-people").addEventListener("click", function () { closeMenu(); acctGo("People"); });
   $("go-settings").addEventListener("click", function () { closeMenu(); acctGo("Settings"); });
+  $("go-system").addEventListener("click", function () { closeMenu(); acctGo("System"); });
   function load() { try { return JSON.parse(localStorage.getItem(STORE)); } catch (e) { return null; } }
   function save(s) { if (s) localStorage.setItem(STORE, JSON.stringify(s)); else localStorage.removeItem(STORE); }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -69,7 +70,8 @@
           call("/rest/v1/agency?select=id,name", null, t),
           call("/rest/v1/agency_member?select=agency_id,is_admin,display_name&user_id=eq." + uid, null, t),
           call("/rest/v1/tenant?select=id,name,agency_id,verify_preset,accept_statements,accept_specifications,accept_other,confirmations_needed,agency_may_confirm&order=name", null, t),
-          call("/rest/v1/member?select=tenant_id,display_name,is_admin,can_answer,can_verify,can_engage,can_approve&user_id=eq." + uid, null, t)
+          call("/rest/v1/member?select=tenant_id,display_name,is_admin,can_answer,can_verify,can_engage,can_approve&user_id=eq." + uid, null, t),
+          call("/rest/v1/rpc/is_platform_admin", { method: "POST", body: {} }, t)
         ]);
       }).then(function (r) {
         var agencies = r[0].data || [], am = r[1].data || [], companies = r[2].data || [], mem = r[3].data || [];
@@ -77,14 +79,14 @@
         var ag = am.map(function (m) { var a = agencies.filter(function (x) { return x.id === m.agency_id; })[0]; return a ? a.name : null; }).filter(Boolean);
         $("acct-name").textContent = name || email.split("@")[0]; $("acct-initial").textContent = (name || email).charAt(0);
         $("acct-email").textContent = email + (ag.length ? " · " + ag.join(", ") : "");
-        var nav = $("nav"); nav.textContent = ""; $("page-title").textContent = ""; $("go-people").hidden = $("go-settings").hidden = true;
+        var nav = $("nav"); nav.textContent = ""; $("page-title").textContent = ""; $("go-people").hidden = $("go-settings").hidden = $("go-system").hidden = true;
         var box = $("panels"); box.textContent = "";
         if (!companies.length) {
           $("page-title").textContent = "Welcome";
           var p = el("div", "panel"); p.appendChild(el("h2", null, "No access yet"));
           p.appendChild(el("p", null, ag.length ? "Your agency looks after no companies yet." : "This address is not attached to a company. Ask your admin to invite " + email + ", then sign in again.")); box.appendChild(p);
         } else {
-          var me = { uid: uid, agencies: am.map(function (m) { return m.agency_id; }), mem: mem, agencyNames: ag }, holder = el("div"), navHolder = el("div");
+          var me = { uid: uid, agencies: am.map(function (m) { return m.agency_id; }), mem: mem, agencyNames: ag, platform: !!(r[4] && r[4].ok && r[4].data === true) }, holder = el("div"), navHolder = el("div");
           if (companies.length > 1) {
             var sel = document.createElement("select"); sel.className = "pick"; sel.setAttribute("aria-label", "Company");
             companies.forEach(function (c, i) { var o = el("option", null, c.name); o.value = i; sel.appendChild(o); });
@@ -226,6 +228,8 @@
     // Account pages live in the menu at the top right, not in the left-hand panel.
     if (manage) { tabs.push({ label: "People", account: true, open: function () { people(c, me.uid, pane); } }); tabs.push({ label: "Settings", title: "Verification settings", account: true, open: settings }); }
     tabs.push({ label: "Help", account: true, anyone: true, open: helpPage });
+    if (me.platform) tabs.push({ label: "System", account: true, anyone: true, open: systemPage });
+    $("go-system").hidden = !me.platform;
     $("go-people").hidden = $("go-settings").hidden = !manage;
     var heads = {};
     tabs.forEach(function (t, i) {
@@ -604,6 +608,11 @@
       "notes": [
        "You sign in with a link sent to your email. There is no password.",
        "If you are signed in for an agency, you will be asked on whose word at the company you are recording a decision."
+      ],
+      "why": [
+       "One place holds what your company says about its products, so your team, your website and AI assistants all work from the same facts.",
+       "You see what needs your attention as a short list with numbers, not a pile of documents.",
+       "Most facts are settled for you from your own documents. You are asked only where a person is needed."
       ]
      },
      {
@@ -625,6 +634,11 @@
        "A file we already hold is not read twice.",
        "Facts drawn only from an uploaded document are marked Internal.",
        "Your YouTube channel is saved but its videos are not read yet."
+      ],
+      "why": [
+       "Set up once, and your website, brochures and manuals are read for you. Nobody has to retype a specification.",
+       "You can see how complete your knowledge base is at a glance, by kind of source.",
+       "Private files are held back until an admin decides, so adding documents is safe."
       ]
      },
      {
@@ -644,6 +658,11 @@
       "notes": [
        "The document date is what the document says about itself: the website's last-modified date for a page, or the date stored inside a file. We do not check it.",
        "Documents you supplied directly have no web address, so only the text view is available for them."
+      ],
+      "why": [
+       "You always know what your knowledge base rests on: every document, its date and what came from it.",
+       "You can show a colleague or a customer exactly where a figure came from in seconds.",
+       "Out-of-date documents are easy to spot and take out before they mislead anyone."
       ]
      },
      {
@@ -663,6 +682,11 @@
        "Retiring removes the old document from the knowledge base, along with any unconfirmed fact that rested only on it. The text is kept, and it can be brought back from the All documents tab.",
        "Pairs are suggested by name and shared text. Products named by a number, such as a 6 and an 8 model, are sometimes paired wrongly. Dismiss those.",
        "A new edition that was also renamed will not be spotted."
+      ],
+      "why": [
+       "Old editions stop feeding out-of-date figures into your answers the moment you retire them.",
+       "You decide in one click, with both documents side by side, without hunting through folders.",
+       "Nothing is lost: a retired document can be brought back."
       ]
      },
      {
@@ -685,6 +709,11 @@
        "Pages of a site you follow are read within a few minutes, and any differences appear under Fact checks, External contradictions.",
        "We read politely: we say who we are, obey each site's robots.txt and read slowly. Some sites refuse, and PDFs on other sites are not read.",
        "Sites that appear because a product shares its name with something else are expected. Ignore them."
+      ],
+      "why": [
+       "You find out which other websites describe your products, including the ones AI assistants quote when buyers ask about you.",
+       "You choose which sites matter, so your time goes on the sources that shape what buyers are told.",
+       "It runs for you. A fresh search is one button."
       ]
      },
      {
@@ -703,6 +732,11 @@
       "notes": [
        "A contradiction is never settled automatically, whatever your verification settings.",
        "Your choice is recorded with your name. Agency staff must name the person at the company whose word they are acting on."
+      ],
+      "why": [
+       "You catch two of your own documents disagreeing before a customer or an AI assistant does.",
+       "Each one is settled once, by a named person, and the answer is kept.",
+       "Your team stops giving different answers to the same question."
       ]
      },
      {
@@ -720,6 +754,11 @@
       "notes": [
        "Which facts land here depends on Verification settings. On Standard, website statements and manufacturer specifications are accepted as stated, and advice and policy need one person.",
        "If you can read this page but not confirm, ask your admin for permission."
+      ],
+      "why": [
+       "Only the facts that need a human eye are put in front of you. Everything your settings accept is handled already.",
+       "Each confirmation takes a click and is recorded with your name, so there is a clear trail.",
+       "The more you confirm, the more your team and your published content can rely on."
       ]
      },
      {
@@ -741,6 +780,11 @@
        "We never contact another website. Raising a correction is for you or your agency.",
        "Check the note before you send it. It is a plain starting point.",
        "Differences are found by software and some will be wrong, especially where a product comes in several sizes. Some real ones will be missed."
+      ],
+      "why": [
+       "You see where another website gives buyers a different figure from yours, before it costs you a sale or a complaint.",
+       "Sometimes the other site is right. That is a cheap way to find an error in your own documents.",
+       "Correcting the record is made easy: a ready note for each site, and a list of what has been raised."
       ]
      },
      {
@@ -758,6 +802,11 @@
       "notes": [
        "Accepted from the website only means we found the figure on your website but not in a manufacturer's document.",
        "A fact marked Internal came only from a document you uploaded."
+      ],
+      "why": [
+       "This is the list you can stand behind: every fact with its source and who confirmed it.",
+       "It is what your answers, your content and your context layer are built from, so they stay consistent.",
+       "When someone asks where a figure came from, the answer is one click away."
       ]
      },
      {
@@ -776,6 +825,11 @@
       "notes": [
        "An admin can do everything and manage this list.",
        "A user starts with a standard set of permissions, which an admin can change later."
+      ],
+      "why": [
+       "Bring in the people who know the products, so questions go to the person with the answer.",
+       "Each person sees and does only what you allow.",
+       "No passwords to manage or reset. People sign in with a link sent to their email."
       ]
      },
      {
@@ -795,6 +849,11 @@
        "Changing the level moves facts between Verified and Unverified straight away.",
        "Contradictions always need a person, at every level.",
        "Facts quoted from outside bodies are never accepted automatically."
+      ],
+      "why": [
+       "Set how careful the system is to match how your company works, from light touch to two people on every fact.",
+       "A small team is not buried in checks; a regulated business can require proof for everything.",
+       "If your agency looks after this for you, one switch lets them record decisions on your word."
       ]
      },
      {
@@ -811,6 +870,10 @@
       ],
       "notes": [
        "Instructions for each will be added here when it opens."
+      ],
+      "why": [
+       "The facts you settle here are the foundation. These three areas put them to work.",
+       "Nothing you do now is wasted: each area reads from the same verified facts."
       ]
      }
     ];
@@ -819,22 +882,88 @@
       function open(slug) { setRoute("help", slug); pane.textContent = ""; helpPage(); window.scrollTo(0, 0); }
       if (!h) {
         $("page-title").textContent = "Help";
-        pane.appendChild(el("p", "lead", "One page of instructions for each page and tab. Each says what the page is for, how to use it, and what to know before you rely on it."));
+        pane.appendChild(el("p", "lead", "One page for each page and tab. Each starts with what the page does for you, then shows how to use it."));
         var groups = [], by = {}; HELP.forEach(function (x) { if (!by[x.group]) { by[x.group] = []; groups.push(x.group); } by[x.group].push(x); });
         var grid = el("div", "helpgrid");
         groups.forEach(function (g) { var box = el("div", "helpgroup"); box.appendChild(el("h2", "sect", g)); by[g].forEach(function (x) { var a = el("a", "helpitem"); a.href = "#/help/" + x.slug; a.appendChild(el("b", null, x.title)); a.appendChild(el("span", null, x.intro)); a.addEventListener("click", function (e) { e.preventDefault(); open(x.slug); }); box.appendChild(a); }); grid.appendChild(box); });
-        pane.appendChild(grid); return;
+        pane.appendChild(grid); askBox(pane, "", "I need more help"); return;
       }
       $("page-title").textContent = h.title;
       var back = el("a", "helpback", "All help"); back.href = "#/help"; back.addEventListener("click", function (e) { e.preventDefault(); open(""); }); pane.appendChild(back);
       var art = el("article", "helpart"); art.appendChild(el("p", "lead", h.intro));
+      if ((h.why || []).length) { var wy = el("div", "helpwhy"); wy.appendChild(el("h2", null, "What this does for you")); var wl = el("ul"); h.why.forEach(function (t) { wl.appendChild(el("li", null, t)); }); wy.appendChild(wl); art.appendChild(wy); }
       var vid = el("div", "helpvideo"); if (h.video && /^https:\/\/www\.loom\.com\/(share|embed)\/[a-z0-9]+/i.test(h.video)) { var l = el("a", null, "Watch the short video"); l.href = h.video; l.target = "_blank"; l.rel = "noopener noreferrer"; vid.appendChild(l); } else vid.appendChild(el("span", null, "A short video for this page is on its way."));
       art.appendChild(vid);
       art.appendChild(el("h2", "sect", h.go === "" ? "What each will do" : "How to use it")); var ol = el(h.go === "" ? "ul" : "ol", "helpsteps"); h.steps.forEach(function (t) { ol.appendChild(el("li", null, t)); }); art.appendChild(ol);
       art.appendChild(el("h2", "sect", "Good to know")); var ul = el("ul", "helpsteps"); h.notes.forEach(function (t) { ul.appendChild(el("li", null, t)); }); art.appendChild(ul);
       if (h.go && (manage || ["people", "verification-settings"].indexOf(h.go) < 0)) { var goB = el("a", "btn small", h.goLabel); goB.href = "#/" + h.go; goB.addEventListener("click", function (e) { e.preventDefault(); var p = h.go.split("/"); setRoute(p[0], p[1] || ""); routeGo(); }); var w = el("p", "helpgo"); w.appendChild(goB); art.appendChild(w); }
       var i = HELP.indexOf(h), nav = el("p", "helpnav"); [[i - 1, "Before: "], [i + 1, "Next: "]].forEach(function (x) { var o = HELP[x[0]]; if (!o) return; var a = el("a", null, x[1] + o.title); a.href = "#/help/" + o.slug; a.addEventListener("click", function (e) { e.preventDefault(); open(o.slug); }); nav.appendChild(a); });
-      art.appendChild(nav); pane.appendChild(art);
+      askBox(art, h.slug, "I need more help with this"); art.appendChild(nav); pane.appendChild(art);
+    }
+    // A question from a Help page. It is answered at once from the manual; if that does not settle it, it becomes a ticket for a person.
+    function askBox(into, slug, label) {
+      var wrap = el("div", "askwrap"), link = el("button", "textlink asklink", label), form = el("form", "askform"), lab = el("label", null, "What do you need help with?"), ta = document.createElement("textarea"), send = el("button", "btn small", "Ask"), msg = el("span", "note"), out = el("div", "askout");
+      link.type = "button"; form.hidden = true; ta.rows = 4; ta.maxLength = 2000; ta.id = "ask-" + (slug || "index"); lab.htmlFor = ta.id; ta.placeholder = "Say what you were trying to do and what happened"; send.type = "submit";
+      var row = el("div", "other"); row.appendChild(send); row.appendChild(msg); form.appendChild(lab); form.appendChild(ta); form.appendChild(el("p", "hint", "You get an answer from this manual straight away. If it does not solve it, one more click sends your question to a person.")); form.appendChild(row);
+      wrap.appendChild(link); wrap.appendChild(form); wrap.appendChild(out); into.appendChild(wrap);
+      link.addEventListener("click", function () { form.hidden = !form.hidden; if (!form.hidden) ta.focus(); });
+      function rpc(fn, args) { return authed(function (tk) { return call("/rest/v1/rpc/" + fn, { method: "POST", body: args }, tk); }); }
+      form.addEventListener("submit", function (e) {
+        e.preventDefault(); var q = ta.value.trim(); if (q.length < 5) { ta.focus(); return; }
+        send.disabled = true; msg.textContent = ""; msg.className = "note";
+        rpc("ask_support", { p_tenant: c.id, p_page: slug, p_question: q }).then(function (r) {
+          if (!r.ok || !r.data) { send.disabled = false; msg.textContent = fail(r, "That could not be sent"); msg.className = "note bad"; return; }
+          var id = r.data, tries = 0; form.hidden = true; link.hidden = true; out.textContent = "";
+          out.appendChild(el("p", "askq", q)); var box = el("div", "askans"), wait = el("p", "hint", "Finding an answer in the manual\u2026"); box.appendChild(wait); out.appendChild(box);
+          function person(note) { rpc("settle_support", { p_ticket: id, p_resolved: false }).then(function (x) { acts.textContent = ""; acts.appendChild(el("p", "note" + (x.ok ? "" : " bad"), x.ok ? (note || "") + "Your question has gone to our support team" + (ref ? " as ticket #" + ref : "") + ". We will reply by email." : fail(x, "That could not be sent. Please try again."))); }); }
+          var acts = el("div", "other"), ref = 0; out.appendChild(acts);
+          (function poll() {
+            authed(function (tk) { return call("/rest/v1/support_ticket?select=ref,ai_status,ai_answer&id=eq." + id, null, tk); }).then(function (x) {
+              if (!out.isConnected) return; var t = x.ok && x.data && x.data[0]; if (t) ref = t.ref;
+              if (t && t.ai_status === "answered") {
+                box.textContent = ""; box.appendChild(el("span", "tag wide plain", "Answer from the manual")); box.appendChild(el("p", "askbody", t.ai_answer));
+                var yes = el("button", "btn small ghost", "That answered it"), no = el("button", "textlink", "This did not resolve my problem"); yes.type = no.type = "button";
+                yes.addEventListener("click", function () { rpc("settle_support", { p_ticket: id, p_resolved: true }).then(function () { acts.textContent = ""; acts.appendChild(el("p", "note", "Good. Thank you for telling us.")); }); });
+                no.addEventListener("click", function () { no.disabled = true; person(""); }); acts.appendChild(yes); acts.appendChild(no); return;
+              }
+              if ((t && t.ai_status === "failed") || ++tries > 30) { box.textContent = ""; box.appendChild(el("p", "hint", "We could not find an answer straight away.")); person(""); return; }
+              setTimeout(poll, 1500);
+            }).catch(function () { setTimeout(poll, 3000); });
+          })();
+        }).catch(function () { send.disabled = false; });
+      });
+    }
+    // ---- System: for the people who run VeroContext. Support tickets from every company.
+    function systemPage() {
+      var dt = function (t) { return t ? new Date(t).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""; };
+      function rpc(fn, args) { return authed(function (tk) { return call("/rest/v1/rpc/" + fn, { method: "POST", body: args }, tk); }); }
+      $("page-title").textContent = "System: support tickets"; pane.appendChild(el("p", "lead", "Support tickets from every company. A ticket is open when the automatic answer did not settle the question and a person is needed."));
+      var subs = el("div", "subtabs"), list = el("div"), tabs3 = {}, cur = ({ answered: "answered", resolved: "resolved", closed: "closed" })[route().sub] || "open";
+      [["open", "Open"], ["answered", "Answered automatically"], ["resolved", "Settled by the asker"], ["closed", "Closed"]].forEach(function (t) { var b = el("button", "subtab", t[1]), n = el("span", "count", ""); b.type = "button"; b.appendChild(n); b.addEventListener("click", function () { show(t[0]); }); tabs3[t[0]] = { b: b, n: n }; subs.appendChild(b); });
+      pane.appendChild(subs); pane.appendChild(list);
+      function counts3() { rpc("support_counts", {}).then(function (r) { var d = r.ok && r.data || {}; Object.keys(tabs3).forEach(function (k) { tabs3[k].n.textContent = Number(d[k]) ? d[k] : ""; }); }); }
+      function show(k, quiet) { cur = k; Object.keys(tabs3).forEach(function (x) { tabs3[x].b.classList.toggle("on", x === k); }); if (!quiet) setRoute("system", k === "open" ? "" : k); load(); }
+      function load() {
+        var mine = cur; counts3(); rpc("support_tickets", { p_status: cur }).then(function (r) {
+          if (mine !== cur || !list.isConnected) return; var rows = Array.isArray(r.data) ? r.data : []; list.textContent = "";
+          if (!r.ok) { list.appendChild(el("p", "empty", fail(r, "The tickets could not be loaded."))); return; }
+          if (!rows.length) list.appendChild(el("p", "empty", cur === "open" ? "No open tickets." : "Nothing here."));
+          rows.forEach(function (t) {
+            var card = el("div", "conflict"), top = el("div", "exttop"), msg = el("span", "note");
+            top.appendChild(el("h3", null, "#" + t.ref)); var who = el("div", "sigs"); if (t.user_email) { var a = el("a", "sig", t.user_email); a.href = "mailto:" + encodeURIComponent(t.user_email).replace("%40", "@") + "?subject=" + encodeURIComponent("Your VeroContext question (#" + t.ref + ")"); who.appendChild(a); }
+            if (t.company) who.appendChild(el("span", "sig", t.company)); if (t.page) who.appendChild(el("span", "sig", "Help: " + t.page)); who.appendChild(el("span", "sig", (t.opened_at ? "Opened " + dt(t.opened_at) : "Asked " + dt(t.created_at)))); if (cur === "open") who.appendChild(el("span", "sig" + (t.alerted_at ? "" : " ai"), t.alerted_at ? "Alert sent" : "Alert not sent yet"));
+            top.appendChild(who); card.appendChild(top); card.appendChild(el("p", "askq", t.question));
+            var d = document.createElement("details"); d.appendChild(el("summary", null, t.ai_status === "answered" ? "The automatic answer they were given" : "No automatic answer was given")); if (t.ai_answer) d.appendChild(el("p", "askbody", t.ai_answer)); card.appendChild(d);
+            if (t.note) card.appendChild(el("p", "stands", "Closing note: " + t.note));
+            var o = el("div", "other");
+            if (cur === "closed") { var re = el("button", "linkish", "Reopen"); re.type = "button"; re.addEventListener("click", function () { act(false, ""); }); o.appendChild(re); }
+            else { var note = document.createElement("input"); note.type = "text"; note.placeholder = "Closing note (optional)"; note.maxLength = 1000; note.className = "closenote"; note.setAttribute("aria-label", "Closing note"); var cl = el("button", "btn small", "Close ticket"); cl.type = "button"; cl.addEventListener("click", function () { act(true, note.value); }); o.appendChild(note); o.appendChild(cl); }
+            function act(close, n) { card.classList.add("busy"); rpc("close_support_ticket", { p_ticket: t.id, p_close: close, p_note: n }).then(function (x) { card.classList.remove("busy"); if (!x.ok) { msg.textContent = fail(x, "That was not allowed"); msg.className = "note bad"; return; } card.remove(); counts3(); }); }
+            o.appendChild(msg); card.appendChild(o); list.appendChild(card);
+          });
+        }).catch(function () {});
+      }
+      show(cur, true);
     }
 
     // ---- External contradictions: where a followed website says something our documents do not.
