@@ -369,7 +369,7 @@
       }
       function load() {
         authed(function (tk) { return Promise.all([call("/rest/v1/rpc/source_status", { method: "POST", body: { p_tenant: c.id } }, tk), call("/rest/v1/source?select=id,kind,config,last_run_at,last_problems&" + T + "&order=created_at", null, tk)]); }).then(function (r) {
-          var by = {}, src = r[1].data || []; (r[0].data || []).forEach(function (x) { by[x.kind] = x; });
+          var by = {}, src = Array.isArray(r[1].data) ? r[1].data : []; if (!r[0].ok || !Array.isArray(r[0].data)) grid.before(el("p", "note bad", "The reading status could not be loaded just now. The settings below still work.")); else r[0].data.forEach(function (x) { by[x.kind] = x; });
           var chans = src.filter(function (x) { return x.kind === "youtube"; });
           grid.textContent = "";
           TYPES.forEach(function (t) {
