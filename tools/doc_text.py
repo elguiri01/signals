@@ -24,6 +24,12 @@ if head.startswith(b"%PDF"):
         except Exception:
             out.append("")
     res = {"type": "pdf", "pages": len(r.pages), "text": "\n\n".join(out)}
+    try:
+        m = r.metadata
+        res["created"] = m.creation_date.isoformat() if m and m.creation_date else None
+        res["modified"] = m.modification_date.isoformat() if m and m.modification_date else None
+    except Exception:
+        pass
 elif head.startswith(b"PK"):
     z = zipfile.ZipFile(path)
     if "word/document.xml" not in z.namelist():
@@ -35,6 +41,11 @@ elif head.startswith(b"PK"):
     for a, b in (("&amp;", "&"), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", '"'), ("&apos;", "'")):
         x = x.replace(a, b)
     res = {"type": "docx", "pages": None, "text": x}
+    if "docProps/core.xml" in z.namelist():
+        core = z.read("docProps/core.xml").decode("utf-8", "replace")
+        for key, tag in (("created", "dcterms:created"), ("modified", "dcterms:modified")):
+            m = re.search(r"<%s[^>]*>(\d{4}-\d{2}-\d{2}T[\d:]{8}Z?)</%s>" % (tag, tag), core)
+            res[key] = m.group(1) if m else None
 else:
     raw = open(path, "rb").read()
     if b"\x00" in raw[:4000]:

@@ -204,7 +204,10 @@
     var T = "tenant_id=eq." + c.id;
     function soon(what, now) { return function () { var p = el("div", "panel"); p.appendChild(el("h2", null, "Not open here yet")); p.appendChild(el("p", null, what)); if (now) p.appendChild(el("p", "hint", now)); pane.appendChild(p); }; }
     var FC = "Fact checks";
-    var tabs = [{ label: "Sources", open: sourcesPage },
+    var SG = "Sources";
+    var tabs = [{ label: "Overview", title: "Sources", group: SG, open: sourcesPage },
+                { label: "Documents", group: SG, open: documentsPage, count: "/rest/v1/document_version?select=id&" + T + "&status=eq.open&limit=1", countTitle: "Possible new versions to review" },
+                { label: "External sources", group: SG, open: soon("What other websites say about your products: directories, reviewers, retailers and public bodies that list them. Where they disagree with your own documents, the difference will appear under Fact checks as an external contradiction.") },
                 { label: "Contradictions", group: FC, open: conflicts, count: "/rest/v1/fact_conflict?select=id&" + T + "&resolved_at=is.null&limit=1" },
                 { label: "Unverified facts", group: FC, open: function () { facts("draft"); }, count: "/rest/v1/fact?select=id&" + T + "&status=eq.draft&limit=1" },
                 { label: "Verified facts", group: FC, open: function () { facts("verified"); }, count: "/rest/v1/fact?select=id&" + T + "&status=in.(verified,accepted)&limit=1" },
@@ -225,7 +228,7 @@
     function select(i) { tabs.forEach(function (t, j) { t.btn.classList.toggle("on", i === j); if (i === j) t.btn.setAttribute("aria-current", "page"); else t.btn.removeAttribute("aria-current"); }); Object.keys(heads).forEach(function (g) { heads[g].classList.toggle("open", tabs[i].group === g); }); $("page-title").textContent = tabs[i].title || tabs[i].label; pane.textContent = ""; tabs[i].open(); window.scrollTo(0, 0); }
     acctGo = function (label) { tabs.forEach(function (t, i) { if (t.label === label) select(i); }); };
     function counts() {
-      tabs.forEach(function (t) { if (!t.count) return; authed(function (tk) { return call(t.count, { prefer: "count=exact" }, tk); }).then(function (r) { var n = (r.range.split("/")[1] || ""); t.n.textContent = n === "" || n === "*" ? "" : Number(n).toLocaleString("en-GB"); }).catch(function () {}); });
+      tabs.forEach(function (t) { if (!t.count) return; authed(function (tk) { return call(t.count, { prefer: "count=exact" }, tk); }).then(function (r) { var n = (r.range.split("/")[1] || ""); t.n.textContent = n === "" || n === "*" || (t.countTitle && n === "0") ? "" : Number(n).toLocaleString("en-GB"); if (t.countTitle) t.n.title = t.countTitle; }).catch(function () {}); });
     }
     function notice(text) { pane.appendChild(el("p", "notice", text)); }
     function readOnly(what) { return asAgency ? c.name + " has not allowed its agency to " + what.replace(" these", "") + ". Only someone at the company can." : "You can read these. Ask your admin if you need to " + what.replace("these", "them") + "."; }
@@ -485,6 +488,71 @@
       connector(dr, "Google Drive", "Brochures, manuals and specifications kept in Drive."); connector(dr, "Microsoft OneDrive", "Including SharePoint document libraries."); connector(dr, "Dropbox", "Shared folders of product documents.");
       uploads();
       load();
+    }
+
+    // ---- Documents: everything in the knowledge base, and pairs that look like an old and a new version.
+    function documentsPage() {
+      var review = !!m ? (m.is_admin || m.can_verify) : (agency && c.agency_may_confirm);
+      var dt = function (t) { return t ? new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : ""; };
+      var nf = function (n) { return Number(n || 0).toLocaleString("en-GB"); };
+      var vers = el("div"), msg = el("p", "note"); pane.appendChild(vers);
+      pane.appendChild(el("h2", "sect", "All documents"));
+      var tools = el("div", "tools"), type = document.createElement("select"), find = document.createElement("input"), old = el("label", "tick inline"), oldBox = document.createElement("input");
+      [["", "All types"], ["Web page", "Web pages"], ["PDF", "PDFs"], ["Word document", "Word documents"], ["Text file", "Text files"], ["Video transcript", "Video transcripts"], ["Call notes", "Call notes"], ["Review notes", "Review notes"]].forEach(function (o) { var x = el("option", null, o[1]); x.value = o[0]; type.appendChild(x); });
+      type.setAttribute("aria-label", "Type"); find.type = "search"; find.placeholder = "Search by name or address"; find.setAttribute("aria-label", "Search");
+      oldBox.type = "checkbox"; old.appendChild(oldBox); old.appendChild(document.createTextNode("Show retired"));
+      tools.appendChild(type); tools.appendChild(find); tools.appendChild(old); pane.appendChild(tools); pane.appendChild(msg);
+      var wrap = el("div", "tablewrap"), table = el("table", "docs"), body = document.createElement("tbody"), foot = el("div", "foot"), more = el("button", "btn small", "Show more"), info = el("span", "hint"), shown = 0, seq = 0;
+      var head = document.createElement("thead"), hr = document.createElement("tr"); ["Document", "Type", "From", "Document date", "Read", "Facts", "Products"].forEach(function (h) { hr.appendChild(el("th", null, h)); }); head.appendChild(hr);
+      table.appendChild(head); table.appendChild(body); wrap.appendChild(table); pane.appendChild(wrap); more.type = "button"; foot.appendChild(more); foot.appendChild(info); pane.appendChild(foot);
+      function rpc(fn, args) { return authed(function (tk) { return call("/rest/v1/rpc/" + fn, { method: "POST", body: args }, tk); }); }
+      function load(reset) {
+        if (reset) { shown = 0; body.textContent = ""; }
+        more.disabled = true; var mine = ++seq;                 // a newer request makes an older answer stale
+        rpc("document_list", { p_tenant: c.id, p_type: type.value || null, p_search: find.value.trim() || null, p_retired: oldBox.checked, p_limit: 50, p_offset: shown }).then(function (r) {
+          if (mine !== seq) return;
+          var rows = Array.isArray(r.data) ? r.data : [], total = rows.length ? Number(rows[0].total) : shown;
+          if (!r.ok) { msg.textContent = "The documents could not be loaded just now."; msg.className = "note bad"; }
+          if (reset && !rows.length && r.ok) { var tr = document.createElement("tr"), td = el("td", "empty", oldBox.checked ? "No retired documents." : "No documents match."); td.colSpan = 7; tr.appendChild(td); body.appendChild(tr); }
+          rows.forEach(function (d) {
+            var tr = document.createElement("tr"), name = el("td", "name");
+            if (d.url) { var a = el("a", null, d.title); a.href = d.url; a.target = "_blank"; a.rel = "noopener noreferrer"; name.appendChild(a); } else name.appendChild(el("span", null, d.title));
+            if (d.gone_at) {
+              name.appendChild(el("small", null, "Retired " + dt(d.gone_at) + (d.replaced_by_title ? ", replaced by " + d.replaced_by_title : "")));
+              if (review) { var b = el("button", "linkish", "Bring back"); b.type = "button"; b.addEventListener("click", function () { rpc("restore_document", { p_doc: d.id }).then(function (x) { if (x.ok) { load(true); counts(); } else { msg.textContent = fail(x, "That was not allowed"); msg.className = "note bad"; } }); }); name.appendChild(b); }
+            }
+            tr.appendChild(name); tr.appendChild(el("td", null, d.doc_type || "")); tr.appendChild(el("td", null, d.origin));
+            var when = el("td"); if (d.source_modified_at) { when.appendChild(el("span", null, dt(d.source_modified_at))); if (d.source_created_at && dt(d.source_created_at) !== dt(d.source_modified_at)) when.appendChild(el("small", null, "created " + dt(d.source_created_at))); } else when.appendChild(el("span", "dim", "Not known"));
+            tr.appendChild(when); var rd = el("td"); rd.appendChild(el("span", null, dt(d.read_at))); if (!d.analysed_at && !d.gone_at) rd.appendChild(el("small", null, "not analysed yet")); tr.appendChild(rd);
+            tr.appendChild(el("td", "num", nf(d.facts))); tr.appendChild(el("td", "prod", (d.products || []).join(", ")));
+            body.appendChild(tr);
+          });
+          shown += rows.length; more.disabled = false; more.hidden = shown >= total; info.textContent = r.ok ? nf(shown) + " of " + nf(total) : "";
+        }).catch(function () { more.disabled = false; });
+      }
+      function versions() {
+        rpc("version_pairs", { p_tenant: c.id }).then(function (r) {
+          var rows = Array.isArray(r.data) ? r.data : []; vers.textContent = "";
+          if (!rows.length) return;
+          vers.appendChild(el("h2", "sect", "Possible new versions")); vers.appendChild(el("p", "lead", "These look like an older and a newer version of the same document. Retiring the older one takes it out of the knowledge base, along with any unconfirmed fact that rests only on it. Its text is kept, so it can be brought back." + (review ? "" : " You can see these. Someone who can verify facts decides.")));
+          rows.forEach(function (v) {
+            var card = el("div", "conflict"), pair = el("div", "pair"), note = el("span", "note");
+            function side(label, title, type, date, read, facts, extra) { var d = el("div", "side"); d.appendChild(el("span", "tag wide", label)); d.appendChild(el("p", "stmt", title)); d.appendChild(el("span", "doc", type + (date ? " · dated " + dt(date) : " · date not known") + " · read " + dt(read))); d.appendChild(el("span", "doc", nf(facts) + " facts" + (extra || ""))); return d; }
+            pair.appendChild(side("Older", v.older_title, v.older_type, v.older_date, v.older_read, v.older_facts, Number(v.older_only) ? ", " + nf(v.older_only) + " resting only on this one" : ""));
+            pair.appendChild(side("Newer", v.newer_title, v.newer_type, v.newer_date, v.newer_read, v.newer_facts));
+            card.appendChild(el("p", "why", v.why)); card.appendChild(pair);
+            if (review) {
+              var o = el("div", "other"), a = el("button", "btn small", "Retire the older one"), b = el("button", "linkish", "They are different documents"); a.type = b.type = "button";
+              function decide(retire) { card.classList.add("busy"); rpc("decide_version", { p_pair: v.id, p_retire: retire }).then(function (x) { card.classList.remove("busy"); if (!x.ok) { note.textContent = fail(x, "That was not allowed"); note.className = "note bad"; return; } card.textContent = ""; card.classList.add("done"); card.appendChild(el("p", "note", retire ? "Retired. " + nf(x.data) + " facts that rested only on it were retired with it." : "Kept as two documents.")); counts(); load(true); if (retire) setTimeout(versions, 1200); }).catch(function () { card.classList.remove("busy"); }); }
+              a.addEventListener("click", function () { decide(true); }); b.addEventListener("click", function () { decide(false); }); o.appendChild(a); o.appendChild(b); o.appendChild(note); card.appendChild(o);
+            }
+            vers.appendChild(card);
+          });
+        }).catch(function () {});
+      }
+      var timer; find.addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(function () { load(true); }, 350); });
+      type.addEventListener("change", function () { load(true); }); oldBox.addEventListener("change", function () { load(true); }); more.addEventListener("click", function () { load(false); });
+      versions(); load(true);
     }
 
     // ---- Settings: how much proof this company asks for.

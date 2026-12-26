@@ -127,6 +127,29 @@ The first item in the dashboard, and the place every connection is set up.
 - **Google Drive, OneDrive, Dropbox**: shown with a Connect place, marked not available yet.
   The "documents we should not touch" rules above must be built with them, not after.
 
+### Documents (built 2026-12-26)
+
+Under Sources. Every document in the knowledge base: name, type (web page, PDF, Word document, text file, video
+transcript, call notes, review notes), where it came from (website, supplied, uploaded), the document's own date
+where known (sitemap last-modified for a page, file metadata for a PDF or Word file), the date we read it, facts
+drawn from it, and the products it is mostly about.
+
+**Possible new versions.** `tools/versions.py` proposes pairs whose names match apart from the version mark and
+whose text overlaps. A reviewer (company admin, a member who can verify, or the agency where allowed) retires the
+older one or says they are different documents. Retiring keeps the text, takes the document out of the knowledge
+base and retires unconfirmed facts resting only on it; it can be brought back. Known gaps: a new version that was
+also renamed is missed; products named by a number (Pure Air 6 and 8) are proposed wrongly and need dismissing.
+
+### External sources (not built; Adrian, 2026-12-26)
+
+What other websites say about a company's products: directories, reviewers, retailers, public bodies. The first
+example is the Living Made Easy pages that describe Lisclare products. They are read as sources in their own
+right, kept apart from the company's own documents, and never accepted as the company's facts. Where one
+disagrees with the company's documents it becomes an **external contradiction**, a new section under Fact checks:
+the company's figure, the outside site's figure, and what to do (ask the site to correct it, or correct ours).
+Open: how sites are found (search by product name, or a list the company gives); whether we may read each site
+(robots.txt and terms, as with forums); who contacts the outside site.
+
 ## How facts are verified (2026-12-24)
 
 Adrian, 2026-12-24. This replaces "an agency person can never answer". What really happens is a conversation:

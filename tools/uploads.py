@@ -67,8 +67,10 @@ def read_one(c, u, work):
     title = re.sub(r"\.[A-Za-z0-9]{2,5}$", "", name)[:200]
     if c.execute("select 1 from document where tenant_id=%s and kind='upload' and title=%s", (tid, title)).fetchone():
         title = f"{title} ({str(uid)[:8]})"
-    did = c.execute("""insert into document (tenant_id, kind, title, storage_path, content_hash, body, fetched_at, upload_id)
-                       values (%s,'upload',%s,%s,%s,%s,now(),%s) returning id""", (tid, title, "uploads/" + path, h, body, uid)).fetchone()[0]
+    kind = {"pdf": "PDF", "docx": "Word document", "text": "Text file"}[got["type"]]
+    did = c.execute("""insert into document (tenant_id, kind, title, storage_path, content_hash, body, fetched_at, upload_id, doc_type, source_created_at, source_modified_at)
+                       values (%s,'upload',%s,%s,%s,%s,now(),%s,%s,%s,%s) returning id""",
+                    (tid, title, "uploads/" + path, h, body, uid, kind, got.get("created"), got.get("modified") or got.get("created"))).fetchone()[0]
     return "read", "", did
 
 
@@ -111,6 +113,7 @@ def run():
         c.execute("""update fact f set internal = true where f.tenant_id=%s and not f.internal and f.status <> 'verified'
                      and exists (select 1 from fact_source s where s.fact_id=f.id)
                      and not exists (select 1 from fact_source s left join document d on d.id=s.document_id where s.fact_id=f.id and (d.id is null or d.kind <> 'upload'))""", (tid,))
+        subprocess.run([sys.executable, str(HERE / "versions.py"), slug], capture_output=True, text=True)   # does this upload look like a new version of something held?
         c.execute("""update upload u set status='analysed', updated_at=now() from document d
                      where d.id=u.document_id and u.tenant_id=%s and u.status='read' and d.analysed_at is not null""", (tid,))
         c.commit()
