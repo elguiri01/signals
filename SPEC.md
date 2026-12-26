@@ -140,7 +140,7 @@ older one or says they are different documents. Retiring keeps the text, takes t
 base and retires unconfirmed facts resting only on it; it can be brought back. Known gaps: a new version that was
 also renamed is missed; products named by a number (Pure Air 6 and 8) are proposed wrongly and need dismissing.
 
-### External sources (not built; Adrian, 2026-12-26)
+### External sources (finding and choosing built 2026-12-26; reading and comparing not built)
 
 What other websites say about a company's products: directories, reviewers, retailers, public bodies. The first
 example is the Living Made Easy pages that describe Lisclare products. They are read as sources in their own
@@ -151,9 +151,21 @@ Decided (Adrian, 2026-12-26): we may read each outside page if needed; contactin
 is the client's or the agency's job, not the software's.
 How Living Made Easy was found: Adrian ran a Google search on 14 September 2026 and the AI Overview cited it
 (recorded in the Lisclare engagement, slings/third-party-truth.md); backlink data later showed 133 links from it.
-Proposed ways to find sources, not built: (1) which domains AI answers cite for product questions; (2) pages
-that link to the company's product pages (DataForSEO backlinks); (3) a search per product name excluding the
-company's own site (DataForSEO SERP); (4) a list the company gives.
+**Built.** `tools/external.py` finds sites three ways and a person adds a fourth by hand:
+1. cited: the pages an AI Overview cites on a search for the product name;
+2. search: other sites in the top ten for that search whose title or snippet names the product (same search, one charge);
+3. links: pages linking to the company's site whose own title names a product (DataForSEO backlinks, one call).
+The company's own products are searched with the company name added ("Junior Bed" alone is every junior bed);
+a supplied product is searched as it is. Up to 40 products a run, most facts first. Searches go through the
+queued mode ($0.0024 each, addresses resolved); asked one at a time most addresses came back as Google redirect
+tokens. A run stops at $1.
+The screen (Sources > External sources): a status bar (searching now / last searched / what was found), a
+**Refresh** button for the company admin or agency, and tabs To review, Followed, Ignored. Refresh queues a run
+that the droplet picks up within five minutes. It is capped per calendar month by `tenant.external_runs_per_month`
+(default 2), **which the subscription plan is meant to set**; runs we start ourselves are not counted.
+**Not built:** reading the followed pages (needs an honest crawler name for third-party sites, robots.txt and a
+slow pace), drawing their claims, and the External contradictions list under Fact checks. Only the first 40
+products are searched. ChatGPT, Gemini and Perplexity citations are not asked for yet (Google AI Overview only).
 
 ## How facts are verified (2026-12-24)
 

@@ -214,7 +214,7 @@
     var SG = "Sources";
     var tabs = [{ label: "Overview", title: "Sources", group: SG, open: sourcesPage },
                 { label: "Documents", group: SG, open: documentsPage, count: "/rest/v1/document_version?select=id&" + T + "&status=eq.open&limit=1", countTitle: "Possible new versions to review" },
-                { label: "External sources", group: SG, open: soon("What other websites say about your products: directories, reviewers, retailers and public bodies that list them. Where they disagree with your own documents, the difference will appear under Fact checks as an external contradiction.") },
+                { label: "External sources", group: SG, open: externalPage, count: "/rest/v1/external_source?select=id&" + T + "&status=eq.found&limit=1", countTitle: "Sites found and waiting for a decision" },
                 { label: "Contradictions", group: FC, open: conflicts, count: "/rest/v1/fact_conflict?select=id&" + T + "&resolved_at=is.null&limit=1" },
                 { label: "Unverified facts", group: FC, open: function () { facts("draft"); }, count: "/rest/v1/fact?select=id&" + T + "&status=eq.draft&limit=1" },
                 { label: "Verified facts", group: FC, open: function () { facts("verified"); }, count: "/rest/v1/fact?select=id&" + T + "&status=in.(verified,accepted)&limit=1" },
@@ -580,6 +580,71 @@
       var timer; find.addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(function () { load(true); }, 350); });
       type.addEventListener("change", function () { load(true); }); oldBox.addEventListener("change", function () { load(true); }); more.addEventListener("click", function () { load(false); });
       versions(); load(true);
+    }
+
+    // ---- External sources: other websites that describe this company's products.
+    function externalPage() {
+      var nf = function (n) { return Number(n || 0).toLocaleString("en-GB"); };
+      var when = function (t) { return t ? new Date(t).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : ""; };
+      function rpc(fn, args) { return authed(function (tk) { return call("/rest/v1/rpc/" + fn, { method: "POST", body: args }, tk); }); }
+      var here = pane, alive = function () { return here.isConnected && here === pane && bar.isConnected; }, poll = null;
+      pane.appendChild(el("p", "lead", "Other websites that describe your products: directories, retailers, reviewers and public bodies. We look for them in three ways: the pages AI answers cite when asked about a product, the sites that rank when someone searches for it, and the pages that link to your product pages. You decide which ones to follow. A site you follow is compared with your own documents, and differences will appear under Fact checks."));
+      var bar = el("div", "runbar"), dot = el("span", "dot"), txt = el("div", "runtxt"), l1 = el("b"), l2 = el("span", "hint"), side = el("div", "runside"), btn = el("button", "btn small", "Refresh"), left = el("span", "hint");
+      btn.type = "button"; txt.appendChild(l1); txt.appendChild(l2); side.appendChild(btn); side.appendChild(left); bar.appendChild(dot); bar.appendChild(txt); bar.appendChild(side); pane.appendChild(bar);
+      var subs = el("div", "subtabs"), list = el("div"), msg = el("p", "note"), tabs2 = {}, cur = ({ tracked: "tracked", ignored: "ignored" })[route().sub] || "found", wasRunning = false;
+      [["found", "To review"], ["tracked", "Followed"], ["ignored", "Ignored"]].forEach(function (t) { var b = el("button", "subtab", t[1]), n = el("span", "count", ""); b.type = "button"; b.appendChild(n); b.addEventListener("click", function () { show(t[0]); }); tabs2[t[0]] = { b: b, n: n }; subs.appendChild(b); });
+      pane.appendChild(subs); pane.appendChild(msg); pane.appendChild(list);
+      var add = el("form", "addsrc"), inp = document.createElement("input"), ab = el("button", "btn small", "Follow this site"), an = el("span", "note");
+      inp.type = "text"; inp.placeholder = "example.org.uk, or the address of a page"; inp.setAttribute("aria-label", "A website to follow"); inp.maxLength = 500; ab.type = "submit";
+      add.appendChild(el("h2", "sect", "Add a site yourself")); add.appendChild(el("p", "hint", "If you know a site that lists your products, add it here. It goes straight to Followed.")); var row = el("div", "tools"); row.appendChild(inp); row.appendChild(ab); row.appendChild(an); add.appendChild(row);
+      function status() {
+        rpc("external_status", { p_tenant: c.id }).then(function (r) {
+          if (!alive()) return; var s = r.ok && r.data;
+          if (!s) { l1.textContent = "The status could not be loaded."; return; }
+          var run = s.running, last = s.last, rest = Math.max(0, s.allowed - s.used);
+          bar.className = "runbar " + (run ? "busy" : last && last.status === "failed" ? "bad" : last ? "ok" : "");
+          if (run) { l1.textContent = run.status === "queued" ? "A new search is waiting to start" : "Searching now"; l2.textContent = run.status === "queued" ? "It starts within five minutes and takes about twenty." : (run.step || "Starting") + ". You can leave this page."; }
+          else if (last) { var k = last.counts || {}, pr = (last.problems || []).length;
+            l1.textContent = last.status === "failed" ? "The last search did not finish" : "Last searched " + when(last.finished_at);
+            l2.textContent = last.status === "failed" ? ((last.problems || [])[0] || "") : nf(k.products_searched) + " products searched, " + nf(k.ai_answers) + " with an AI answer. " + nf(k.sites) + " sites found, " + nf(k.new_sites) + " of them new." + (pr ? " " + nf(pr) + (pr === 1 ? " search" : " searches") + " did not come back." : ""); }
+          else { l1.textContent = "Not searched yet"; l2.textContent = "Press Refresh to look for sites that describe your products."; }
+          btn.hidden = !s.may_refresh; btn.disabled = !!run || rest < 1; left.textContent = s.may_refresh ? nf(rest) + " of " + nf(s.allowed) + " refreshes left this month" : "";
+          ["found", "tracked", "ignored"].forEach(function (k) { tabs2[k].n.textContent = Number(s[k]) ? nf(s[k]) : ""; });
+          if (wasRunning && !run) { load(); counts(); } wasRunning = !!run;
+          clearTimeout(poll); if (run) poll = setTimeout(status, 8000);
+        }).catch(function () {});
+      }
+      btn.addEventListener("click", function () { btn.disabled = true; rpc("request_external_refresh", { p_tenant: c.id }).then(function (r) { if (!r.ok) { msg.textContent = fail(r, "That was not allowed"); msg.className = "note bad"; } else { msg.textContent = ""; } status(); }); });
+      function show(k, quiet) { cur = k; Object.keys(tabs2).forEach(function (x) { tabs2[x].b.classList.toggle("on", x === k); }); if (!quiet) setRoute("external-sources", k === "found" ? "" : k); load(); }
+      function load() {
+        var mine = cur; rpc("external_list", { p_tenant: c.id, p_status: cur }).then(function (r) {
+          if (!alive() || mine !== cur) return; var rows = Array.isArray(r.data) ? r.data : []; list.textContent = "";
+          if (!r.ok) { list.appendChild(el("p", "empty", "The list could not be loaded just now.")); return; }
+          if (!rows.length) list.appendChild(el("p", "empty", cur === "found" ? "Nothing waiting. Sites found by the next search appear here." : cur === "tracked" ? "You are not following any site yet. Choose Follow on a site under To review, or add one below." : "No ignored sites."));
+          rows.forEach(function (s) {
+            var card = el("div", "ext"), top = el("div", "exttop"), name = el("a", "extname", s.domain), sig = el("div", "sigs"), acts = el("div", "extacts");
+            name.href = "https://" + s.domain + "/"; name.target = "_blank"; name.rel = "noopener noreferrer nofollow";
+            function chip(n, one, many, cls) { if (Number(n)) sig.appendChild(el("span", "sig " + (cls || ""), nf(n) + " " + (Number(n) === 1 ? one : many))); }
+            chip(s.ai_citations, "page cited in AI answers", "pages cited in AI answers", "ai"); chip(s.search_hits, "page ranks for a product name", "pages rank for product names"); chip(s.links, "page links to your products", "pages link to your products");
+            if (s.by_hand) sig.appendChild(el("span", "sig", "Added by hand"));
+            top.appendChild(name); top.appendChild(sig);
+            function act(label, to, cls) { var b = el("button", cls, label); b.type = "button"; b.addEventListener("click", function () { card.classList.add("busy"); rpc("set_external_source", { p_source: s.id, p_status: to }).then(function (x) { card.classList.remove("busy"); if (!x.ok) { msg.textContent = fail(x, "That was not allowed"); msg.className = "note bad"; return; } card.remove(); status(); counts(); }); }); acts.appendChild(b); }
+            if (canDecide) { if (cur !== "tracked") act("Follow", "tracked", "btn small"); if (cur !== "ignored") act(cur === "tracked" ? "Stop following" : "Ignore", cur === "tracked" ? "found" : "ignored", "linkish"); if (cur === "ignored") act("Move back to review", "found", "linkish"); }
+            top.appendChild(acts); card.appendChild(top);
+            if ((s.products || []).length) card.appendChild(el("p", "extprod", "About: " + s.products.join(", ")));
+            var pages = s.sample || []; if (pages.length) {
+              var d = document.createElement("details"), sm = el("summary", null, Number(s.pages) === 1 ? "The page we found" : "Pages we found (" + nf(s.pages) + ")"), ul = el("ul", "extpages"); d.appendChild(sm);
+              pages.forEach(function (p) { var li = el("li"), a = el("a", null, p.title || p.url); if (/^https?:\/\//i.test(p.url)) { a.href = p.url; a.target = "_blank"; a.rel = "noopener noreferrer nofollow"; } li.appendChild(a);
+                var how = (p.found_by || []).map(function (h) { return ({ ai: "cited in an AI answer", search: "ranks in search", link: "links to you", hand: "added by hand" })[h] || h; }).join(", "); li.appendChild(el("small", null, (p.product ? p.product + " · " : "") + how)); ul.appendChild(li); });
+              if (Number(s.pages) > pages.length) ul.appendChild(el("li", "more", "and " + nf(s.pages - pages.length) + " more"));
+              d.appendChild(ul); card.appendChild(d); }
+            list.appendChild(card);
+          });
+        }).catch(function () {});
+      }
+      var canDecide = !!agency || !!(m && m.is_admin);
+      if (canDecide) { pane.appendChild(add); add.addEventListener("submit", function (e) { e.preventDefault(); var v = inp.value.trim(); if (!v) return; ab.disabled = true; rpc("add_external_source", { p_tenant: c.id, p_where: v }).then(function (r) { ab.disabled = false; if (!r.ok) { an.textContent = fail(r, "That could not be added"); an.className = "note bad"; return; } inp.value = ""; an.textContent = "Added."; an.className = "note"; status(); if (cur === "tracked") load(); else show("tracked"); }); }); }
+      show(cur, true); status();
     }
 
     // ---- Settings: how much proof this company asks for.
