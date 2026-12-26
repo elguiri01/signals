@@ -88,7 +88,7 @@ class Run:
             asks.setdefault("%s %s" % (name, self.company) if rel == "own" or len(name.split()) == 1 else name, (eid, name))
         if len(asks) * 0.004 > CAP - self.spent:
             self.problems.append("the searches were not run: they would pass the spending limit"); return False
-        self.step("Searching for %d products. This takes about ten minutes" % len(asks))
+        self.step("Searching for %d products. This takes about twenty minutes" % len(asks))
         # The queued mode: one request for all of them, a third of the price of asking one at a time, and the result
         # addresses come back as real addresses. Asked one at a time, most came back as redirect tokens and 7 of 40 failed.
         out = D.serp_tasks(self.h, list(asks), location=UK, depth=20, fallback=False, load_async_ai_overview=True, poll_s=15, timeout_s=1200)
