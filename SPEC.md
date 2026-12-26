@@ -261,3 +261,28 @@ right (People, Verification settings, Sign out; billing will go here).
 - Whether a company may leave or change its agency itself (today only the service can change it).
 - Whether an agency person may see a company's billing when the company pays.
 - A "do not publish" flag on facts a company wants kept internal.
+
+## Context layer
+
+Built 26 December 2026. Three outputs for each company, written as Markdown by `tools/context.py build COMPANY --confirm`
+and kept as drafts in `article` (slugs `ctx-llms-txt`, `ctx-llm-info`, `ctx-product-<slug>`), with the facts each rests on
+in `article_fact`.
+
+- **Product pages.** One for each own or supplied active product with ten or more facts that stand (accepted or verified,
+  not internal). Order: one-line summary, What it helps with, Who it is for, Not suitable for, Specification, Questions and
+  answers, Where these facts come from.
+- **llm-info.** The company in one page: summary, key facts, products with a line each, questions, how the page is kept.
+- **llms.txt.** The index in the llmstxt.org shape. Lists only products with a fact page and a product address on the site.
+
+Rules. The specification, sources and lists are assembled by rule with no model. All prose is written by DeepSeek, forced,
+so a failure is reported and never written by another model (Adrian, 26 December 2026). Each sentence is kept only if it
+cites a numbered fact it was given and every figure in it appears in those facts; marketing words drop it. A page a person
+has approved is not overwritten. Nothing is published to a client's site: the client downloads and places it.
+
+App. Context Layer has three entries: llms.txt, llm-info, Product pages (list with search, address `#/product-pages/<slug>`).
+Each page is drawn as a plain document and downloads as Markdown, Word or HTML (llms.txt also as plain text). All three
+are made in the browser from the Markdown, the Word file as an uncompressed zip, so no server route and no change to the
+content policy.
+
+Not built: approve and publish steps, a Rebuild button, rebuild on a schedule, editing a page in the app, pain points
+linked to products (`entity_pain_point` is empty, so the writer is given the company's pain points as background only).

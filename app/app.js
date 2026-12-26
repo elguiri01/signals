@@ -214,7 +214,7 @@
     var T = "tenant_id=eq." + c.id;
     function soon(what, now) { return function () { var p = el("div", "panel"); p.appendChild(el("h2", null, "Not open here yet")); p.appendChild(el("p", null, what)); if (now) p.appendChild(el("p", "hint", now)); pane.appendChild(p); }; }
     var FC = "Fact checks";
-    var SG = "Sources";
+    var SG = "Sources", CL = "Context Layer";
     var tabs = [{ label: "Overview", title: "Sources", group: SG, open: sourcesPage },
                 { label: "Documents", group: SG, open: documentsPage, count: "/rest/v1/document_version?select=id&" + T + "&status=eq.open&limit=1", countTitle: "Possible new versions to review" },
                 { label: "External sources", group: SG, open: externalPage, count: "/rest/v1/external_source?select=id&" + T + "&status=eq.found&limit=1", countTitle: "Sites found and waiting for a decision" },
@@ -222,7 +222,9 @@
                 { label: "Unverified facts", group: FC, open: function () { facts("draft"); }, count: "/rest/v1/fact?select=id&" + T + "&status=eq.draft&limit=1" },
                 { label: "External contradictions", group: FC, open: externalConflicts, count: "/rest/v1/external_conflict?select=id&" + T + "&status=eq.open&limit=1", countTitle: "Differences between your documents and other websites" },
                 { label: "Verified facts", group: FC, open: function () { facts("verified"); }, count: "/rest/v1/fact?select=id&" + T + "&status=in.(verified,accepted)&limit=1" },
-                { label: "Context Layer", open: soon("Your verified and accepted facts, organised into a knowledge base that AI engines and your own team can read.", "It is built from the facts under Fact checks, so the work you do there feeds it.") },
+                { label: "llms.txt", group: CL, open: function () { contextDoc("ctx-llms-txt", "llms.txt", "The index AI assistants look for at the root of a website. It tells them, in a few lines, who you are and where your product facts are. Save it as llms.txt at the top level of your site, so it opens at yoursite.com/llms.txt."); } },
+                { label: "llm-info", group: CL, open: function () { contextDoc("ctx-llm-info", "llm-info", "One page about your company for AI assistants and for anyone who wants the facts in one place: what you do, who you serve, and your products. Publish it as a page on your site, usually at /llm-info/."); } },
+                { label: "Product pages", group: CL, open: productPages, count: "/rest/v1/article?select=id&" + T + "&slug=like.ctx-product-*&limit=1", countTitle: "Product fact pages" },
                 { label: "Forum tracking", open: soon("The conversations where your customers are asking questions, with the ones worth answering brought to the top.") },
                 { label: "Content Planner", open: soon("Recommendations for your website, drawn from what people are asking and what your content does not yet answer.") }];
     // Account pages live in the menu at the top right, not in the left-hand panel.
@@ -589,6 +591,109 @@
       versions(); load(true);
     }
 
+    // ---- Context layer: llms.txt, llm-info and a fact page for each product. Written as Markdown by tools/context.py,
+    // shown here as a plain document, and downloadable as Markdown, Word or HTML. Everything is built in the browser.
+    function mdInline(t) {                                    // -> runs of { text, bold, href }
+      var out = [], re = /\*\*\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)\*\*|\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|\*\*([^*]+)\*\*/g, last = 0, m;
+      while ((m = re.exec(t))) { if (m.index > last) out.push({ text: t.slice(last, m.index) }); if (m[1]) out.push({ text: m[1], href: m[2], bold: true }); else if (m[3]) out.push({ text: m[3], href: m[4] }); else out.push({ text: m[5], bold: true }); last = re.lastIndex; }
+      if (last < t.length) out.push({ text: t.slice(last) }); return out;
+    }
+    function mdBlocks(md) {
+      var B = [], lines = md.split("\n"), i = 0, m;
+      while (i < lines.length) {
+        var l = lines[i];
+        if (!l.trim()) { i++; continue; }
+        if ((m = /^(#{1,3}) (.*)$/.exec(l))) { B.push({ t: "h", l: m[1].length, runs: mdInline(m[2]) }); i++; }
+        else if (/^> /.test(l)) { B.push({ t: "q", runs: mdInline(l.slice(2)) }); i++; }
+        else if (/^- /.test(l)) { var it = []; while (i < lines.length && /^- /.test(lines[i])) { it.push(mdInline(lines[i].slice(2))); i++; } B.push({ t: "ul", items: it }); }
+        else if (/^\|/.test(l)) { var rows = []; while (i < lines.length && /^\|/.test(lines[i])) { if (!/^\|[\s|:-]+\|$/.test(lines[i])) rows.push(lines[i].replace(/^\||\|$/g, "").split("|").map(function (x) { return mdInline(x.trim()); })); i++; } B.push({ t: "table", head: rows[0] || [], rows: rows.slice(1) }); }
+        else { B.push({ t: "p", runs: mdInline(l) }); i++; }
+      }
+      return B;
+    }
+    function mdDom(B) {
+      var root = el("div", "paper");
+      function runs(into, rs) { rs.forEach(function (r) { var n = r.href ? el("a", null, r.text) : r.bold ? el("strong", null, r.text) : document.createTextNode(r.text); if (r.href) { n.href = r.href; n.target = "_blank"; n.rel = "noopener noreferrer"; if (r.bold) n.style.fontWeight = "600"; } into.appendChild(n); }); return into; }
+      B.forEach(function (b) {
+        if (b.t === "h") root.appendChild(runs(el("h" + b.l), b.runs)); else if (b.t === "q") root.appendChild(runs(el("blockquote"), b.runs)); else if (b.t === "p") root.appendChild(runs(el("p"), b.runs));
+        else if (b.t === "ul") { var ul = el("ul"); b.items.forEach(function (x) { ul.appendChild(runs(el("li"), x)); }); root.appendChild(ul); }
+        else { var w = el("div", "tablewrap2"), tb = el("table"), th = el("thead"), tr = el("tr"), bd = el("tbody"); b.head.forEach(function (c2) { tr.appendChild(runs(el("th"), c2)); }); th.appendChild(tr); tb.appendChild(th); b.rows.forEach(function (r) { var x = el("tr"); r.forEach(function (c2) { x.appendChild(runs(el("td"), c2)); }); bd.appendChild(x); }); tb.appendChild(bd); w.appendChild(tb); root.appendChild(w); }
+      });
+      return root;
+    }
+    function esc(t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+    function mdHtml(B, title) {
+      function runs(rs) { return rs.map(function (r) { var t = esc(r.text); if (r.bold) t = "<strong>" + t + "</strong>"; return r.href ? '<a href="' + esc(r.href) + '">' + t + "</a>" : t; }).join(""); }
+      var body = B.map(function (b) {
+        if (b.t === "h") return "<h" + b.l + ">" + runs(b.runs) + "</h" + b.l + ">"; if (b.t === "q") return "<blockquote>" + runs(b.runs) + "</blockquote>"; if (b.t === "p") return "<p>" + runs(b.runs) + "</p>";
+        if (b.t === "ul") return "<ul>\n" + b.items.map(function (x) { return "  <li>" + runs(x) + "</li>"; }).join("\n") + "\n</ul>";
+        return "<table>\n<thead><tr>" + b.head.map(function (c2) { return "<th>" + runs(c2) + "</th>"; }).join("") + "</tr></thead>\n<tbody>\n" + b.rows.map(function (r) { return "<tr>" + r.map(function (c2) { return "<td>" + runs(c2) + "</td>"; }).join("") + "</tr>"; }).join("\n") + "\n</tbody>\n</table>";
+      }).join("\n");
+      return '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>' + esc(title) + "</title>\n<style>\nbody{font:17px/1.65 Georgia,'Times New Roman',serif;color:#1b2733;max-width:760px;margin:40px auto;padding:0 20px}h1,h2,h3{font-family:system-ui,-apple-system,'Segoe UI',Arial,sans-serif;line-height:1.25;color:#102941}h1{font-size:32px}h2{font-size:22px;margin-top:36px;border-bottom:1px solid #dde3ea;padding-bottom:6px}h3{font-size:17px;margin-top:24px}blockquote{margin:16px 0;padding:6px 18px;border-left:4px solid #f2ae30;background:#faf7f0;font-size:19px}table{border-collapse:collapse;width:100%;font:15px/1.5 system-ui,Arial,sans-serif}th,td{border:1px solid #dde3ea;padding:8px 10px;text-align:left;vertical-align:top}th{background:#f1f5f9}a{color:#174c8c}li{margin:6px 0}\n</style>\n</head>\n<body>\n" + body + "\n</body>\n</html>\n";
+    }
+    // A Word file is a zip of a few XML files. This writes it uncompressed, which Word, Pages and Google Docs all open.
+    function mdDocx(B) {
+      var links = [], x = function (t) { return esc(t).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ""); };
+      function run(r, extra) { var rp = (r.bold ? "<w:b/>" : "") + (extra || "") + (r.href ? '<w:color w:val="174C8C"/><w:u w:val="single"/>' : ""), w = "<w:r>" + (rp ? "<w:rPr>" + rp + "</w:rPr>" : "") + '<w:t xml:space="preserve">' + x(r.text) + "</w:t></w:r>"; if (!r.href) return w; links.push(r.href); return '<w:hyperlink r:id="rId' + (links.length + 1) + '">' + w + "</w:hyperlink>"; }
+      function para(rs, style, lead, extra) { return "<w:p>" + (style ? '<w:pPr><w:pStyle w:val="' + style + '"/></w:pPr>' : "") + (lead ? '<w:r><w:t xml:space="preserve">' + lead + "</w:t></w:r>" : "") + rs.map(function (r) { return run(r, extra); }).join("") + "</w:p>"; }
+      var body = B.map(function (b) {
+        if (b.t === "h") return para(b.runs, "Heading" + b.l); if (b.t === "q") return para(b.runs, "Quote"); if (b.t === "p") return para(b.runs);
+        if (b.t === "ul") return b.items.map(function (it) { return para(it, "Bullet", "\u2022\t"); }).join("");
+        var n = Math.max(b.head.length, 1), wd = Math.floor(9000 / n), cellx = function (c2, head) { return '<w:tc><w:tcPr><w:tcW w:w="' + wd + '" w:type="dxa"/>' + (head ? '<w:shd w:val="clear" w:color="auto" w:fill="F1F5F9"/>' : "") + "</w:tcPr>" + para(c2, "Cell", "", head ? "<w:b/>" : "") + "</w:tc>"; };
+        return '<w:tbl><w:tblPr><w:tblW w:w="9000" w:type="dxa"/><w:tblBorders>' + ["top", "left", "bottom", "right", "insideH", "insideV"].map(function (e) { return "<w:" + e + ' w:val="single" w:sz="4" w:space="0" w:color="C8D1DB"/>'; }).join("") + "</w:tblBorders></w:tblPr><w:tblGrid>" + b.head.map(function () { return '<w:gridCol w:w="' + wd + '"/>'; }).join("") + "</w:tblGrid><w:tr>" + b.head.map(function (c2) { return cellx(c2, true); }).join("") + "</w:tr>" + b.rows.map(function (r) { return "<w:tr>" + r.map(function (c2) { return cellx(c2, false); }).join("") + "</w:tr>"; }).join("") + "</w:tbl><w:p/>";
+      }).join("");
+      var NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"', H = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+      function st(id, name, sz, o) { o = o || {}; return '<w:style w:type="paragraph" w:styleId="' + id + '"><w:name w:val="' + name + '"/>' + (id === "Normal" ? "" : '<w:basedOn w:val="Normal"/>') + "<w:pPr>" + (o.keep ? "<w:keepNext/>" : "") + '<w:spacing w:before="' + (o.before || 0) + '" w:after="' + (o.after === undefined ? 140 : o.after) + '"/>' + (o.ind ? '<w:ind w:left="' + o.ind + '"' + (o.hang ? ' w:hanging="' + o.hang + '"' : "") + "/>" : "") + (o.lvl !== undefined ? '<w:outlineLvl w:val="' + o.lvl + '"/>' : "") + "</w:pPr><w:rPr>" + (o.b ? "<w:b/>" : "") + (o.i ? "<w:i/>" : "") + (o.color ? '<w:color w:val="' + o.color + '"/>' : "") + '<w:sz w:val="' + sz + '"/></w:rPr></w:style>'; }
+      var files = [
+        ["[Content_Types].xml", H + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>'],
+        ["_rels/.rels", H + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'],
+        ["word/document.xml", H + "<w:document " + NS + "><w:body>" + body + '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>'],
+        ["word/styles.xml", H + "<w:styles " + NS + '><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="22"/><w:lang w:val="en-GB"/></w:rPr></w:rPrDefault></w:docDefaults>' + st("Normal", "Normal", 22) + st("Heading1", "heading 1", 40, { b: 1, color: "102941", after: 200, keep: 1, lvl: 0 }) + st("Heading2", "heading 2", 28, { b: 1, color: "102941", before: 360, after: 140, keep: 1, lvl: 1 }) + st("Heading3", "heading 3", 24, { b: 1, color: "102941", before: 240, after: 100, keep: 1, lvl: 2 }) + st("Quote", "Quote", 24, { i: 1, ind: 360, after: 200 }) + st("Bullet", "Bullet", 22, { ind: 360, hang: 360, after: 80 }) + st("Cell", "Cell", 20, { after: 0 }) + "</w:styles>"],
+        ["word/_rels/document.xml.rels", H + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' + links.map(function (u, i) { return '<Relationship Id="rId' + (i + 2) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="' + esc(u) + '" TargetMode="External"/>'; }).join("") + "</Relationships>"]
+      ];
+      var enc = new TextEncoder(), crcT = [], parts = [], central = [], off = 0;
+      for (var n = 0; n < 256; n++) { var cc = n; for (var k = 0; k < 8; k++) cc = cc & 1 ? 0xEDB88320 ^ (cc >>> 1) : cc >>> 1; crcT[n] = cc >>> 0; }
+      function crc(u) { var c3 = 0xFFFFFFFF; for (var i = 0; i < u.length; i++) c3 = crcT[(c3 ^ u[i]) & 255] ^ (c3 >>> 8); return (c3 ^ 0xFFFFFFFF) >>> 0; }
+      function rec(sig, fields) { var a = [sig & 255, sig >>> 8 & 255, sig >>> 16 & 255, sig >>> 24 & 255]; fields.forEach(function (f) { for (var i = 0; i < f[1]; i++) a.push(f[0] >>> (8 * i) & 255); }); return new Uint8Array(a); }
+      files.forEach(function (f) {
+        var name = enc.encode(f[0]), data = enc.encode(f[1]), c3 = crc(data), common = [[20, 2], [0x0800, 2], [0, 2], [0, 2], [0x21, 2], [c3, 4], [data.length, 4], [data.length, 4], [name.length, 2], [0, 2]];
+        parts.push(rec(0x04034b50, common), name, data);
+        central.push(rec(0x02014b50, [[20, 2]].concat(common, [[0, 2], [0, 2], [0, 2], [0, 4], [off, 4]])), name); off += 30 + name.length + data.length;
+      });
+      var csize = central.reduce(function (a, u) { return a + u.length; }, 0);
+      return new Blob(parts.concat(central, [rec(0x06054b50, [[0, 2], [0, 2], [files.length, 2], [files.length, 2], [csize, 4], [off, 4], [0, 2]])]), { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
+    }
+    function saveAs(blob, name) { var a = document.createElement("a"), u = URL.createObjectURL(blob); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000); }
+    // One document: a status line, the three downloads, and the page itself.
+    function showArticle(into, a, fileBase, asText) {
+      into.textContent = ""; var B = mdBlocks(a.body_md), bar = el("div", "docbar"), info = el("div", "docinfo"), dl = el("div", "docdl");
+      info.appendChild(el("b", null, a.status === "draft" ? "Draft" : a.status === "stale" ? "Out of date: a fact has changed" : a.status.charAt(0).toUpperCase() + a.status.slice(1)));
+      info.appendChild(el("span", "hint", "Built " + new Date(a.updated_at).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) + " from your facts that stand. Nothing is published by us: download it and place it on your website."));
+      dl.appendChild(el("span", "hint", "Download"));
+      [["Markdown", ".md", function () { return new Blob([a.body_md], { type: "text/markdown;charset=utf-8" }); }], ["Word", ".docx", function () { return mdDocx(B); }], ["HTML", ".html", function () { return new Blob([mdHtml(B, a.title)], { type: "text/html;charset=utf-8" }); }]].concat(asText ? [["Plain text", ".txt", function () { return new Blob([a.body_md], { type: "text/plain;charset=utf-8" }); }]] : []).forEach(function (f) {
+        var b = el("button", "btn small ghost", f[0]); b.type = "button"; b.title = fileBase + f[1]; b.addEventListener("click", function () { saveAs(f[2](), fileBase + f[1]); }); dl.appendChild(b); });
+      bar.appendChild(info); bar.appendChild(dl); into.appendChild(bar); into.appendChild(mdDom(B));
+    }
+    function getArticle(filter) { return authed(function (tk) { return call("/rest/v1/article?select=id,slug,title,status,updated_at,body_md&" + T + "&" + filter + "&limit=1", null, tk); }).then(function (r) { return r.ok && r.data && r.data[0] ? r.data[0] : null; }); }
+    function contextDoc(slug, base, what) {
+      pane.appendChild(el("p", "lead", what)); var box = el("div"); pane.appendChild(box); box.appendChild(el("p", "empty", "Loading\u2026"));
+      getArticle("slug=eq." + slug).then(function (a) { if (!box.isConnected) return; if (!a) { box.textContent = ""; box.appendChild(el("p", "empty", "Not built yet. It is written once your products have facts that stand under Fact checks.")); return; } showArticle(box, a, base === "llms.txt" ? "llms" : base, base === "llms.txt"); });
+    }
+    function productPages() {
+      pane.appendChild(el("p", "lead", "One page of facts for each product: what it helps with, who it is for, the specification, and the questions people ask. Every sentence rests on a fact from your own documents. Use them as the product information on your website, as handouts, or as the answer sheet for your team."));
+      var wrap = el("div", "prodwrap"), side = el("div", "prodlist"), find = document.createElement("input"), ul = el("div", "prodnames"), view = el("div", "prodview"), rows = [];
+      find.type = "search"; find.placeholder = "Find a product"; find.setAttribute("aria-label", "Find a product"); side.appendChild(find); side.appendChild(ul); wrap.appendChild(side); wrap.appendChild(view); pane.appendChild(wrap);
+      function open(a, quiet) { Array.prototype.forEach.call(ul.children, function (b) { b.classList.toggle("on", b.dataset.slug === a.slug); }); if (!quiet) setRoute("product-pages", a.slug.replace("ctx-product-", "")); view.textContent = ""; view.appendChild(el("p", "empty", "Loading\u2026"));
+        getArticle("slug=eq." + encodeURIComponent(a.slug)).then(function (full) { if (!view.isConnected) return; if (full) showArticle(view, full, full.title.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase() || "product", false); }); }
+      function draw() { var q = find.value.trim().toLowerCase(); ul.textContent = ""; rows.filter(function (a) { return !q || a.title.toLowerCase().indexOf(q) >= 0; }).forEach(function (a) { var b = el("button", "prodname", a.title); b.type = "button"; b.dataset.slug = a.slug; b.addEventListener("click", function () { open(a); }); ul.appendChild(b); }); if (!ul.children.length) ul.appendChild(el("p", "empty", "No product matches.")); }
+      find.addEventListener("input", draw);
+      authed(function (tk) { return call("/rest/v1/article?select=slug,title&" + T + "&slug=like.ctx-product-*&order=title&limit=1000", null, tk); }).then(function (r) {
+        if (!wrap.isConnected) return; rows = r.ok && Array.isArray(r.data) ? r.data : [];
+        if (!rows.length) { wrap.textContent = ""; wrap.appendChild(el("p", "empty", "No product pages yet. A page is written for each product with ten or more facts that stand.")); return; }
+        draw(); var want = "ctx-product-" + route().sub, first = rows.filter(function (a) { return a.slug === want; })[0] || rows[0]; open(first, true);
+      });
+    }
+
     // ---- Help: one page of instructions for each page or tab. `video` takes a Loom address when one is recorded.
     var HELP = [
      {
@@ -599,7 +704,7 @@
       "goLabel": "Open Sources",
       "intro": "VeroContext gathers what your company says about its products, checks that it agrees with itself and with other websites, and keeps a list of facts you can stand behind.",
       "steps": [
-       "Use the dark panel on the left to move between the main areas: Sources, then Fact checks. Context Layer, Forum tracking and Content Planner are listed but not open yet.",
+       "Use the dark panel on the left to move between the main areas: Sources, Fact checks and Context Layer. Forum tracking and Content Planner are listed but not open yet.",
        "A number beside an item means something there is waiting for you.",
        "Your name, top right, opens People, Verification settings and Sign out. People and Verification settings are shown to admins and to your agency.",
        "Each page has its own address, so you can refresh the browser, use Back, or bookmark a page.",
@@ -810,6 +915,76 @@
       ]
      },
      {
+      "slug": "llms-txt",
+      "group": "Context Layer",
+      "title": "llms.txt",
+      "go": "llms-txt",
+      "goLabel": "Open llms.txt",
+      "why": [
+       "AI assistants that visit your site get a short, accurate map of who you are and where your product facts are, written by you and not guessed.",
+       "It is built for you from facts you have already settled, so it takes no writing.",
+       "It stays honest: it lists only products that have a fact page behind them."
+      ],
+      "intro": "llms.txt is a short index file that sits at the top level of a website for AI assistants to read, in the same way robots.txt sits there for search engines.",
+      "steps": [
+       "Read the page as it will appear. It has a one-line summary of your company, a link to your llm-info page, and a line for each product.",
+       "Choose a download: Plain text or Markdown for the file itself, Word or HTML if you want to pass it round for review.",
+       "Give the file to whoever looks after your website and ask them to save it as llms.txt at the top level, so it opens at yoursite.com/llms.txt."
+      ],
+      "notes": [
+       "We do not publish anything to your website. You place the file.",
+       "No search engine or AI company has said this file improves how you are ranked or cited. It is a cheap, sensible addition, not a promise.",
+       "It is rebuilt when your facts are rebuilt. Download it again after large changes."
+      ]
+     },
+     {
+      "slug": "llm-info",
+      "group": "Context Layer",
+      "title": "llm-info",
+      "go": "llm-info",
+      "goLabel": "Open llm-info",
+      "why": [
+       "One page gives AI assistants, journalists and new staff the same accurate account of your company.",
+       "Each line is drawn from your own documents, so you are not relying on what other websites say about you.",
+       "It links every product to its fact page, which makes your whole range easy to find and quote."
+      ],
+      "intro": "llm-info is a single page about your company: what you do, who you serve, key facts, and your products with a line on each.",
+      "steps": [
+       "Read it through as a customer would. Check the summary at the top and the key facts.",
+       "If a line is wrong or out of date, correct the fact under Fact checks. The page is built from those facts.",
+       "Download it as HTML or Word for your web team, or Markdown if your site uses it.",
+       "Publish it as a page on your site. /llm-info/ is the usual address."
+      ],
+      "notes": [
+       "The sentences are written by software from your facts, and each is kept only if it rests on a fact and every figure in it appears in that fact. Read it before you publish it all the same.",
+       "A fact that is accepted from an old document will appear here until someone corrects or retires it."
+      ]
+     },
+     {
+      "slug": "product-pages",
+      "group": "Context Layer",
+      "title": "Product pages",
+      "go": "product-pages",
+      "goLabel": "Open Product pages",
+      "why": [
+       "Every product gets a clear, consistent page that answers what buyers ask: what it helps with, who it is for, the specification and common questions.",
+       "Your team, your website and AI assistants all give the same answer, because they read the same page.",
+       "Nothing is invented. Each sentence traces back to your own brochures, manuals and website."
+      ],
+      "intro": "A page of facts for each product that has enough settled facts, laid out the same way every time.",
+      "steps": [
+       "Pick a product from the list, or type part of its name in the search box.",
+       "Read the page: a one-line summary, what it helps with, who it is for, what it is not suitable for, the specification, questions and answers, and where the facts come from.",
+       "Download it as Markdown, Word or HTML.",
+       "Use it as the product information on your website, as a handout, or as your team's answer sheet."
+      ],
+      "notes": [
+       "A product needs ten or more facts that stand before a page is written for it.",
+       "The specification lists what your documents state, row by row. Where two documents give different figures for different versions, both rows appear.",
+       "If something on a page is wrong, correct the fact under Fact checks. Do not edit the download and leave the fact as it is, or the next build will bring the error back."
+      ]
+     },
+     {
       "slug": "people",
       "group": "Your account",
       "title": "People",
@@ -859,12 +1034,11 @@
      {
       "slug": "coming-next",
       "group": "Not open yet",
-      "title": "Context Layer, Forum tracking and Content Planner",
+      "title": "Forum tracking and Content Planner",
       "go": "",
       "goLabel": "",
-      "intro": "Three areas are listed in the left panel but are not open in your account yet.",
+      "intro": "Two areas are listed in the left panel but are not open in your account yet.",
       "steps": [
-       "Context Layer: your verified and accepted facts, organised into a knowledge base that AI engines and your own team can read.",
        "Forum tracking: the public conversations where people ask about the problems your products solve.",
        "Content Planner: suggestions for your website, drawn from what people are asking."
       ],
@@ -872,7 +1046,7 @@
        "Instructions for each will be added here when it opens."
       ],
       "why": [
-       "The facts you settle here are the foundation. These three areas put them to work.",
+       "The facts you settle here are the foundation. These two areas put them to work.",
        "Nothing you do now is wasted: each area reads from the same verified facts."
       ]
      }
