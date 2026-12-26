@@ -147,8 +147,13 @@ example is the Living Made Easy pages that describe Lisclare products. They are 
 right, kept apart from the company's own documents, and never accepted as the company's facts. Where one
 disagrees with the company's documents it becomes an **external contradiction**, a new section under Fact checks:
 the company's figure, the outside site's figure, and what to do (ask the site to correct it, or correct ours).
-Open: how sites are found (search by product name, or a list the company gives); whether we may read each site
-(robots.txt and terms, as with forums); who contacts the outside site.
+Decided (Adrian, 2026-12-26): we may read each outside page if needed; contacting the outside site to correct it
+is the client's or the agency's job, not the software's.
+How Living Made Easy was found: Adrian ran a Google search on 14 September 2026 and the AI Overview cited it
+(recorded in the Lisclare engagement, slings/third-party-truth.md); backlink data later showed 133 links from it.
+Proposed ways to find sources, not built: (1) which domains AI answers cite for product questions; (2) pages
+that link to the company's product pages (DataForSEO backlinks); (3) a search per product name excluding the
+company's own site (DataForSEO SERP); (4) a list the company gives.
 
 ## How facts are verified (2026-12-24)
 
