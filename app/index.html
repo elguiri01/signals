@@ -14,7 +14,7 @@ header.wrap { z-index:30; height:84px; display:flex; align-items:center; justify
 .brand { display:flex; align-items:center; gap:11px; font:800 20px 'Manrope',sans-serif; letter-spacing:-.9px; text-decoration:none; }
 .mark { width:33px; height:33px; border-radius:50%; display:grid; place-items:center; background:var(--ink); color:var(--amber); } .mark svg { width:19px; height:19px; }
 .brand i { font-style:normal; font-weight:600; color:var(--blue); }
-.linkish { background:none; border:0; padding:0; cursor:pointer; font:400 10px 'DM Mono',monospace; letter-spacing:1.2px; text-transform:uppercase; color:var(--muted); } .linkish:hover { color:var(--blue); }
+.linkish { background:none; border:0; padding:0; cursor:pointer; font:400 10px 'DM Mono',monospace; letter-spacing:1.2px; text-transform:uppercase; color:var(--muted); } .linkish { border-bottom:1px solid rgba(96,114,135,.45); padding-bottom:2px; } .linkish:hover, .linkish:focus-visible { color:var(--ink); border-bottom-color:var(--amber); background:rgba(242,174,48,.18); } .side-nav .linkish, header .linkish { border-bottom:0; }
 main { flex:1; display:grid; place-items:center; padding:60px 0 90px; position:relative; z-index:5; }
 .card { width:min(470px, 100% - 44px); }
 .kicker { font:400 10px 'DM Mono',monospace; letter-spacing:1.45px; text-transform:uppercase; display:flex; align-items:center; gap:10px; } .kicker:before { content:""; width:23px; height:1px; background:var(--blue); }
@@ -62,6 +62,10 @@ footer.wrap { padding:22px 0 28px; border-top:1px solid var(--line); font:400 9p
 .btn.ghost { background:none; color:var(--ink); border:1px solid rgba(16,41,65,.35); } .btn:disabled { opacity:.45; cursor:not-allowed; } .soon { font:400 9.5px 'DM Mono',monospace; letter-spacing:.9px; text-transform:uppercase; color:var(--muted); }
 .pane > .panel + .panel { margin-top:14px; }
 .conflict .other { display:flex; flex-wrap:wrap; align-items:center; gap:6px 18px; }
+.doclinks { display:flex; flex-wrap:wrap; gap:4px 14px; margin:5px 0 2px; } .doclinks a, .textlink { font:400 12.5px 'DM Sans',sans-serif; color:var(--blue); background:none; border:0; padding:0; cursor:pointer; text-decoration:underline; text-underline-offset:2px; text-decoration-color:rgba(23,76,140,.35); } .doclinks a:hover, .textlink:hover { text-decoration-color:var(--blue); color:var(--ink); }
+dialog.reader { width:min(900px, 100% - 32px); max-height:86vh; padding:0 26px 24px; border:1px solid var(--line); background:var(--paper); color:var(--ink); overflow:auto; } dialog.reader::backdrop { background:rgba(16,41,65,.55); }
+.dlg-bar { position:sticky; top:0; background:var(--paper); display:flex; justify-content:space-between; align-items:center; gap:16px; padding:20px 0 12px; border-bottom:1px solid var(--line); } .dlg-bar b { font:600 17px 'Manrope',sans-serif; letter-spacing:-.03em; overflow-wrap:anywhere; }
+.doctext { white-space:pre-wrap; overflow-wrap:anywhere; font:400 13.5px/1.6 'DM Sans',sans-serif; margin:14px 0 0; }
 .sect { font:600 19px 'Manrope',sans-serif; letter-spacing:-.03em; margin:26px 0 0; } .pane > div:first-child:empty + .sect { margin-top:18px; }
 .tick.inline { margin:0; align-items:center; white-space:nowrap; font-size:13.5px; }
 .tablewrap { overflow-x:auto; margin-top:14px; border:1px solid var(--line); background:rgba(255,255,255,.35); }

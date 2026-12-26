@@ -506,6 +506,19 @@
       var head = document.createElement("thead"), hr = document.createElement("tr"); ["Document", "Type", "From", "Document date", "Read", "Facts", "Products"].forEach(function (h) { hr.appendChild(el("th", null, h)); }); head.appendChild(hr);
       table.appendChild(head); table.appendChild(body); wrap.appendChild(table); pane.appendChild(wrap); more.type = "button"; foot.appendChild(more); foot.appendChild(info); pane.appendChild(foot);
       function rpc(fn, args) { return authed(function (tk) { return call("/rest/v1/rpc/" + fn, { method: "POST", body: args }, tk); }); }
+      // The text we hold for a document, in a reading panel. For a document with no web address this is the only copy to look at.
+      function viewText(id, title) {
+        var dlg = document.createElement("dialog"), bar = el("div", "dlg-bar"), x = el("button", "linkish", "Close"), pre = el("pre", "doctext", "Loading…"); dlg.className = "reader";
+        x.type = "button"; x.addEventListener("click", function () { dlg.close(); }); dlg.addEventListener("close", function () { dlg.remove(); }); dlg.addEventListener("click", function (e) { if (e.target === dlg) dlg.close(); });
+        bar.appendChild(el("b", null, title)); bar.appendChild(x); dlg.appendChild(bar); dlg.appendChild(el("p", "hint", "This is the text we read from the document, which is what facts are drawn from. Layout, tables and pictures are not kept.")); dlg.appendChild(pre);
+        document.body.appendChild(dlg); dlg.showModal();
+        authed(function (tk) { return call("/rest/v1/document?select=body&id=eq." + id, null, tk); }).then(function (r) { pre.textContent = r.ok && r.data && r.data[0] && r.data[0].body ? r.data[0].body : "The text could not be loaded."; }).catch(function () { pre.textContent = "The text could not be loaded."; });
+      }
+      function links(into, id, title, url) {
+        var w = el("span", "doclinks");
+        if (url) { var a = el("a", null, "Open the original"); a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer"; w.appendChild(a); }
+        var b = el("button", "textlink", "View the text we hold"); b.type = "button"; b.addEventListener("click", function () { viewText(id, title); }); w.appendChild(b); into.appendChild(w);
+      }
       function load(reset) {
         if (reset) { shown = 0; body.textContent = ""; }
         more.disabled = true; var mine = ++seq;                 // a newer request makes an older answer stale
@@ -517,6 +530,7 @@
           rows.forEach(function (d) {
             var tr = document.createElement("tr"), name = el("td", "name");
             if (d.url) { var a = el("a", null, d.title); a.href = d.url; a.target = "_blank"; a.rel = "noopener noreferrer"; name.appendChild(a); } else name.appendChild(el("span", null, d.title));
+            links(name, d.id, d.title, d.url);
             if (d.gone_at) {
               name.appendChild(el("small", null, "Retired " + dt(d.gone_at) + (d.replaced_by_title ? ", replaced by " + d.replaced_by_title : "")));
               if (review) { var b = el("button", "linkish", "Bring back"); b.type = "button"; b.addEventListener("click", function () { rpc("restore_document", { p_doc: d.id }).then(function (x) { if (x.ok) { load(true); counts(); } else { msg.textContent = fail(x, "That was not allowed"); msg.className = "note bad"; } }); }); name.appendChild(b); }
@@ -537,9 +551,9 @@
           vers.appendChild(el("h2", "sect", "Possible new versions")); vers.appendChild(el("p", "lead", "These look like an older and a newer version of the same document. Retiring the older one takes it out of the knowledge base, along with any unconfirmed fact that rests only on it. Its text is kept, so it can be brought back." + (review ? "" : " You can see these. Someone who can verify facts decides.")));
           rows.forEach(function (v) {
             var card = el("div", "conflict"), pair = el("div", "pair"), note = el("span", "note");
-            function side(label, title, type, date, read, facts, extra) { var d = el("div", "side"); d.appendChild(el("span", "tag wide", label)); d.appendChild(el("p", "stmt", title)); d.appendChild(el("span", "doc", type + (date ? " · dated " + dt(date) : " · date not known") + " · read " + dt(read))); d.appendChild(el("span", "doc", nf(facts) + " facts" + (extra || ""))); return d; }
-            pair.appendChild(side("Older", v.older_title, v.older_type, v.older_date, v.older_read, v.older_facts, Number(v.older_only) ? ", " + nf(v.older_only) + " resting only on this one" : ""));
-            pair.appendChild(side("Newer", v.newer_title, v.newer_type, v.newer_date, v.newer_read, v.newer_facts));
+            function side(label, title, type, date, read, facts, extra, id, url) { var d = el("div", "side"); d.appendChild(el("span", "tag wide", label)); d.appendChild(el("p", "stmt", title)); links(d, id, title, url); d.appendChild(el("span", "doc", type + (date ? " · dated " + dt(date) : " · date not known") + " · read " + dt(read))); d.appendChild(el("span", "doc", nf(facts) + " facts" + (extra || ""))); return d; }
+            pair.appendChild(side("Older", v.older_title, v.older_type, v.older_date, v.older_read, v.older_facts, Number(v.older_only) ? ", " + nf(v.older_only) + " resting only on this one" : "", v.older_id, v.older_url));
+            pair.appendChild(side("Newer", v.newer_title, v.newer_type, v.newer_date, v.newer_read, v.newer_facts, "", v.newer_id, v.newer_url));
             card.appendChild(el("p", "why", v.why)); card.appendChild(pair);
             if (review) {
               var o = el("div", "other"), a = el("button", "btn small", "Retire the older one"), b = el("button", "linkish", "They are different documents"); a.type = b.type = "button";
