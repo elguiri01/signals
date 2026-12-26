@@ -286,3 +286,25 @@ content policy.
 
 Not built: approve and publish steps, a Rebuild button, rebuild on a schedule, editing a page in the app, pain points
 linked to products (`entity_pain_point` is empty, so the writer is given the company's pain points as background only).
+
+### Pain points and benefits (added 26 December 2026)
+
+`product_point` holds, for each product, a customer's problem in their own words, what the product does about it, the
+facts behind the benefit, and where it fits one of the company's pain points (`pain_point`, the themes the forum tracker
+sorts conversations into). `entity_pain_point` is filled from it. Written by the same DeepSeek call that writes the
+product page, so "What it helps with" on the page and the list are the same rows. The benefit passes the fact check;
+the problem is an inference and is labelled as one in Help. App: Context Layer > Pain points and benefits, by product
+and by pain point, the second showing conversations on the forum list beside products that address each.
+
+llm-info now follows the shape of lisclare.com/llm-info: quick reference, what the company does, who it serves, how it
+works with a customer, products and services, when to choose, common questions, credentials, when it is not the right
+fit, notes for AI assistants. No comparisons with named competitors. `build --org` rebuilds only the company pages.
+The fact check tests figures and that a sentence cites a fact; it does not catch a non-numeric inference.
+
+## Forum tracking: how the list is made
+
+`tools/tracker_story.py DIR` reads the tracker's own files (tenant.json, sources.json, threads.db) and saves one
+snapshot in `tenant.settings.tracker`: the description, names listened for, searches, feeds, and the count left after
+each filter. The daily scan runs it. App: Forum tracking > How the list is made shows the eleven steps in order with a
+link to the list. Known break in the chain, shown on the page: search questions come from hand-written question banks
+for slings and beds, not from `product_point`, and the 19 pain points predate the reading of the documents.

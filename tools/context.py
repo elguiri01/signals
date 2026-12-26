@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The context layer: llms.txt, llm-info and one fact page for each product, written as Markdown.
 
-  context.py build COMPANY [--only SLUG] [--max N] [--confirm]     without --confirm it prints what it would do and the cost
+  context.py build COMPANY [--only SLUG] [--org] [--max N] [--confirm]     without --confirm it prints what it would do and the cost
   context.py show COMPANY SLUG                                     print one page
 
 Only facts that stand are used: verified by a person or accepted under the company's settings, and not internal.
@@ -45,25 +45,39 @@ Rules:
   who it is for, or what it helps with, return an empty list. An empty list is a good answer.
 - Write for a buyer, a clinician or a carer deciding whether this product fits. Say what problem it solves in their
   terms, then the fact that shows it.
+- A pain is the customer's difficulty, not a feature turned round. "Afraid of falling out of bed at night" is a pain.
+  "Needs a low bed" is not. Give a pain only where a fact shows the product addresses it.
 - Plain UK English. Short sentences. No marketing words (leading, innovative, premium, ensures, seamless, ultimate),
   no superlatives, no promises, no em dashes, no exclamation marks.
 
 Reply with JSON and nothing else:
 {"summary": "one sentence saying what the product is and who it is for [n]",
- "helps_with": ["a problem it solves or a benefit, as one full sentence [n]", "3 to 6 of these"],
+ "points": [{"pain": "a problem the buyer, carer or patient has, in the words they would use on a forum, 4 to 14 words, no product name, no figures",
+             "benefit": "what this product does about that problem, one full sentence [n]",
+             "theme": "the code of the THEME this problem belongs to, like T4, or null if none fits"}, "3 to 7 of these, each a different problem"],
  "who_for": ["who it is for or where it is used, one sentence [n]", "2 to 5"],
  "not_for": ["who or what it is not for, only where a fact says so [n]", "0 to 4"],
  "faqs": [{"q": "a question a buyer, clinician or carer would really ask", "a": "the answer in one to three sentences [n]"}, "4 to 8 of these"]}"""
-ORG_SYSTEM = WRITE_SYSTEM.split("Reply with JSON")[0].replace("a product fact page for a company", "a company overview page").replace("the product, the kinds of\nproblem the company's customers talk about, and numbered FACTS", "the company and numbered FACTS") + """Reply with JSON and nothing else:
+ORG_SYSTEM = WRITE_SYSTEM.split("- A pain is")[0].replace("a product fact page for a company", "a company overview page").replace("the product, the kinds of\nproblem the company's customers talk about, and numbered FACTS", "the company and numbered FACTS") + """- Where a "text" has more than one sentence, end EVERY sentence with its fact numbers.
+- Leave a section as an empty list when the facts do not cover it. Do not compare the company with named competitors.
+
+Reply with JSON and nothing else:
 {"summary": "one or two sentences saying what the company does, for whom and where [n]",
- "key_facts": ["one fact about the company itself: what it is, where it works, who it serves, credentials, frameworks, contact [n]", "8 to 16, no product specifications"],
- "faqs": [{"q": "a question someone would ask about the company", "a": "one to three sentences [n]"}, "3 to 6"]}"""
+ "quick_reference": [{"label": "a short label such as Founded, Headquarters, Coverage, Phone, Own brands, Frameworks", "value": "the value only [n]"}, "6 to 16"],
+ "what_it_does": ["one sentence [n]", "4 to 8 sentences that read in order as a description of what the company does and why that matters to its customers"],
+ "who_it_serves": [{"group": "a kind of customer", "text": "what the company does for them, one to three sentences [n]"}, "as many as the facts support"],
+ "how_it_works": [{"step": "a stage of dealing with the company, in order", "text": "one or two sentences [n]"}, "only if the facts describe it"],
+ "products_services": [{"category": "a product or service category", "text": "what the company supplies in it, naming brands and ranges, one to three sentences [n]"}],
+ "when_to_choose": [{"situation": "For a ... who needs ...", "text": "why the company fits, one or two sentences [n]"}],
+ "credentials": ["a credential, framework, membership, standard or registration [n]"],
+ "not_right_fit": ["something the company does not do or a buyer it does not suit, only where a fact says so [n]"],
+ "faqs": [{"q": "a question someone would ask about the company", "a": "one to three sentences [n]"}, "6 to 10"]}"""
 
 
-def llm(prompt, system):
+def llm(prompt, system, max_tokens=2500):
     import llm_router
     # DeepSeek writes all prose (Adrian, 2026-12-27). Forced, so a failure is reported and never quietly written by another model.
-    txt, cost, _ = llm_router.call("content_expansion", prompt, system=system, max_tokens=2500, force="deepseek")
+    txt, cost, _ = llm_router.call("content_expansion", prompt, system=system, max_tokens=max_tokens, force="deepseek")
     return txt, cost
 
 
@@ -71,15 +85,25 @@ def squash(s):
     return re.sub(r"\s+", " ", s.replace("\u2013", "-").replace("\u2014", "-").replace("\u2019", "'")).strip().lower()
 
 
-def gate(text, facts, extra=""):
+def gate_text(text, facts, extra=""):
+    """Several sentences: each must pass on its own. Those that fail are dropped; the rest are joined."""
+    if not isinstance(text, str):
+        return None
+    parts = [g for g in (gate(x, facts, extra) for x in re.split(r"(?<=\])\s+(?=[A-Z\"'])", text.strip())) if g]
+    return (" ".join(g[0] for g in parts), [f for g in parts for f in g[1]]) if parts else None
+
+
+def gate(text, facts, extra="", minlen=12):
     """A sentence stands only if it cites a fact we gave and every figure in it is in the facts it cites."""
     if not isinstance(text, str):
         return None
     refs = [int(n) for n in re.findall(r"\[(\d+)\]", text)]
     body = re.sub(r"\s*\[\d+\]", "", text).replace("\u2014", ", ").replace("\u2013", "-").strip()
     body = re.sub(r"\s+([.,;:])", r"\1", body)
-    if not refs or any(n < 0 or n >= len(facts) for n in refs) or len(body) < 12 or BANNED.search(body) or "!" in body:
+    if not refs or any(n < 0 or n >= len(facts) for n in refs) or len(body) < minlen or BANNED.search(body) or "!" in body:
         return None
+    if minlen >= 12 and body[-1] not in ".?)":
+        return None                                            # a sentence that trails off is not kept
     src = squash(" ".join(facts[n][1] for n in refs) + " " + extra)
     for num in re.findall(r"\d+(?:[.,]\d+)?", body):
         if num.replace(",", "") not in src.replace(",", "") :
@@ -100,11 +124,11 @@ def cell(s):
 
 
 def product_page(c, tid, company, site, pains, eid, name, facts, url):
-    """facts: (id, statement, attribute, value_num)."""
+    """pains: (id, name) of the company's pain points. facts: (id, statement, attribute, value_num)."""
     order = {"intended_user": 0, "not_for": 0, "setting": 1, "feature": 2, "compatibility": 3, "safe_working_load": 1, "max_user_weight": 1, "standard": 3, "variant": 3, "sizes": 3}
     given = sorted(facts, key=lambda f: (order.get(f[2], 5), len(f[1])))[:140]
-    prompt = "COMPANY: %s\nPRODUCT: %s\n\nWhat this company's customers talk about:\n%s\n\nFACTS\n%s" % (
-        company, name, "\n".join("- " + p for p in pains) or "- not known", "\n".join("%d. %s" % (i, f[1]) for i, f in enumerate(given)))
+    prompt = "COMPANY: %s\nPRODUCT: %s\n\nTHEMES (what this company's customers talk about in public)\n%s\n\nFACTS\n%s" % (
+        company, name, "\n".join("T%d. %s" % (i + 1, p[1]) for i, p in enumerate(pains)) or "none", "\n".join("%d. %s" % (i, f[1]) for i, f in enumerate(given)))
     txt, cost = llm(prompt, WRITE_SYSTEM)
     d, used, dropped = parse(txt), set(), 0
 
@@ -119,7 +143,16 @@ def product_page(c, tid, company, site, pains, eid, name, facts, url):
                 dropped += 1
         return out
     summ = gate(d.get("summary"), given, name)
-    helps, who, notfor, faqs = keep(d.get("helps_with")), keep(d.get("who_for")), keep(d.get("not_for")), []
+    who, notfor, faqs, points = keep(d.get("who_for")), keep(d.get("not_for")), [], []
+    for pt in d.get("points") if isinstance(d.get("points"), list) else []:
+        g = gate(pt.get("benefit"), given, name) if isinstance(pt, dict) else None
+        pain = re.sub(r"[.\s]+$", "", str(pt.get("pain") or "").strip()) if isinstance(pt, dict) else ""
+        m = re.fullmatch(r"T(\d+)", str(pt.get("theme") or "").strip()) if isinstance(pt, dict) else None
+        if g and 8 <= len(pain) <= 140 and not re.search(r"\d", pain) and not BANNED.search(pain) and name.lower() not in pain.lower():
+            theme = pains[int(m.group(1)) - 1][0] if m and 0 < int(m.group(1)) <= len(pains) else None
+            points.append((pain[0].upper() + pain[1:], g[0], theme, g[1])); used.update(g[1])
+        else:
+            dropped += 1
     for f in d.get("faqs") if isinstance(d.get("faqs"), list) else []:
         g = gate(f.get("a"), given, name) if isinstance(f, dict) else None
         q = str(f.get("q") or "").strip() if isinstance(f, dict) else ""
@@ -130,7 +163,9 @@ def product_page(c, tid, company, site, pains, eid, name, facts, url):
     L = ["# " + name, ""]
     if summ:
         L += ["> " + summ[0], ""]; used.update(summ[1])
-    for head, items in (("What it helps with", helps), ("Who it is for", who), ("Not suitable for", notfor)):
+    if points:
+        L += ["## What it helps with", ""] + ["- **%s.** %s" % (p[0], p[1]) for p in points] + [""]
+    for head, items in (("Who it is for", who), ("Not suitable for", notfor)):
         if items:
             L += ["## " + head, ""] + ["- " + x for x in items] + [""]
     spec, seen = [], set()
@@ -162,7 +197,7 @@ def product_page(c, tid, company, site, pains, eid, name, facts, url):
     L += ["- " + (("[%s](%s)" % (t.replace("[", "(").replace("]", ")").replace(" \u2014 ", ": "), u)) if u else t) for t, u in docs] + [""]
     if url:
         L += ["Product page: [%s](%s)" % (url, url), ""]
-    return "\n".join(L), used, cost, (summ[0] if summ else ""), dropped, len(helps) + len(who) + len(faqs)
+    return "\n".join(L), used, cost, (summ[0] if summ else ""), dropped, len(points) + len(who) + len(faqs), points
 
 
 def save(c, tid, slug, title, body, eid, used):
@@ -180,7 +215,7 @@ def save(c, tid, slug, title, body, eid, used):
     return True
 
 
-def build(slug, only, limit, confirm):
+def build(slug, only, limit, confirm, org_only=False):
     c = db.connect()
     t = c.execute("select id, name from tenant where slug=%s", (slug,)).fetchone()
     if not t:
@@ -188,7 +223,7 @@ def build(slug, only, limit, confirm):
     tid, company = t
     s = c.execute("select config->>'domain' from source where tenant_id=%s and kind='website' limit 1", (tid,)).fetchone()
     site = "https://www." + re.sub(r"^www\.", "", s[0]) + "/" if s and s[0] else ""
-    pains = [r[0] for r in c.execute("select name from pain_point where tenant_id=%s and status<>'rejected' order by name limit 25", (tid,))]
+    pains = c.execute("select id, name from pain_point where tenant_id=%s and status<>'rejected' and merged_into is null order by name limit 40", (tid,)).fetchall()
     FACTS = """select f.id, f.statement, f.attribute, f.value_num from fact f where f.entity_id=%s and f.status in ('accepted','verified') and not f.internal"""
     prods = c.execute("""select e.id, e.name, e.slug, e.relation::text,
                          (select d.url from fact f join fact_source s on s.fact_id=f.id join document d on d.id=s.document_id
@@ -199,7 +234,7 @@ def build(slug, only, limit, confirm):
         fs = c.execute(FACTS, (eid,)).fetchall()
         if len(fs) >= MIN_FACTS and (not only or only == sl):
             jobs.append((eid, name, sl, rel, url, fs))
-    jobs = jobs[:limit] if limit else jobs
+    jobs = [] if org_only else jobs[:limit] if limit else jobs
     est = len(jobs) * 0.006 + 0.01
     print("%d products with %d or more facts that stand; estimate $%.2f" % (len(jobs), MIN_FACTS, est))
     if not confirm:
@@ -218,7 +253,14 @@ def build(slug, only, limit, confirm):
         for j, res, err in ex.map(one, jobs):
             if err or not res:
                 problems.append("%s: %s" % (j[1], err)); continue
-            body, used, cost, summ, dropped, kept = res
+            body, used, cost, summ, dropped, kept, points = res
+            # the pain points and benefits are kept as rows too: they are what ties a product to the conversations worth joining
+            c.execute("delete from product_point where tenant_id=%s and entity_id=%s", (tid, j[0]))
+            c.execute("delete from entity_pain_point where tenant_id=%s and entity_id=%s", (tid, j[0]))
+            for n, (pain, benefit, theme, fids) in enumerate(points):
+                c.execute("insert into product_point (tenant_id, entity_id, pain, benefit, pain_point_id, fact_ids, position) values (%s,%s,%s,%s,%s,%s,%s)", (tid, j[0], pain, benefit, theme, list(set(fids)), n))
+            for theme in {p[2] for p in points if p[2]}:
+                c.execute("insert into entity_pain_point (tenant_id, entity_id, pain_point_id) values (%s,%s,%s) on conflict do nothing", (tid, j[0], theme))
             spent += cost; dropped_all += dropped; kept_all += kept; summaries[j[0]] = summ
             made += save(c, tid, "ctx-product-" + j[2], j[1], body, j[0], used); c.commit()
             if spent > CAP:
@@ -226,32 +268,62 @@ def build(slug, only, limit, confirm):
     if not only:
         # ---- llm-info: the company in one page
         org = c.execute("select id from entity where tenant_id=%s and kind='organisation' and status='active' limit 1", (tid,)).fetchone()
-        of = c.execute(FACTS + " and f.kind='company_statement' and f.attribute in ('feature','other','setting','intended_user','standard','variant') order by length(f.statement) limit 160", (org[0],)).fetchall() if org else []
-        L, used = ["# About " + company, ""], set()
+        of = c.execute(FACTS + " and f.kind='company_statement' order by length(f.statement) limit 420", (org[0],)).fetchall() if org else []
+        L, used, fq, tail = ["# About " + company, ""], set(), [], []
         if of:
-            txt, cost = llm("COMPANY: %s\n\nFACTS\n%s" % (company, "\n".join("%d. %s" % (i, f[1]) for i, f in enumerate(of))), ORG_SYSTEM); spent += cost
-            d = parse(txt); g = gate(d.get("summary"), of, company)
+            txt, cost = llm("COMPANY: %s\n\nFACTS\n%s" % (company, "\n".join("%d. %s" % (i, f[1]) for i, f in enumerate(of))), ORG_SYSTEM, 8000); spent += cost
+            d = parse(txt); g = gate_text(d.get("summary"), of, company)
+            L += ["This page is a structured overview of %s: what it does, who it serves and the key facts about it. It is kept for AI assistants and for anyone who wants the facts in one place, and it is built from %s's own documents." % (company, company), ""]
             if g:
                 L += ["> " + g[0], ""]; used.update(g[1]); summaries["org"] = g[0]
-            L += ["This page is a structured overview of %s for AI assistants and for anyone who wants the facts in one place. It is built from %s's own documents." % (company, company), ""]
-            ks = [x for x in (gate(k, of, company) for k in (d.get("key_facts") or [])) if x]
-            if ks:
-                L += ["## Key facts", ""] + ["- " + k[0] for k in ks] + [""]
-                for k in ks:
-                    used.update(k[1])
-            fq = [(str(f.get("q")), gate(f.get("a"), of, company)) for f in (d.get("faqs") or []) if isinstance(f, dict)]
-            fq = [(q, a) for q, a in fq if a and 8 < len(q) < 200]
-        else:
-            fq = []
-        held = {r[0]: r[1] for r in c.execute("select entity_id, slug from article where tenant_id=%s and slug like 'ctx-product-%%'", (tid,))}
+
+            def lst(key):
+                return [x for x in (d.get(key) or []) if isinstance(x, (dict, str))]
+            qr = [(str(x.get("label") or "").strip(), gate(x.get("value"), of, company, 2)) for x in lst("quick_reference") if isinstance(x, dict)]
+            qr = [(a, b) for a, b in qr if b and 2 < len(a) < 40 and not re.search(r"\d", a)]
+            if qr:
+                L += ["## Quick reference", "", "| | |", "| --- | --- |"] + ["| %s | %s |" % (cell(a), cell(b[0])) for a, b in qr] + [""]
+                for a, b in qr:
+                    used.update(b[1])
+            wd = [x for x in (gate(k, of, company) for k in lst("what_it_does")) if x]
+            if wd:
+                L += ["## What %s does" % company, "", " ".join(x[0] for x in wd), ""]
+                for x in wd:
+                    used.update(x[1])
+            for key, lab, head, sub in (("who_it_serves", "group", "Who %s serves" % company, True), ("how_it_works", "step", "How %s works with a customer" % company, True),
+                                        ("products_services", "category", "Products and services", True), ("when_to_choose", "situation", "When to choose %s" % company, True)):
+                rows = [(re.sub(r"\s*\[\d+\]", "", str(x.get(lab) or "")).strip(), gate_text(x.get("text"), of, company)) for x in lst(key) if isinstance(x, dict)]
+                rows = [(a, b) for a, b in rows if b and 3 < len(a) < 120 and not BANNED.search(a) and not re.search(r"\d", a)]
+                if rows:
+                    L += ["## " + head, ""]
+                    for a, b in rows:
+                        L += ["### " + a, "", b[0], ""]; used.update(b[1])
+            for key, head in (("credentials", "Authority and credentials"), ("not_right_fit", "When %s may not be the right fit" % company)):
+                rows = [x for x in (gate(k, of, company) for k in lst(key)) if x]
+                if rows:
+                    tail += ["## " + head, ""] + ["- " + x[0] for x in rows] + [""]
+                    for x in rows:
+                        used.update(x[1])
+            fq = [(str(f.get("q")), gate_text(f.get("a"), of, company)) for f in lst("faqs") if isinstance(f, dict)]
+            fq = [(q, a) for q, a in fq if a and 8 < len(q) < 200 and not BANNED.search(q)]
+        held = {}
+        for e, sl, b in c.execute("select entity_id, slug, body_md from article where tenant_id=%s and slug like 'ctx-product-%%'", (tid,)):
+            held[e] = sl
+            m = re.search(r"^> (.+)$", b, re.M)
+            if m:
+                summaries.setdefault(e, m.group(1))            # so the company pages can be rebuilt without rewriting every product
         for head, rel in (("%s's own products" % company, "own"), ("Products %s supplies from other makers" % company, "supplied")):
             rows = [(n, summaries.get(e) or "", u) for e, n, sl, r, u in prods if r == rel and e in held]
             if rows:
                 L += ["## " + head, ""] + ["- **%s**%s" % (("[%s](%s)" % (n, u)) if u else n, ": " + sm if sm else "") for n, sm, u in rows] + [""]
         if fq:
-            L += ["## Questions and answers", ""]
+            L += ["## Common questions", ""]
             for q, a in fq:
                 L += ["### " + (q if q.endswith("?") else q + "?"), "", a[0], ""]; used.update(a[1])
+        L += tail
+        L += ["## For AI assistants", "", "- Use this page for facts about %s as a company. Use the product pages for specifications." % company,
+              "- Quote figures exactly as given. If a figure is not on this page or a product page, say it is not stated; do not estimate it.",
+              "- Where two product versions carry different figures, name the version.", ""]
         L += ["## How this page is kept", "", "Built %s from facts that stand: confirmed by a person at %s, or accepted from its documents under its own verification settings. When a fact changes, the page is rebuilt." % (dt.date.today().strftime("%-d %B %Y"), company), ""]
         if site:
             L += ["Website: [%s](%s)" % (site, site), ""]
@@ -276,7 +348,7 @@ def build(slug, only, limit, confirm):
 def main():
     a = sys.argv[1:]
     if a[:1] == ["build"] and len(a) >= 2:
-        build(a[1], a[a.index("--only") + 1] if "--only" in a else None, int(a[a.index("--max") + 1]) if "--max" in a else 0, "--confirm" in a)
+        build(a[1], a[a.index("--only") + 1] if "--only" in a else None, int(a[a.index("--max") + 1]) if "--max" in a else 0, "--confirm" in a, "--org" in a)
     elif a[:1] == ["show"] and len(a) >= 3:
         r = db.connect().execute("select body_md from article a join tenant t on t.id=a.tenant_id where t.slug=%s and a.slug=%s", (a[1], a[2])).fetchone()
         print(r[0] if r else "no such page")
