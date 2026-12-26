@@ -140,7 +140,7 @@ older one or says they are different documents. Retiring keeps the text, takes t
 base and retires unconfirmed facts resting only on it; it can be brought back. Known gaps: a new version that was
 also renamed is missed; products named by a number (Pure Air 6 and 8) are proposed wrongly and need dismissing.
 
-### External sources (finding and choosing built 2026-12-26; reading and comparing not built)
+### External sources (built 2026-12-26: finding, choosing, reading, comparing, External contradictions)
 
 What other websites say about a company's products: directories, reviewers, retailers, public bodies. The first
 example is the Living Made Easy pages that describe Lisclare products. They are read as sources in their own
@@ -163,8 +163,18 @@ The screen (Sources > External sources): a status bar (searching now / last sear
 **Refresh** button for the company admin or agency, and tabs To review, Followed, Ignored. Refresh queues a run
 that the droplet picks up within five minutes. It is capped per calendar month by `tenant.external_runs_per_month`
 (default 2), **which the subscription plan is meant to set**; runs we start ourselves are not counted.
-**Not built:** reading the followed pages (needs an honest crawler name for third-party sites, robots.txt and a
-slow pace), drawing their claims, and the External contradictions list under Fact checks. Only the first 40
+**Reading and comparing** (`external.py read`, and every five minutes for any followed page not yet read): our own
+crawler name, robots.txt obeyed, one page every three seconds, a site left alone after three refusals, PDFs and
+refused pages recorded as not read. Each page is compared with the accepted facts for its product: one model
+proposes differences and must quote the page word for word, a second model checks each is the same measure of the
+same product. What survives appears under **Fact checks > External contradictions**, where a reviewer chooses
+"Their site is wrong", "Ours is wrong" or "Not a real difference" (the agency names whose word for the first two).
+Deciding records the outcome only: it does not change our fact and nothing is sent to the outside site.
+First run on Lisclare: 99 pages on 11 followed sites, 72 read, 27 not (PDFs, 401/404, one site refusing), 9
+differences. The check is not stable between runs: a 11 kg against 13.3 kg mattress weight and a 222 kg against
+254 kg load limit were proposed on the first pass and dropped on the stricter second.
+**Not built:** acting on "Ours is wrong" (reopening the fact); a list of corrections to send to each site; reading
+outside PDFs. Only the first 40
 products are searched. ChatGPT, Gemini and Perplexity citations are not asked for yet (Google AI Overview only).
 
 ## How facts are verified (2026-12-24)

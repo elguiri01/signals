@@ -217,6 +217,7 @@
                 { label: "External sources", group: SG, open: externalPage, count: "/rest/v1/external_source?select=id&" + T + "&status=eq.found&limit=1", countTitle: "Sites found and waiting for a decision" },
                 { label: "Contradictions", group: FC, open: conflicts, count: "/rest/v1/fact_conflict?select=id&" + T + "&resolved_at=is.null&limit=1" },
                 { label: "Unverified facts", group: FC, open: function () { facts("draft"); }, count: "/rest/v1/fact?select=id&" + T + "&status=eq.draft&limit=1" },
+                { label: "External contradictions", group: FC, open: externalConflicts, count: "/rest/v1/external_conflict?select=id&" + T + "&status=eq.open&limit=1", countTitle: "Differences between your documents and other websites" },
                 { label: "Verified facts", group: FC, open: function () { facts("verified"); }, count: "/rest/v1/fact?select=id&" + T + "&status=in.(verified,accepted)&limit=1" },
                 { label: "Context Layer", open: soon("Your verified and accepted facts, organised into a knowledge base that AI engines and your own team can read.", "It is built from the facts under Fact checks, so the work you do there feeds it.") },
                 { label: "Forum tracking", open: soon("The conversations where your customers are asking questions, with the ones worth answering brought to the top.") },
@@ -582,6 +583,43 @@
       versions(); load(true);
     }
 
+    // ---- External contradictions: where a followed website says something our documents do not.
+    function externalConflicts() {
+      var dt = function (t) { return t ? new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : ""; };
+      function rpc(fn, args) { return authed(function (tk) { return call("/rest/v1/rpc/" + fn, { method: "POST", body: args }, tk); }); }
+      var review = canVerify(), cur = route().sub === "decided" ? "decided" : "open";
+      pane.appendChild(el("p", "lead", "Places where a website you follow says something about one of your products that your own documents do not. Either side can be the one that is out of date. If the other site is wrong, it is for you or your agency to ask them to correct it: we never contact them."));
+      wordBar();
+      var subs = el("div", "subtabs"), list = el("div"), tabO = el("button", "subtab", "To decide"), tabD = el("button", "subtab", "Decided"); tabO.type = tabD.type = "button"; subs.appendChild(tabO); subs.appendChild(tabD); pane.appendChild(subs); pane.appendChild(list);
+      var LAB = { theirs_wrong: "Their site is wrong. To raise with them.", ours_wrong: "Ours is wrong. To correct in our documents.", not_conflict: "Not a real difference." };
+      function show(k, quiet) { cur = k; tabO.classList.toggle("on", k === "open"); tabD.classList.toggle("on", k === "decided"); if (!quiet) setRoute("external-contradictions", k === "open" ? "" : k); load(); }
+      tabO.addEventListener("click", function () { show("open"); }); tabD.addEventListener("click", function () { show("decided"); });
+      function load() {
+        var mine = cur; rpc("external_conflicts", { p_tenant: c.id, p_status: cur }).then(function (r) {
+          if (mine !== cur || !list.isConnected) return; var rows = Array.isArray(r.data) ? r.data : []; list.textContent = "";
+          if (!r.ok) { list.appendChild(el("p", "empty", "The list could not be loaded just now.")); return; }
+          if (!rows.length) list.appendChild(el("p", "empty", cur === "open" ? "Nothing to decide. Differences appear here after the pages of the sites you follow have been read. Choose which sites to follow under Sources, External sources." : "Nothing decided yet."));
+          rows.forEach(function (k) {
+            var card = el("div", "conflict"), pair = el("div", "pair"), a = el("div", "side"), b = el("div", "side"), msg = el("span", "note");
+            card.appendChild(el("h3", null, k.product || "A product")); card.appendChild(el("p", "why", k.note));
+            a.appendChild(el("span", "tag wide", "Your documents")); a.appendChild(el("p", "stmt", k.our_statement)); if (k.our_quote) a.appendChild(el("p", "quote", "\u201c" + k.our_quote + "\u201d")); a.appendChild(el("span", "doc", k.our_sources || "")); 
+            b.appendChild(el("span", "tag wide plain", k.their_domain)); b.appendChild(el("p", "stmt", k.their_statement)); b.appendChild(el("p", "quote", "\u201c" + k.their_quote + "\u201d"));
+            var w = el("span", "doclinks"); if (/^https?:\/\//i.test(k.their_url)) { var l = el("a", null, "Open their page"); l.href = k.their_url; l.target = "_blank"; l.rel = "noopener noreferrer nofollow"; w.appendChild(l); } b.appendChild(w); b.appendChild(el("span", "doc", (k.their_title || "") + " · read " + dt(k.their_read)));
+            pair.appendChild(a); pair.appendChild(b); card.appendChild(pair);
+            function decide(choice) {
+              if (choice !== "not_conflict" && choice !== "open" && needWord()) { msg.textContent = "Say on whose word you are recording this, at the top of the page."; msg.className = "note bad"; return; }
+              card.classList.add("busy"); rpc("decide_external_conflict", { p_conflict: k.id, p_choice: choice, p_on_word_of: word() }).then(function (x) { card.classList.remove("busy"); if (!x.ok) { msg.textContent = fail(x, "That was not allowed"); msg.className = "note bad"; return; } card.textContent = ""; card.classList.add("done"); card.appendChild(el("p", "note", choice === "open" ? "Moved back to decide." : "Recorded: " + LAB[choice])); counts(); }).catch(function () { card.classList.remove("busy"); });
+            }
+            var o = el("div", "other");
+            if (cur === "decided") { o.appendChild(el("b", "verdict", LAB[k.status] || k.status)); o.appendChild(el("span", "hint", dt(k.decided_at) + (k.on_word_of ? ", on the word of " + k.on_word_of : ""))); }
+            if (review) { (cur === "open" ? [["Their site is wrong", "theirs_wrong", "btn small"], ["Ours is wrong", "ours_wrong", "btn small ghost"], ["Not a real difference", "not_conflict", "linkish"]] : [["Decide again", "open", "linkish"]]).forEach(function (x) { var bt = el("button", x[2], x[0]); bt.type = "button"; bt.addEventListener("click", function () { decide(x[1]); }); o.appendChild(bt); }); }
+            o.appendChild(msg); card.appendChild(o); list.appendChild(card);
+          });
+        }).catch(function () {});
+      }
+      show(cur, true);
+    }
+
     // ---- External sources: other websites that describe this company's products.
     function externalPage() {
       var nf = function (n) { return Number(n || 0).toLocaleString("en-GB"); };
@@ -608,10 +646,11 @@
             l1.textContent = last.status === "failed" ? "The last search did not finish" : "Last searched " + when(last.finished_at);
             l2.textContent = last.status === "failed" ? ((last.problems || [])[0] || "") : nf(k.products_searched) + " products searched, " + nf(k.ai_answers) + " with an AI answer. " + nf(k.sites) + " sites found, " + nf(k.new_sites) + " of them new." + (pr ? " " + nf(pr) + (pr === 1 ? " search" : " searches") + " did not come back." : ""); }
           else { l1.textContent = "Not searched yet"; l2.textContent = "Press Refresh to look for sites that describe your products."; }
+          var pg = s.pages || {}; if (!run && Number(s.tracked)) l2.textContent += " Of the sites you follow: " + nf(pg.compared) + " pages read and compared, " + nf(pg.waiting) + " waiting, " + nf(pg.not_read) + " could not be read. " + nf(s.differences) + (Number(s.differences) === 1 ? " difference" : " differences") + " to decide under Fact checks.";
           btn.hidden = !s.may_refresh; btn.disabled = !!run || rest < 1; left.textContent = s.may_refresh ? nf(rest) + " of " + nf(s.allowed) + " refreshes left this month" : "";
           ["found", "tracked", "ignored"].forEach(function (k) { tabs2[k].n.textContent = Number(s[k]) ? nf(s[k]) : ""; });
           if (wasRunning && !run) { load(); counts(); } wasRunning = !!run;
-          clearTimeout(poll); if (run) poll = setTimeout(status, 8000);
+          clearTimeout(poll); if (run || Number((s.pages || {}).waiting)) poll = setTimeout(status, run ? 8000 : 30000);
         }).catch(function () {});
       }
       btn.addEventListener("click", function () { btn.disabled = true; rpc("request_external_refresh", { p_tenant: c.id }).then(function (r) { if (!r.ok) { msg.textContent = fail(r, "That was not allowed"); msg.className = "note bad"; } else { msg.textContent = ""; } status(); }); });
