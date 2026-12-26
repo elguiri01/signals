@@ -53,6 +53,20 @@ class Text(HTMLParser):
             self.out.append(data)
 
 
+def decode(r):
+    """The page's text in the right character set. A server that names none gets UTF-8, not the Latin-1 the
+    HTTP rule book assumes: that guess turned an em dash into three junk characters on lisclare.com/llm-info/."""
+    m = re.search(r"charset=([\w-]+)", r.headers.get("content-type", ""), re.I) or re.search(rb"<meta[^>]+charset=[\"']?([\w-]+)", r.content[:4000], re.I)
+    name = m.group(1) if m else "utf-8"
+    name = name.decode() if isinstance(name, bytes) else name
+    for enc in (name, "utf-8", "cp1252"):
+        try:
+            return r.content.decode(enc)
+        except (UnicodeDecodeError, LookupError):
+            continue
+    return r.content.decode("utf-8", "replace")
+
+
 def sitemap_urls(s, base):
     seen, todo, urls = set(), [base + "/sitemap.xml"], []
     while todo and len(seen) < 60:
@@ -122,7 +136,7 @@ def main():
             problems.append(f"{u}: {r.status_code} {r.headers.get('content-type', '')[:30]}"); continue
         p = Text()
         try:
-            p.feed(r.text)
+            p.feed(decode(r))
         except Exception as e:
             problems.append(f"{u}: unreadable HTML ({type(e).__name__})"); continue
         lines = [re.sub(r"[ \t\xa0]+", " ", x).strip() for x in "".join(p.out).splitlines()]
