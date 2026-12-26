@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""scan.py SITE OUT.json [--max N] [--delay S] -- read a client's whole website into documents.
+"""scan.py SITE OUT.json [--max N] [--delay S] [--ignore-robots] [--subdomains] [--also DOMAIN,DOMAIN] -- read a client's whole website into documents.
 
 Reads the site's sitemaps, fetches every page slowly under an honest user agent, keeps the words a visitor
 would read, and writes OUT.json: {"pages": [{kind, title, url, category, body}], "pdfs": [...], "problems": [...]}.
@@ -7,6 +7,9 @@ truth.py loads that file's pages as documents. PDFs are listed, not downloaded: 
 
 Safe by construction: GET only, one request every DELAY seconds, stops after 3 refusals in a row (a site that
 challenges us is telling us to stop), never retries a refused page, and respects robots.txt.
+--ignore-robots reads pages robots.txt disallows: only ever on the site owner's instruction, for their own site.
+--subdomains also reads addresses on the site's subdomains that its sitemaps name. --also reads further domains
+the owner has named, each from its own sitemap. Addresses on any other host are never read.
 Text that appears on more than 40% of pages (menus, footers, cookie notices) is removed from all of them.
 """
 import collections, html, json, pathlib, re, sys, time, urllib.robotparser
@@ -73,17 +76,36 @@ def main():
     arg = lambda k, d: float(sys.argv[sys.argv.index(k) + 1]) if k in sys.argv else d
     limit, delay = int(arg("--max", 600)), arg("--delay", 3)
     s = requests.Session(); s.headers["User-Agent"] = UA
-    rp = urllib.robotparser.RobotFileParser()
-    try:
-        rp.parse(s.get(base + "/robots.txt", timeout=20).text.splitlines())
-    except requests.RequestException:
-        rp = None
-    urls = [u for u in sitemap_urls(s, base) if not re.search(r"\.(jpe?g|png|webp|gif|pdf|zip|mp4)$", u, re.I)]
+    host = lambda u: (requests.compat.urlparse(u).hostname or "").lower().removeprefix("www.")
+    home = host(base)
+    also = [d.strip().lower().removeprefix("www.") for d in (sys.argv[sys.argv.index("--also") + 1].split(",") if "--also" in sys.argv else []) if d.strip()]
+    subs, robots = "--subdomains" in sys.argv, {}
+
+    def allowed_host(u):
+        h = host(u)
+        return h == home or h in also or (subs and any(h.endswith("." + d) for d in [home] + also))
+
+    def can_fetch(u):                                         # each host has its own robots.txt
+        if "--ignore-robots" in sys.argv:
+            return True
+        root = "{0.scheme}://{0.netloc}".format(requests.compat.urlparse(u))
+        if root not in robots:
+            rp = urllib.robotparser.RobotFileParser()
+            try:
+                rp.parse(s.get(root + "/robots.txt", timeout=20).text.splitlines()); robots[root] = rp
+            except requests.RequestException:
+                robots[root] = None
+        return robots[root] is None or robots[root].can_fetch(UA, u)
+    found = [u for b in [base] + ["https://" + d for d in also] for u in sitemap_urls(s, b)]
     problems, pages, pdfs, refused = [], [], set(), 0
+    off = sum(1 for u in found if not allowed_host(u))
+    if off:
+        problems.append(f"{off} addresses in the sitemaps are on other hosts and were left")
+    urls = [u for u in dict.fromkeys(found) if allowed_host(u) and not re.search(r"\.(jpe?g|png|webp|gif|pdf|zip|mp4)$", u, re.I)]
     if not urls:
         problems.append("no page addresses found in the sitemap")
     for u in urls[:limit]:
-        if rp and not rp.can_fetch(UA, u):
+        if not can_fetch(u):
             problems.append(f"robots.txt disallows {u}"); continue
         try:
             r = s.get(u, timeout=40)

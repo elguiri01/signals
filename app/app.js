@@ -204,7 +204,8 @@
     var T = "tenant_id=eq." + c.id;
     function soon(what, now) { return function () { var p = el("div", "panel"); p.appendChild(el("h2", null, "Not open here yet")); p.appendChild(el("p", null, what)); if (now) p.appendChild(el("p", "hint", now)); pane.appendChild(p); }; }
     var FC = "Fact checks";
-    var tabs = [{ label: "Contradictions", group: FC, open: conflicts, count: "/rest/v1/fact_conflict?select=id&" + T + "&resolved_at=is.null&limit=1" },
+    var tabs = [{ label: "Sources", open: sourcesPage },
+                { label: "Contradictions", group: FC, open: conflicts, count: "/rest/v1/fact_conflict?select=id&" + T + "&resolved_at=is.null&limit=1" },
                 { label: "Unverified facts", group: FC, open: function () { facts("draft"); }, count: "/rest/v1/fact?select=id&" + T + "&status=eq.draft&limit=1" },
                 { label: "Verified facts", group: FC, open: function () { facts("verified"); }, count: "/rest/v1/fact?select=id&" + T + "&status=in.(verified,accepted)&limit=1" },
                 { label: "Context Layer", open: soon("Your verified and accepted facts, organised into a knowledge base that AI engines and your own team can read.", "It is built from the facts under Fact checks, so the work you do there feeds it.") },
@@ -341,6 +342,93 @@
       var timer; find.addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(function () { load(true); }, 350); });
       prod.addEventListener("change", function () { load(true); }); kind.addEventListener("change", function () { load(true); }); more.addEventListener("click", function () { load(false); });
       load(true);
+    }
+
+    // ---- Sources: where the company's knowledge comes from, how each is read, and how far reading has got.
+    function sourcesPage() {
+      var nf = function (n) { return Number(n || 0).toLocaleString("en-GB"); };
+      var day = function (t) { return new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }); };
+      pane.appendChild(el("p", "lead", "Where " + c.name + "'s knowledge comes from. Each source is read into documents, and each document is then analysed for facts."));
+      var grid = el("div", "srcgrid"); pane.appendChild(grid);
+      var TYPES = [["website_pages", "Website pages"], ["website_documents", "Documents on the website"], ["supplied_documents", "Documents supplied"], ["notes", "Notes and calls"],
+                   ["youtube", "YouTube"], ["drives", "Connected drives"], ["uploads", "Uploads"]];
+      var web = el("div", "panel"), yt = el("div", "panel"), dr = el("div", "panel"), up = el("div", "panel");
+      [web, yt, dr, up].forEach(function (x) { pane.appendChild(x); });
+      if (!manage) notice("You can see the sources. Ask your admin to change them.");
+
+      function card(name, st, off) {
+        var d = el("div", "srccard" + (st ? "" : " off"));
+        d.appendChild(el("span", "eyebrow2", name));
+        if (!st) { d.appendChild(el("b", "big", "0")); d.appendChild(el("span", "sub", off)); return d; }
+        var pct = st.documents ? Math.round(100 * st.analysed / st.documents) : 0, all = st.analysed >= st.documents;
+        d.appendChild(el("b", "big", nf(st.documents))); d.appendChild(el("span", "sub", "read"));
+        var bar = el("div", "bar"), fill = el("i"); fill.style.width = pct + "%"; bar.appendChild(fill); bar.setAttribute("role", "progressbar"); bar.setAttribute("aria-valuenow", pct); bar.setAttribute("aria-valuemin", 0); bar.setAttribute("aria-valuemax", 100); bar.setAttribute("aria-label", name + " analysed"); d.appendChild(bar);
+        d.appendChild(el("span", "sub", all ? "All analysed" : "Analysing: " + nf(st.analysed) + " of " + nf(st.documents)));
+        d.appendChild(el("span", "sub", nf(st.facts) + " facts found")); if (st.last_read) d.appendChild(el("span", "sub dim", "Last read " + day(st.last_read)));
+        return d;
+      }
+      function load() {
+        authed(function (tk) { return Promise.all([call("/rest/v1/rpc/source_status", { method: "POST", body: { p_tenant: c.id } }, tk), call("/rest/v1/source?select=id,kind,config,last_run_at,last_problems&" + T + "&order=created_at", null, tk)]); }).then(function (r) {
+          var by = {}, src = r[1].data || []; (r[0].data || []).forEach(function (x) { by[x.kind] = x; });
+          var chans = src.filter(function (x) { return x.kind === "youtube"; });
+          grid.textContent = "";
+          TYPES.forEach(function (t) {
+            var off = t[0] === "youtube" ? (chans.length ? chans.length + (chans.length === 1 ? " channel" : " channels") + " saved, not read yet" : "Not connected") : t[0] === "drives" || t[0] === "uploads" ? "Not available yet" : "Nothing read yet";
+            grid.appendChild(card(t[1], by[t[0]], off));
+          });
+          website(src.filter(function (x) { return x.kind === "website"; })[0]); youtube(chans);
+        }).catch(function () { grid.textContent = ""; grid.appendChild(el("p", "empty", "The sources could not be loaded.")); });
+      }
+      function save(row, body, msg, after) {
+        msg.className = "note"; msg.textContent = "Saving…";
+        authed(function (tk) { return row ? call("/rest/v1/source?id=eq." + row.id, { method: "PATCH", body: body, prefer: "return=representation" }, tk) : call("/rest/v1/source", { method: "POST", body: Object.assign({ tenant_id: c.id }, body), prefer: "return=representation" }, tk); })
+          .then(function (x) { if (!x.ok || !x.data || !x.data.length) throw x; after(x.data[0]); }).catch(function (x) { msg.textContent = fail(x, "That could not be saved. Check the address."); msg.className = "note bad"; });
+      }
+      function field(into, label, input) { var l = el("label", "fld", label); l.appendChild(input); into.appendChild(l); return input; }
+      function tick(into, label, on, hint) { var l = el("label", "tick"), i = document.createElement("input"), t = el("span"); i.type = "checkbox"; i.checked = on; i.disabled = !manage; t.appendChild(document.createTextNode(label)); if (hint) t.appendChild(el("small", null, hint)); l.appendChild(i); l.appendChild(t); into.appendChild(l); return i; }
+      function website(row) {
+        var cfg = (row && row.config) || {}, msg = el("p", "note"), dom = document.createElement("input"), extra = document.createElement("textarea");
+        web.textContent = ""; web.appendChild(el("h2", null, "Website")); web.appendChild(el("p", null, "The site we read, and how we read it."));
+        dom.type = "text"; dom.placeholder = "example.com"; dom.value = cfg.domain || ""; dom.disabled = !manage; field(web, "Domain", dom);
+        var robots = tick(web, "Respect robots.txt", cfg.respect_robots !== false, "Leave this on unless pages you want read are blocked to crawlers on purpose. It is your site, so turning it off is your call.");
+        var subs = tick(web, "Include subdomains", !!cfg.include_subdomains, "Also read shop.example.com, support.example.com and the like, where the sitemaps name them.");
+        extra.rows = 3; extra.placeholder = "One domain per line"; extra.value = (cfg.extra_domains || []).join("\n"); extra.disabled = !manage; field(web, "Secondary domains", extra);
+        if (row && row.last_run_at) web.appendChild(el("p", "hint", "Last read " + day(row.last_run_at) + (row.last_problems && row.last_problems.length ? ". " + row.last_problems.length + " problems recorded, the first: " + row.last_problems[0] : ", no problems recorded.")));
+        if (!manage) return;
+        var b = el("button", "btn", row ? "Save" : "Add website"); b.type = "button"; web.appendChild(b); web.appendChild(msg);
+        b.addEventListener("click", function () {
+          var clean = function (v) { return v.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, ""); };
+          var d = clean(dom.value), ex = extra.value.split(/[\n,]+/).map(clean).filter(Boolean), ok = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?\.[a-z]{2,}$/;
+          if (!ok.test(d) || ex.some(function (x) { return !ok.test(x); })) { msg.textContent = "Give each domain as example.com, without https or a path."; msg.className = "note bad"; return; }
+          save(row, { kind: "website", config: Object.assign({}, cfg, { domain: d, respect_robots: robots.checked, include_subdomains: subs.checked, extra_domains: ex }) }, msg, function (saved) { website(saved); web.appendChild(el("p", "note", "Saved. The new settings apply the next time the website is read.")); });
+        });
+      }
+      function connector(into, name, what, verb) {
+        var r = el("div", "conn"), t = el("div"); t.appendChild(el("b", null, name)); t.appendChild(el("small", null, what)); r.appendChild(t);
+        var b = el("button", "btn small ghost", verb || "Connect"); b.type = "button"; b.disabled = true; b.title = "Not available yet"; r.appendChild(b); r.appendChild(el("span", "soon", "Not available yet")); into.appendChild(r);
+      }
+      function youtube(chans) {
+        var msg = el("p", "note"), url = document.createElement("input");
+        yt.textContent = ""; yt.appendChild(el("h2", null, "YouTube")); yt.appendChild(el("p", null, "Channels whose video transcripts should be read. Saving a channel records it. Reading transcripts needs the channel's owner to sign in with Google, which is not available yet."));
+        chans.forEach(function (ch) {
+          var r = el("div", "conn"), t = el("div"); t.appendChild(el("b", null, ch.config.channel_url.replace(/^https:\/\/(www\.)?/, ""))); t.appendChild(el("small", null, "Saved. Not read yet.")); r.appendChild(t);
+          if (manage) { var x = el("button", "linkish", "Remove"); x.type = "button"; x.addEventListener("click", function () { authed(function (tk) { return call("/rest/v1/source?id=eq." + ch.id, { method: "DELETE" }, tk); }).then(load); }); r.appendChild(x); }
+          yt.appendChild(r);
+        });
+        if (!manage) return;
+        url.type = "url"; url.placeholder = "https://www.youtube.com/@yourchannel"; field(yt, "Channel address", url);
+        var b = el("button", "btn", "Add channel"); b.type = "button"; yt.appendChild(b); yt.appendChild(msg);
+        b.addEventListener("click", function () {
+          var v = url.value.trim().replace(/^http:/, "https:").replace(/\/(videos|featured|about)?\/?$/, "");
+          if (!/^https:\/\/(www\.)?youtube\.com\/(@[\w.-]+|channel\/[\w-]+|c\/[\w.-]+|user\/[\w.-]+)$/.test(v)) { msg.textContent = "Give the channel's address, such as https://www.youtube.com/@yourchannel"; msg.className = "note bad"; return; }
+          save(null, { kind: "youtube", config: { channel_url: v } }, msg, load);
+        });
+      }
+      dr.appendChild(el("h2", null, "Connected drives")); dr.appendChild(el("p", null, "Folders of documents kept in cloud storage. Only folders you point us at are read, and nothing in them is changed."));
+      connector(dr, "Google Drive", "Brochures, manuals and specifications kept in Drive."); connector(dr, "Microsoft OneDrive", "Including SharePoint document libraries."); connector(dr, "Dropbox", "Shared folders of product documents.");
+      up.appendChild(el("h2", null, "Uploads")); up.appendChild(el("p", null, "Documents sent to us directly: PDFs, Word files and spreadsheets that are not on the website."));
+      connector(up, "Upload documents", "Drag files here once uploads open.", "Upload");
+      load();
     }
 
     // ---- Settings: how much proof this company asks for.

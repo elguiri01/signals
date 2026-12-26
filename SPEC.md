@@ -107,6 +107,19 @@ shown to ordinary users; how long skipped-file names are kept; whether the scree
 belong to the agency's account. Not built; nothing in the schema records who pays yet. It needs one field on the
 company (who is billed: the company or its agency) and a payment provider, which is a decision still to make.
 
+## Sources (2026-12-26)
+
+The first item in the dashboard, and the place every connection is set up.
+
+- **Status by source type**: website pages, documents on the website, documents supplied, notes and calls,
+  YouTube, connected drives, uploads. Each shows documents read, how many are analysed, facts found, last read.
+- **Website**: domain, respect robots.txt or not (the owner's call for their own site), include subdomains,
+  secondary domains. Saved per company; the scanner reads them (`tools/sources.py scan`).
+- **YouTube**: a channel address can be saved. Reading transcripts is not built. The route is the owner signing
+  in with Google and granting access to their own captions through the YouTube Data API, not scraping.
+- **Google Drive, OneDrive, Dropbox, uploads**: shown with a Connect place, marked not available yet.
+  The "documents we should not touch" rules above must be built with them, not after.
+
 ## How facts are verified (2026-12-24)
 
 Adrian, 2026-12-24. This replaces "an agency person can never answer". What really happens is a conversation:

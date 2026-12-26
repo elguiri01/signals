@@ -221,6 +221,15 @@ def extract(m, confirm):
         jobs = jobs[::max(1, len(jobs) // int(sys.argv[sys.argv.index("--limit") + 1]))][:int(sys.argv[sys.argv.index("--limit") + 1])]
     est = len(jobs) * EST_CHUNK
     print(f"{len(docs)} documents, {len(jobs)} parts still to read, estimate ${est:.2f} (cap ${MAX_RUN:.2f})")
+
+    def stamp():                                               # a document is analysed once every part of it has been read
+        c2 = db.connect()
+        done = [did for did, kind, title, body, h in docs if all((cache / f"{h[:16]}-{i:03d}.json").exists() for i, _ in enumerate(chunks(body)))]
+        c2.execute("update document set analysed_at = now() where id = any(%s) and analysed_at is null", (done,))
+        c2.execute("update document set analysed_at = null where tenant_id = %s and gone_at is null and not (id = any(%s)) and analysed_at is not null", (tid, done))
+        c2.commit(); c2.close()
+    if "--limit" not in sys.argv:
+        stamp()
     if not jobs:
         return
     if not confirm:
@@ -266,6 +275,8 @@ def extract(m, confirm):
                     other.cancel()
                 break
     c = db.connect(); log_run(c, tid, "truth.extract", kept, spent, problems); c.commit(); c.close()
+    if "--limit" not in sys.argv:
+        stamp()
     print(f"EXTRACT SUMMARY: {len(jobs)} parts, {kept} facts kept, {dropped} thrown out (quote not found or malformed), spent ${spent:.2f}, problems {len(problems)}")
     for p in problems[:10]:
         print("  problem:", p)
