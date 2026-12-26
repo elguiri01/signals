@@ -83,11 +83,15 @@ def alert(c):
     if not to:
         print("no platform admin to alert", flush=True); return
     import sendgrid_auth_all as sg
+    titles = manual()[1]
     for tid, ref, email, company, page, q, ans in rows:
+        page = titles.get(page, page)
         body = ("Support ticket #%d is open.\n\nFrom: %s\nCompany: %s\nHelp page: %s\n\nQuestion:\n%s\n\nThe automatic answer they were given:\n%s\n\nOpen tickets: %s/#/system\n"
                 % (ref, email or "unknown", company or "none", page or "none", q, ans or "(none was given)", APP))
         msg = {"personalizations": [{"to": [{"email": e} for e in to]}], "from": FROM, "subject": "VeroContext support ticket #%d: %s" % (ref, " ".join(q.split())[:70]),
-               "content": [{"type": "text/plain", "value": body}]}
+               "content": [{"type": "text/plain", "value": body}],
+               # no click or open tracking: it rewrote the dashboard link into a long sendgrid.net address
+               "tracking_settings": {"click_tracking": {"enable": False, "enable_text": False}, "open_tracking": {"enable": False}}}
         if email and "@" in email:
             msg["reply_to"] = {"email": email}
         try:
