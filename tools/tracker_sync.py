@@ -38,7 +38,7 @@ def main():
                 why[u].append(dash.WHY[rule])
         routes = collections.defaultdict(set)
         for u, r in s.execute("SELECT DISTINCT url, route FROM hits"):
-            routes[u].add({"bank": "a question search", "site": "a forum topic search", "brand": "a brand search", "pain": "a pain point search"}.get(r, r))
+            routes[u].add({"bank": "a question search", "site": "a forum topic search", "brand": "a brand search", "pain": "a pain point search", "reddit": "Reddit", "feed": "the forum's feed"}.get(r, r))
         scr = {u: (v, reason, w) for u, v, reason, w in s.execute("SELECT url, verdict, reason, why FROM screen")}
         rows = [r for r in tk.joined(s, T) if r["on_topic"]]
         comm, n_links, n_rules = {}, 0, 0
