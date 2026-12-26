@@ -7,6 +7,12 @@
   function show(id) { views.forEach(function (v) { $(v).hidden = v !== id; }); $("acct").hidden = id !== "v-home"; document.body.classList.toggle("app", id === "v-home"); closeMenu(); }
   function closeMenu() { $("acct-menu").hidden = true; $("acct-btn").setAttribute("aria-expanded", "false"); }
   var acctGo = function () {};
+  // Page addresses: #/contradictions, #/documents/versions. They survive a refresh and work with Back and Forward.
+  var routeGo = function () {};
+  function route() { var m = /^#\/([a-z0-9-]+)(?:\/([a-z0-9-]+))?/.exec(location.hash) || []; return { page: m[1] || "", sub: m[2] || "" }; }
+  function setRoute(page, sub, replace) { var h = "#/" + page + (sub ? "/" + sub : ""); if (location.hash === h) return; history[replace ? "replaceState" : "pushState"](null, "", location.pathname + h); }
+  function slugOf(t) { return (t.title || t.label).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); }
+  window.addEventListener("popstate", function () { routeGo(); });
   $("acct-btn").addEventListener("click", function (e) { e.stopPropagation(); var open = $("acct-menu").hidden; $("acct-menu").hidden = !open; this.setAttribute("aria-expanded", open); });
   document.addEventListener("click", function (e) { if (!$("acct").contains(e.target)) closeMenu(); });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeMenu(); });
@@ -27,6 +33,7 @@
 
   function fromHash() {
     if (!location.hash || location.hash.length < 2) return null;
+    if (location.hash.charAt(1) === "/") return null;           // a page address such as #/contradictions, not a sign-in link
     var p = new URLSearchParams(location.hash.slice(1)), out = null;
     if (p.get("access_token")) out = { access_token: p.get("access_token"), refresh_token: p.get("refresh_token"), expires_at: Math.floor(Date.now() / 1000) + Number(p.get("expires_in") || 3600) };
     else if (p.get("error") || p.get("error_code")) out = { error: true };
@@ -220,13 +227,15 @@
     var heads = {};
     tabs.forEach(function (t, i) {
       t.btn = el("button", "nav-item" + (t.group ? " sub" : ""), t.label); t.btn.type = "button"; t.n = el("span", "count", ""); t.btn.appendChild(t.n);
-      t.btn.addEventListener("click", function () { select(i); });
+      t.btn.addEventListener("click", function () { go(i); });
       if (t.account) return;
-      if (t.group && !heads[t.group]) { var h = el("button", "nav-item head", t.group); h.type = "button"; h.addEventListener("click", function () { select(i); }); heads[t.group] = h; bar.appendChild(h); }
+      if (t.group && !heads[t.group]) { var h = el("button", "nav-item head", t.group); h.type = "button"; h.addEventListener("click", function () { go(i); }); heads[t.group] = h; bar.appendChild(h); }
       bar.appendChild(t.btn);
     });
-    function select(i) { tabs.forEach(function (t, j) { t.btn.classList.toggle("on", i === j); if (i === j) t.btn.setAttribute("aria-current", "page"); else t.btn.removeAttribute("aria-current"); }); Object.keys(heads).forEach(function (g) { heads[g].classList.toggle("open", tabs[i].group === g); }); $("page-title").textContent = tabs[i].title || tabs[i].label; pane.textContent = ""; tabs[i].open(); window.scrollTo(0, 0); }
-    acctGo = function (label) { tabs.forEach(function (t, i) { if (t.label === label) select(i); }); };
+    function select(i, quiet) { tabs.forEach(function (t, j) { t.btn.classList.toggle("on", i === j); if (i === j) t.btn.setAttribute("aria-current", "page"); else t.btn.removeAttribute("aria-current"); }); Object.keys(heads).forEach(function (g) { heads[g].classList.toggle("open", tabs[i].group === g); }); $("page-title").textContent = tabs[i].title || tabs[i].label; pane.textContent = ""; tabs[i].open(); window.scrollTo(0, 0); }
+    function go(i) { setRoute(slugOf(tabs[i]), ""); select(i); }
+    routeGo = function () { var r = route(), k = 0; tabs.forEach(function (t, i) { if (slugOf(t) === r.page && (!t.account || manage)) k = i; }); select(k); };
+    acctGo = function (label) { tabs.forEach(function (t, i) { if (t.label === label) go(i); }); };
     function counts() {
       tabs.forEach(function (t) { if (!t.count) return; authed(function (tk) { return call(t.count, { prefer: "count=exact" }, tk); }).then(function (r) { var n = (r.range.split("/")[1] || ""); t.n.textContent = n === "" || n === "*" || (t.countTitle && n === "0") ? "" : Number(n).toLocaleString("en-GB"); if (t.countTitle) t.n.title = t.countTitle; }).catch(function () {}); });
     }
@@ -495,8 +504,11 @@
       var review = !!m ? (m.is_admin || m.can_verify) : (agency && c.agency_may_confirm);
       var dt = function (t) { return t ? new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : ""; };
       var nf = function (n) { return Number(n || 0).toLocaleString("en-GB"); };
-      var vers = el("div"), msg = el("p", "note"); pane.appendChild(vers);
-      pane.appendChild(el("h2", "sect", "All documents"));
+      var subs = el("div", "subtabs"), allBox = el("div"), vers = el("div"), msg = el("p", "note"), tabAll = el("button", "subtab", "All documents"), tabVer = el("button", "subtab", "Possible new versions"), verN = el("span", "count", "");
+      tabAll.type = tabVer.type = "button"; tabVer.appendChild(verN); subs.setAttribute("role", "tablist"); subs.appendChild(tabAll); subs.appendChild(tabVer); pane.appendChild(subs); pane.appendChild(allBox); pane.appendChild(vers);
+      function show(which, quiet) { var v = which === "versions"; tabAll.classList.toggle("on", !v); tabVer.classList.toggle("on", v); tabAll.setAttribute("aria-selected", !v); tabVer.setAttribute("aria-selected", v); allBox.hidden = v; vers.hidden = !v; if (!quiet) setRoute("documents", v ? "versions" : ""); }
+      tabAll.addEventListener("click", function () { show("all"); }); tabVer.addEventListener("click", function () { show("versions"); });
+      var pane0 = pane; pane = allBox;                          // the list builds into its own tab
       var tools = el("div", "tools"), type = document.createElement("select"), find = document.createElement("input"), old = el("label", "tick inline"), oldBox = document.createElement("input");
       [["", "All types"], ["Web page", "Web pages"], ["PDF", "PDFs"], ["Word document", "Word documents"], ["Text file", "Text files"], ["Video transcript", "Video transcripts"], ["Call notes", "Call notes"], ["Review notes", "Review notes"]].forEach(function (o) { var x = el("option", null, o[1]); x.value = o[0]; type.appendChild(x); });
       type.setAttribute("aria-label", "Type"); find.type = "search"; find.placeholder = "Search by name or address"; find.setAttribute("aria-label", "Search");
@@ -505,6 +517,7 @@
       var wrap = el("div", "tablewrap"), table = el("table", "docs"), body = document.createElement("tbody"), foot = el("div", "foot"), more = el("button", "btn small", "Show more"), info = el("span", "hint"), shown = 0, seq = 0;
       var head = document.createElement("thead"), hr = document.createElement("tr"); ["Document", "Type", "From", "Document date", "Read", "Facts", "Products"].forEach(function (h) { hr.appendChild(el("th", null, h)); }); head.appendChild(hr);
       table.appendChild(head); table.appendChild(body); wrap.appendChild(table); pane.appendChild(wrap); more.type = "button"; foot.appendChild(more); foot.appendChild(info); pane.appendChild(foot);
+      pane = pane0; show(route().sub === "versions" ? "versions" : "all", true);
       function rpc(fn, args) { return authed(function (tk) { return call("/rest/v1/rpc/" + fn, { method: "POST", body: args }, tk); }); }
       // The text we hold for a document, in a reading panel. For a document with no web address this is the only copy to look at.
       function viewText(id, title) {
@@ -546,9 +559,9 @@
       }
       function versions() {
         rpc("version_pairs", { p_tenant: c.id }).then(function (r) {
-          var rows = Array.isArray(r.data) ? r.data : []; vers.textContent = "";
-          if (!rows.length) return;
-          vers.appendChild(el("h2", "sect", "Possible new versions")); vers.appendChild(el("p", "lead", "These look like an older and a newer version of the same document. Retiring the older one takes it out of the knowledge base, along with any unconfirmed fact that rests only on it. Its text is kept, so it can be brought back." + (review ? "" : " You can see these. Someone who can verify facts decides.")));
+          var rows = Array.isArray(r.data) ? r.data : []; vers.textContent = ""; verN.textContent = rows.length ? rows.length : "";
+          if (!rows.length) { vers.appendChild(el("p", "empty", "Nothing to review. When a document arrives that looks like a newer version of one we hold, the pair appears here.")); return; }
+          vers.appendChild(el("p", "lead", "These look like an older and a newer version of the same document. Retiring the older one takes it out of the knowledge base, along with any unconfirmed fact that rests only on it. Its text is kept, so it can be brought back." + (review ? "" : " You can see these. Someone who can verify facts decides.")));
           rows.forEach(function (v) {
             var card = el("div", "conflict"), pair = el("div", "pair"), note = el("span", "note");
             function side(label, title, type, date, read, facts, extra, id, url) { var d = el("div", "side"); d.appendChild(el("span", "tag wide", label)); d.appendChild(el("p", "stmt", title)); links(d, id, title, url); d.appendChild(el("span", "doc", type + (date ? " · dated " + dt(date) : " · date not known") + " · read " + dt(read))); d.appendChild(el("span", "doc", nf(facts) + " facts" + (extra || ""))); return d; }
@@ -610,7 +623,7 @@
         }).catch(function (x) { save.disabled = false; msg.textContent = fail(x, "Those settings could not be saved"); msg.className = "note bad"; });
       });
     }
-    counts(); select(0);
+    counts(); routeGo(); if (!route().page) setRoute(slugOf(tabs[0]), "", true);
   }
 
   $("form").addEventListener("submit", function (e) {
