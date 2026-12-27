@@ -32,9 +32,10 @@ BACKOFF_MIN = [5, 30, 120]
 DAILY_CAP = 6.00
 HANDLERS = {}
 DAILY = ["tracker.feeds", "tracker.reddit_scan", "tracker.read", "tracker.label", "tracker.extract", "tracker.alerts", "tracker.review", "tracker.screen",
-         "tracker.rules_find", "tracker.rules_reddit", "tracker.rules_summarise", "tracker.refresh", "tracker.follow"]
+         "tracker.rules_find", "tracker.rules_reddit", "tracker.rules_summarise", "tracker.refresh", "tracker.follow",
+         "tracker.problems", "context.rebuild", "context.match_problems"]
 STANDARD = [   # name, steps, hours (UTC), weekday, on from the start, note
-    ("daily", DAILY, [6], None, True, "New conversations from feeds and Reddit, read, screened, and the list rebuilt. A few cents a day."),
+    ("daily", DAILY, [6], None, True, "New conversations from feeds and Reddit, read, screened, and the list rebuilt; then the problems heard in them, and any page whose facts changed is rebuilt. A few cents on a quiet day; about 2 cents for each page rebuilt."),
     ("follow", ["tracker.follow"], [10, 14, 18, 22], None, True, "Have replies arrived on conversations someone replied to?"),
     ("weekly searches", ["tracker.search"], [4], 1, False, "Every search again, Mondays. About $1.60 a run for a company this size, so it is off until agreed."),
 ]
@@ -107,7 +108,7 @@ class Ctx:
 
 
 def load_handlers():
-    import forum, forum_rules, forum_reddit, balances      # noqa: F401  (each registers its kinds)
+    import forum, forum_rules, forum_reddit, balances, problems, context_jobs      # noqa: F401  (each registers its kinds)
 
     def script(kind, argv):
         def run(ctx):

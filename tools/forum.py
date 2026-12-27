@@ -1013,9 +1013,11 @@ def pain_queries(ctx):
     th = themes(c, tid)
     pts = c.execute("""select p.pain, p.pain_point_id, coalesce(par.name, split_part(e.name, ' ', 1)) from product_point p join entity e on e.id=p.entity_id
                        left join entity par on par.id=e.parent_id where p.tenant_id=%s and p.status<>'rejected'""", (tid,)).fetchall()
+    heard = c.execute("select problem, pain_point_id from heard_problem where tenant_id=%s and status<>'rejected' and n_threads>0 order by n_threads desc", (tid,)).fetchall()
     groups = []
     for t in th:
-        mine = sorted({p[0] for p in pts if p[1] == t["id"]})
+        said = [h[0] for h in heard if h[1] == t["id"]][:25]              # what people are seen asking comes first: it is how they really put it
+        mine = said + sorted({p[0] for p in pts if p[1] == t["id"]} - set(said))
         groups.append((t["slug"], t["name"], mine, max(5, min(14, 4 + len(mine) // 5))))
     rest = sorted({p[0] for p in pts if p[1] is None})
     for i in range(0, len(rest), 45):

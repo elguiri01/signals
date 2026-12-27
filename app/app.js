@@ -670,48 +670,82 @@
     }
     function saveAs(blob, name) { var a = document.createElement("a"), u = URL.createObjectURL(blob); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000); }
     // One document: a status line, the three downloads, and the page itself.
-    function showArticle(into, a, fileBase, asText) {
-      into.textContent = ""; var B = mdBlocks(a.body_md), bar = el("div", "docbar"), info = el("div", "docinfo"), dl = el("div", "docdl");
-      info.appendChild(el("b", null, a.status === "draft" ? "Draft" : a.status === "stale" ? "Out of date: a fact has changed" : a.status.charAt(0).toUpperCase() + a.status.slice(1)));
-      info.appendChild(el("span", "hint", "Built " + new Date(a.updated_at).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) + " from your facts that stand. Nothing is published by us: download it and place it on your website."));
-      dl.appendChild(el("span", "hint", "Download"));
-      [["Markdown", ".md", function () { return new Blob([a.body_md], { type: "text/markdown;charset=utf-8" }); }], ["Word", ".docx", function () { return mdDocx(B); }], ["HTML", ".html", function () { return new Blob([mdHtml(B, a.title)], { type: "text/html;charset=utf-8" }); }]].concat(asText ? [["Plain text", ".txt", function () { return new Blob([a.body_md], { type: "text/plain;charset=utf-8" }); }]] : []).forEach(function (f) {
+    function showArticle(into, a, fileBase, asText, again) {
+      var day = function (t) { return new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }); };
+      var hasOk = a.approved_md != null, differs = hasOk && a.approved_md !== a.body_md, view = a._view || (hasOk ? "approved" : "draft"), text = view === "approved" && hasOk ? a.approved_md : a.body_md, B = mdBlocks(text);
+      into.textContent = ""; var bar = el("div", "docbar"), info = el("div", "docinfo"), dl = el("div", "docdl"), acts = el("div", "docacts"), msg = el("span", "note");
+      var rpc = function (fn, args) { return authed(function (tk) { return call("/rest/v1/rpc/" + fn, { method: "POST", body: args }, tk); }); };
+      var act = function (label, fn, cls) { var b = el("button", cls || "btn small", label); b.type = "button"; b.addEventListener("click", function () { fn(b); }); acts.appendChild(b); return b; };
+      var run = function (fn, args, b) { b.disabled = true; msg.textContent = ""; rpc(fn, args).then(function (r) { b.disabled = false; if (!r.ok) { msg.textContent = fail(r, "That could not be saved."); return; } if (again) again(); }); };
+      info.appendChild(el("b", null, !hasOk ? "Draft, not yet approved" : differs ? "Approved, and a newer version is waiting" : "Approved"));
+      if (hasOk) info.appendChild(el("span", "hint", "Version " + a.approved_version + " approved " + day(a.approved_at) + (a._meta && a._meta.approved_name ? " by " + a._meta.approved_name : "") + (a.approved_word ? ", on the word of " + a.approved_word : "") + ". The downloads give the approved copy."));
+      else info.appendChild(el("span", "hint", "Built " + day(a.built_at || a.updated_at) + " from your facts that stand. Read it, then approve it. Nothing is published by us: download the approved copy and place it on your website."));
+      if (a._meta && a._meta.withdrawn) info.appendChild(el("span", "ckflag bad", a._meta.withdrawn + (a._meta.withdrawn === 1 ? " fact" : " facts") + " behind the approved copy no longer " + (a._meta.withdrawn === 1 ? "stands" : "stand") + ". Approve the newer version, or check the page on your website."));
+      if (a.dirty_at) { info.appendChild(el("span", "ckflag", "Waiting to be rebuilt since " + day(a.dirty_at) + ": " + (a.dirty_why || "something behind it changed") + ". Pages are rebuilt once a day.")); act("Rebuild now", function (b) { b.disabled = true; rpc("request_rebuild", { p_tenant: c.id }).then(function (r) { msg.textContent = r.ok ? "Asked for. It takes a few minutes: come back to this page." : fail(r, "That could not be started."); }); }, "btn small ghost"); }
+      else if (differs) info.appendChild(el("span", "ckflag", "The page was rebuilt " + day(a.built_at || a.updated_at) + " because something behind it changed. Version " + a.version + " is waiting for you."));
+      if (hasOk && a.placed_version != null) info.appendChild(el("span", "hint", "On your website: version " + a.placed_version + ", since " + day(a.placed_at) + (a.placed_version < a.approved_version ? ". The approved copy is newer than the one on your website." : ".")));
+      if (differs) { var sw = el("div", "docsw"); [["approved", "Approved copy"], ["draft", "Newer version"], ["diff", "What changed"]].forEach(function (v) { var b = el("button", "subtab" + (view === v[0] ? " on" : ""), v[1]); b.type = "button"; b.addEventListener("click", function () { a._view = v[0]; showArticle(into, a, fileBase, asText, again); }); sw.appendChild(b); }); info.appendChild(sw); }
+      if (!a.dirty_at && (!hasOk || differs)) act(hasOk ? "Approve the newer version" : "Approve this page", function (b) { if (needWord()) return; run("approve_page", { p_article: a.id, p_on_word_of: word() }, b); });
+      if (hasOk && a.placed_version !== a.approved_version) act(a.placed_version == null ? "We have put this on our website" : "We have updated our website", function (b) { run("mark_page_placed", { p_article: a.id, p_placed: true }, b); }, "btn small ghost");
+      if (hasOk && a.placed_version != null) act("It is no longer on our website", function (b) { run("mark_page_placed", { p_article: a.id, p_placed: false }, b); }, "linkish");
+      acts.appendChild(msg);
+      dl.appendChild(el("span", "hint", hasOk ? "Download" : "Download the draft"));
+      var out = hasOk ? a.approved_md : a.body_md, OB = mdBlocks(out);
+      [["Markdown", ".md", function () { return new Blob([out], { type: "text/markdown;charset=utf-8" }); }], ["Word", ".docx", function () { return mdDocx(OB); }], ["HTML", ".html", function () { return new Blob([mdHtml(OB, a.title)], { type: "text/html;charset=utf-8" }); }]].concat(asText ? [["Plain text", ".txt", function () { return new Blob([out], { type: "text/plain;charset=utf-8" }); }]] : []).forEach(function (f) {
         var b = el("button", "btn small ghost", f[0]); b.type = "button"; b.title = fileBase + f[1]; b.addEventListener("click", function () { saveAs(f[2](), fileBase + f[1]); }); dl.appendChild(b); });
-      bar.appendChild(info); bar.appendChild(dl); into.appendChild(bar); into.appendChild(mdDom(B));
+      bar.appendChild(info); bar.appendChild(dl); into.appendChild(bar); if (acts.children.length > 1) into.appendChild(acts);
+      if (view === "diff" && differs) {
+        var norm = function (t) { return t.split("\n").map(function (l) { return l.trim(); }).filter(function (l) { return l && !/^Built \d+ \w+ \d{4} from/.test(l) && !/^\|\s*-/.test(l); }); };
+        var was = norm(a.approved_md), now = norm(a.body_md), inWas = {}, inNow = {}; was.forEach(function (l) { inWas[l] = 1; }); now.forEach(function (l) { inNow[l] = 1; });
+        var gone = was.filter(function (l) { return !inNow[l]; }), come = now.filter(function (l) { return !inWas[l]; }), d = el("div", "docdiff");
+        d.appendChild(el("p", "hint", "Lines in the approved copy that the newer version no longer has, then lines that are new. A reworded sentence shows in both."));
+        d.appendChild(el("h3", null, "No longer on the page (" + gone.length + ")")); gone.forEach(function (l) { d.appendChild(el("p", "dgone", l.replace(/^[#>|\-* ]+/, "").replace(/\*\*/g, ""))); }); if (!gone.length) d.appendChild(el("p", "hint", "Nothing was removed."));
+        d.appendChild(el("h3", null, "New on the page (" + come.length + ")")); come.forEach(function (l) { d.appendChild(el("p", "dcome", l.replace(/^[#>|\-* ]+/, "").replace(/\*\*/g, ""))); }); if (!come.length) d.appendChild(el("p", "hint", "Nothing was added."));
+        into.appendChild(d);
+      } else into.appendChild(mdDom(B));
     }
-    function getArticle(filter) { return authed(function (tk) { return call("/rest/v1/article?select=id,slug,title,status,updated_at,body_md&" + T + "&" + filter + "&limit=1", null, tk); }).then(function (r) { return r.ok && r.data && r.data[0] ? r.data[0] : null; }); }
+    var AFIELDS = "id,slug,title,status,version,updated_at,built_at,body_md,approved_md,approved_version,approved_at,approved_word,dirty_at,dirty_why,placed_version,placed_at";
+    function pageMeta() { return authed(function (tk) { return call("/rest/v1/rpc/context_pages", { method: "POST", body: { p_tenant: c.id } }, tk); }).then(function (r) { var m = {}; (r.ok && Array.isArray(r.data) ? r.data : []).forEach(function (x) { m[x.slug] = x; }); return m; }); }
+    function getArticle(filter) { return authed(function (tk) { return call("/rest/v1/article?select=" + AFIELDS + "&" + T + "&" + filter + "&limit=1", null, tk); }).then(function (r) { return r.ok && r.data && r.data[0] ? r.data[0] : null; }); }
     function contextDoc(slug, base, what) {
-      pane.appendChild(el("p", "lead", what)); var box = el("div"); pane.appendChild(box); box.appendChild(el("p", "empty", "Loading\u2026"));
-      getArticle("slug=eq." + slug).then(function (a) { if (!box.isConnected) return; if (!a) { box.textContent = ""; box.appendChild(el("p", "empty", "Not built yet. It is written once your products have facts that stand under Fact checks.")); return; } showArticle(box, a, base === "llms.txt" ? "llms" : base, base === "llms.txt"); });
+      pane.appendChild(el("p", "lead", what)); wordBar(); var box = el("div"); pane.appendChild(box); box.appendChild(el("p", "empty", "Loading\u2026"));
+      (function load() { Promise.all([getArticle("slug=eq." + slug), pageMeta()]).then(function (r) { var a = r[0]; if (!box.isConnected) return; if (!a) { box.textContent = ""; box.appendChild(el("p", "empty", "Not built yet. It is written once your products have facts that stand under Fact checks.")); return; } a._meta = r[1][a.slug]; showArticle(box, a, base === "llms.txt" ? "llms" : base, base === "llms.txt", load); }); })();
     }
     function productPages() {
       pane.appendChild(el("p", "lead", "One page of facts for each product: what it helps with, who it is for, the specification, and the questions people ask. Every sentence rests on a fact from your own documents. Use them as the product information on your website, as handouts, or as the answer sheet for your team."));
-      var wrap = el("div", "prodwrap"), side = el("div", "prodlist"), find = document.createElement("input"), ul = el("div", "prodnames"), view = el("div", "prodview"), rows = [];
+      wordBar(); var sumline = el("p", "hint", ""); pane.appendChild(sumline);
+      var wrap = el("div", "prodwrap"), side = el("div", "prodlist"), find = document.createElement("input"), ul = el("div", "prodnames"), view = el("div", "prodview"), rows = [], meta = {};
+      function stateOf(x) { return !x ? "" : x.dirty_at ? "wait" : x.approved_version == null ? "draft" : (x.differs || x.withdrawn) ? "newer" : "ok"; }
+      function refresh(then) { pageMeta().then(function (m) { meta = m; var n = { draft: 0, newer: 0, ok: 0, wait: 0 }; rows.forEach(function (a) { var k = stateOf(meta[a.slug]); if (k) n[k]++; });
+        sumline.textContent = rows.length + " pages: " + n.ok + " approved and up to date, " + n.newer + " approved with a newer version waiting, " + n.draft + " not yet approved" + (n.wait ? ", " + n.wait + " waiting to be rebuilt" : "") + "."; draw(); if (then) then(); }); }
       find.type = "search"; find.placeholder = "Find a product"; find.setAttribute("aria-label", "Find a product"); side.appendChild(find); side.appendChild(ul); wrap.appendChild(side); wrap.appendChild(view); pane.appendChild(wrap);
       function open(a, quiet) { Array.prototype.forEach.call(ul.children, function (b) { b.classList.toggle("on", b.dataset.slug === a.slug); }); if (!quiet) setRoute("product-pages", a.slug.replace("ctx-product-", "")); view.textContent = ""; view.appendChild(el("p", "empty", "Loading\u2026"));
-        getArticle("slug=eq." + encodeURIComponent(a.slug)).then(function (full) { if (!view.isConnected) return; if (full) showArticle(view, full, full.title.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase() || "product", false); }); }
-      function draw() { var q = find.value.trim().toLowerCase(); ul.textContent = ""; rows.filter(function (a) { return !q || a.title.toLowerCase().indexOf(q) >= 0; }).forEach(function (a) { var b = el("button", "prodname", a.title); b.type = "button"; b.dataset.slug = a.slug; b.addEventListener("click", function () { open(a); }); ul.appendChild(b); }); if (!ul.children.length) ul.appendChild(el("p", "empty", "No product matches.")); }
+        getArticle("slug=eq." + encodeURIComponent(a.slug)).then(function (full) { if (!view.isConnected) return; if (full) { full._meta = meta[full.slug]; showArticle(view, full, full.title.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase() || "product", false, function () { refresh(function () { open(a, true); }); }); } }); }
+      function draw() { var q = find.value.trim().toLowerCase(); ul.textContent = ""; rows.filter(function (a) { return !q || a.title.toLowerCase().indexOf(q) >= 0; }).forEach(function (a) { var b = el("button", "prodname", a.title), k = stateOf(meta[a.slug]); b.type = "button"; b.dataset.slug = a.slug; if (k) { var dot = el("span", "pgdot " + k, ""); dot.title = { ok: "Approved and up to date", newer: "Approved; a newer version is waiting", draft: "Not yet approved", wait: "Waiting to be rebuilt" }[k]; b.insertBefore(dot, b.firstChild); } b.addEventListener("click", function () { open(a); }); ul.appendChild(b); }); if (!ul.children.length) ul.appendChild(el("p", "empty", "No product matches.")); }
       find.addEventListener("input", draw);
       authed(function (tk) { return call("/rest/v1/article?select=slug,title&" + T + "&slug=like.ctx-product-*&order=title&limit=1000", null, tk); }).then(function (r) {
         if (!wrap.isConnected) return; rows = r.ok && Array.isArray(r.data) ? r.data : [];
         if (!rows.length) { wrap.textContent = ""; wrap.appendChild(el("p", "empty", "No product pages yet. A page is written for each product with ten or more facts that stand.")); return; }
-        draw(); var want = "ctx-product-" + route().sub, first = rows.filter(function (a) { return a.slug === want; })[0] || rows[0]; open(first, true);
+        refresh(function () { var want = "ctx-product-" + route().sub, first = rows.filter(function (a) { return a.slug === want; })[0] || rows[0]; open(first, true); });
       });
     }
 
     // ---- Pain points and benefits: for each product, the problems customers have and what the product does about each.
     // The same pain points are what the forum tracker sorts conversations into, so this is the join between the two.
     function painPoints() {
-      pane.appendChild(el("p", "lead", "The problems your customers describe, matched to the product that addresses each one and the fact that shows it. We wrote the problems from your documents, and you know your customers better than we do: confirm each one, put it in your own words, or tell us it is not a problem your customers have. The forum searches are written from this list."));
+      pane.appendChild(el("p", "lead", "The problems your customers describe, from two places. One list we wrote from your documents: what each product is said to solve, with the fact that shows it. The other comes from the conversations on your forum list: what people are seen asking, grouped into problems. Where the two meet, a problem on a product page is one people really have. You know your customers better than we do: confirm each one, put it in your own words, or tell us it is not a problem your customers have. The forum searches are written from both lists."));
       wordBar();
-      var subs = el("div", "subtabs"), box = el("div"), tabP = el("button", "subtab", "By product"), tabT = el("button", "subtab", "By pain point"), cur = route().sub === "by-pain-point" ? "theme" : "product", data = null;
-      tabP.type = tabT.type = "button"; subs.appendChild(tabP); subs.appendChild(tabT); pane.appendChild(subs); pane.appendChild(box); box.appendChild(el("p", "empty", "Loading\u2026"));
-      function show(k, quiet) { cur = k; tabP.classList.toggle("on", k === "product"); tabT.classList.toggle("on", k === "theme"); if (!quiet) setRoute("pain-points-and-benefits", k === "theme" ? "by-pain-point" : ""); if (data) draw(); }
+      var subs = el("div", "subtabs"), box = el("div"), tabP = el("button", "subtab", "By product"), tabT = el("button", "subtab", "By pain point"), tabH = el("button", "subtab", "Heard in conversations"), cur = route().sub === "by-pain-point" ? "theme" : route().sub === "heard" ? "heard" : "product", data = null;
+      tabP.type = tabT.type = tabH.type = "button"; subs.appendChild(tabP); subs.appendChild(tabT); subs.appendChild(tabH); tabH.addEventListener("click", function () { show("heard"); }); pane.appendChild(subs); pane.appendChild(box); box.appendChild(el("p", "empty", "Loading\u2026"));
+      function show(k, quiet) { cur = k; tabP.classList.toggle("on", k === "product"); tabT.classList.toggle("on", k === "theme"); tabH.classList.toggle("on", k === "heard"); if (!quiet) setRoute("pain-points-and-benefits", k === "theme" ? "by-pain-point" : k === "heard" ? "heard" : ""); if (data) draw(); }
       tabP.addEventListener("click", function () { show("product"); }); tabT.addEventListener("click", function () { show("theme"); });
       var SLAB = { confirmed: "Confirmed", reworded: "Reworded by you", rejected: "Not a problem our customers have" };
       function rpc(fn, args) { return authed(function (tk) { return call("/rest/v1/rpc/" + fn, { method: "POST", body: args }, tk); }); }
       function pointRow(pt, lead, act) {
         var r = el("div", "ppt" + (pt.status === "rejected" ? " off" : "")), a = el("div", "ppain"), b = el("div", "pben", pt.benefit); if (lead) a.appendChild(el("span", "pwho", lead)); a.appendChild(el("b", null, pt.pain));
+        var hp = pt.heard_id && data.heardBy[pt.heard_id];
+        if (hp) { var hs = el("span", "pheard yes", "Heard in " + hp.n + (hp.n === 1 ? " conversation" : " conversations")); hs.title = "People are seen asking: " + hp.problem; a.appendChild(hs); }
+        else if (pt.heard_checked_at) a.appendChild(el("span", "pheard", "From your documents only: not seen in a conversation yet"));
         if (pt.status !== "proposed") a.appendChild(el("span", "pstat " + pt.status, SLAB[pt.status] + (pt.on_word_of ? ", on the word of " + pt.on_word_of : "")));
         if (pt.status === "reworded" && pt.original_pain) a.appendChild(el("span", "hint pwas", "We had written: " + pt.original_pain));
         if (pt.status === "rejected" && pt.reason) a.appendChild(el("span", "hint pwas", "Reason given: " + pt.reason));
@@ -733,6 +767,7 @@
       }
       function draw() {
         box.textContent = "";
+        if (cur === "heard") { drawHeard(); return; }
         if (!data.points.length) { box.appendChild(el("p", "empty", "Nothing here yet. The list is written when the product pages are built.")); return; }
         if (cur === "product") {
           var find = document.createElement("input"), list = el("div"), by = {}, order = [], nd = data.points.filter(function (pt) { return pt.status !== "proposed"; }).length;
@@ -752,7 +787,9 @@
           box.appendChild(el("p", "notice", "Each pain point below is a theme the forum tracker sorts conversations into. The number is how many conversations on your forum list carry it. A pain point with conversations and no product is a gap: people are asking and nothing in your documents answers."));
           ids.forEach(function (id) { var th = data.themes[id], rows = data.points.filter(function (pt) { return pt.pain_point_id === id && pt.status !== "rejected"; }), card = el("div", "pcard"), top = el("div", "ptop"), n = counts[th.slug] || 0, prods = {};
             rows.forEach(function (pt) { if (pt.entity) prods[pt.entity.name] = 1; });
-            top.appendChild(el("h3", null, th.name)); top.appendChild(el("span", "pnum", n + (n === 1 ? " conversation" : " conversations") + " \u00b7 " + Object.keys(prods).length + (Object.keys(prods).length === 1 ? " product" : " products"))); card.appendChild(top);
+            top.appendChild(el("h3", null, th.name)); var hh = data.heard.filter(function (h) { return h.pain_point_id === id; });
+            top.appendChild(el("span", "pnum", n + (n === 1 ? " conversation" : " conversations") + " \u00b7 " + hh.length + (hh.length === 1 ? " problem heard" : " problems heard") + " \u00b7 " + Object.keys(prods).length + (Object.keys(prods).length === 1 ? " product" : " products"))); card.appendChild(top);
+            if (hh.length) card.appendChild(el("p", "hint", "Most heard: " + hh.slice(0, 3).map(function (h) { return h.problem + " (" + h.n + ")"; }).join("; ") + "."));
             if (!rows.length) card.appendChild(el("p", "hint", "No product has a fact that addresses this yet."));
             var more = rows.length > 6 ? el("details") : null; rows.forEach(function (pt, k) { var r = pointRow(pt, pt.entity ? pt.entity.name : ""); if (more && k >= 6) more.appendChild(r); else card.appendChild(r); });
             if (more) { more.insertBefore(el("summary", null, "Show " + (rows.length - 6) + " more"), more.firstChild); card.appendChild(more); } box.appendChild(card); });
@@ -760,13 +797,43 @@
           box.appendChild(el("p", "hint", loose + " pain points on the product list fit none of these themes. They are candidates for new themes."));
         }
       }
-      Promise.all([authed(function (tk) { return call("/rest/v1/product_point?select=id,pain,benefit,pain_point_id,position,status,original_pain,reason,on_word_of,entity:entity_id(name,slug)&" + T + "&order=position&limit=3000", null, tk); }),
+      function drawHeard() {
+        var H = data.heard, dt = function (t) { return t ? new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : ""; };
+        if (!H.length) { box.appendChild(el("p", "empty", "Nothing heard yet. Problems are taken from the conversations on your forum list once a day.")); return; }
+        var nc = H.reduce(function (t, h) { return t + h.n; }, 0), gap = H.filter(function (h) { return !h.products.length; }).length, once = H.filter(function (h) { return h.n === 1; }).length;
+        box.appendChild(el("p", "notice", H.length + " different problems heard across " + nc + " conversations on your forum list. " + gap + " of them are answered by no product page yet: those are the gaps. " + once + " were heard only once, so read the count before giving one weight. The wording is ours, not a quotation."));
+        var groups = {}, order = []; H.forEach(function (h) { var k = h.pain_point_id || ""; if (!groups[k]) { groups[k] = []; order.push(k); } groups[k].push(h); });
+        var tot = function (k) { return groups[k].reduce(function (t, h) { return t + h.n; }, 0); }; order.sort(function (a, b) { return (a === "") - (b === "") || tot(b) - tot(a); });
+        order.forEach(function (k) {
+          var card = el("div", "pcard"), top = el("div", "ptop"), th = data.themes[k]; top.appendChild(el("h3", null, th ? th.name : "Under none of your pain points")); top.appendChild(el("span", "pnum", groups[k].length + (groups[k].length === 1 ? " problem" : " problems") + " \u00b7 " + tot(k) + " conversations")); card.appendChild(top);
+          if (!th) card.appendChild(el("p", "hint", "People are asking these and they fit no pain point you have. One that keeps coming up may deserve a pain point of its own, which the forum searches will then follow."));
+          var more = groups[k].length > 6 ? el("details") : null;
+          groups[k].forEach(function (h, n) {
+            var r = el("div", "ppt"), a = el("div", "ppain"), b = el("div", "pben"), bar = el("div", "pacts"), msg = el("span", "note");
+            a.appendChild(el("b", null, h.problem)); a.appendChild(el("span", "pheard yes", h.n + (h.n === 1 ? " conversation" : " conversations") + (h.open ? ", " + h.open + " still open" : "") + (h.last_post ? ", latest " + dt(h.last_post) : "")));
+            b.appendChild(el("span", h.products.length ? "hint" : "pgap", h.products.length ? "Answered on: " + h.products.slice(0, 6).join(", ") + (h.products.length > 6 ? " and " + (h.products.length - 6) + " more" : "") : "No product page answers this yet."));
+            h.threads.forEach(function (t) { var l = el("a", "hlink", (t.title || t.url).slice(0, 110)); l.href = t.url; l.target = "_blank"; l.rel = "noopener noreferrer"; var w = el("span", "hthread"); w.appendChild(l); if (t.place) w.appendChild(el("span", "hint", " " + t.place)); b.appendChild(w); });
+            var send = function (choice, text) { if (needWord()) return; r.classList.add("busy"); rpc("decide_heard_problem", { p_problem: h.id, p_choice: choice, p_text: text || "", p_on_word_of: word() }).then(function (x) { r.classList.remove("busy"); if (!x.ok) { msg.textContent = fail(x, "That could not be saved"); return; } reload(); }); };
+            var form = function (ph, choice, need, val) { bar.textContent = ""; var i = document.createElement("input"), ok = el("button", "btn small", "Save"), no = el("button", "linkish", "Cancel"); i.type = "text"; i.placeholder = ph; i.maxLength = 120; i.setAttribute("aria-label", ph); i.value = val || ""; ok.type = no.type = "button";
+              ok.addEventListener("click", function () { var v = i.value.trim(); if (need && v.length < 8) { msg.textContent = "Give it a name of at least 8 characters."; return; } send(choice, v); }); no.addEventListener("click", draw); bar.appendChild(i); bar.appendChild(ok); bar.appendChild(no); bar.appendChild(msg); i.focus(); };
+            var mk = function (label, fn) { var x = el("button", "linkish", label); x.type = "button"; x.addEventListener("click", fn); bar.appendChild(x); };
+            if (!th) mk("Make this a pain point", function () { form("Name of the new pain point", "adopt", true, h.problem.slice(0, 120)); });
+            mk("Not a problem our customers have", function () { form("Why not? (optional)", "reject", false); }); bar.appendChild(msg);
+            r.appendChild(a); r.appendChild(b); r.appendChild(bar); if (more && n >= 6) more.appendChild(r); else card.appendChild(r);
+          });
+          if (more) { more.insertBefore(el("summary", null, "Show " + (groups[k].length - 6) + " more"), more.firstChild); card.appendChild(more); } box.appendChild(card);
+        });
+      }
+      function reload() {
+      Promise.all([authed(function (tk) { return call("/rest/v1/product_point?select=id,pain,benefit,pain_point_id,position,status,original_pain,reason,on_word_of,heard_id,heard_checked_at,entity:entity_id(name,slug)&" + T + "&order=position&limit=3000", null, tk); }),
                    authed(function (tk) { return call("/rest/v1/pain_point?select=id,slug,name,coverage&" + T + "&merged_into=is.null&limit=200", null, tk); }),
-                   authed(function (tk) { return call("/rest/v1/tenant?select=settings&id=eq." + c.id, null, tk); })]).then(function (r) {
+                   authed(function (tk) { return call("/rest/v1/tenant?select=settings&id=eq." + c.id, null, tk); }), rpc("heard_problems", { p_tenant: c.id })]).then(function (r) {
         if (!box.isConnected) return; if (!r[0].ok) { box.textContent = ""; box.appendChild(el("p", "empty", "The list could not be loaded just now.")); return; }
         var themes = {}; (Array.isArray(r[1].data) ? r[1].data : []).forEach(function (t) { themes[t.id] = t; });
-        data = { points: Array.isArray(r[0].data) ? r[0].data : [], themes: themes, tracker: r[2].ok && r[2].data && r[2].data[0] && r[2].data[0].settings ? r[2].data[0].settings.tracker : null }; show(cur, true);
-      });
+        var heard = r[3].ok && Array.isArray(r[3].data) ? r[3].data : [], hb = {}; heard.forEach(function (h) { hb[h.id] = h; });
+        data = { find: data && data.find, points: Array.isArray(r[0].data) ? r[0].data : [], themes: themes, heard: heard, heardBy: hb, tracker: r[2].ok && r[2].data && r[2].data[0] && r[2].data[0].settings ? r[2].data[0].settings.tracker : null }; show(cur, true);
+      }); }
+      reload();
     }
     // ---- The forum list: conversations where someone at the company could add something useful. We never post.
     function forumList() {
@@ -1123,7 +1190,7 @@
       "notes": [
        "We do not publish anything to your website. You place the file.",
        "No search engine or AI company has said this file improves how you are ranked or cited. It is a cheap, sensible addition, not a promise.",
-       "It is rebuilt when your facts are rebuilt. Download it again after large changes."
+       "It is rebuilt when your facts change. Approve it before you use it: the downloads then give the approved copy, and the page tells you when a newer version is waiting."
       ]
      },
      {
@@ -1146,7 +1213,8 @@
       ],
       "notes": [
        "The sentences are written by software from your facts, and each is kept only if it rests on a fact and every figure in it appears in that fact. Read it before you publish it all the same.",
-       "A fact that is accepted from an old document will appear here until someone corrects or retires it."
+       "A fact that is accepted from an old document will appear here until someone corrects or retires it.",
+       "Approve the page before you use it. When a fact changes it is rewritten, your approved copy stays as it was, and What changed shows the difference."
       ]
      },
      {
@@ -1158,21 +1226,30 @@
       "why": [
        "You see, product by product, which customer problems you can honestly speak to, with the fact that backs each one.",
        "You stay in charge of how your customers are described: confirm a problem, put it in your own words, or throw it out.",
+       "You see what people are really asking in public, grouped into problems and counted, beside what your documents say you solve.",
+       "The gaps show themselves: a problem people keep raising that no product page answers.",
        "The forum searches are written from this list, so correcting it here sharpens what the forum list finds."
       ],
-      "intro": "A list of the problems your customers describe, each matched to the product that addresses it and to the fact that shows it.",
+      "intro": "The problems your customers describe, from two places: your own documents, and the conversations on your forum list.",
       "steps": [
        "Start on By product. Find a product and read its rows: the problem on the left in the customer's words, what the product does about it on the right.",
        "For each problem choose one: That is right, Reword it, or Not a problem our customers have. Undo puts it back as we wrote it.",
        "Where a row carries a Forum theme label, that problem belongs to one of the pain points the forum tracker follows.",
        "Switch to By pain point to turn it round: each pain point, how many conversations on your forum list carry it, and which products address it.",
-       "Look for pain points with conversations and no product. That is content or product information you are missing."
+       "Look for pain points with conversations and no product. That is content or product information you are missing.",
+       "Open Heard in conversations. Each row is one problem people are seen asking, with how many conversations it came from and up to three of them to open.",
+       "Read the right-hand side of each row: the products whose pages answer it, or No product page answers this yet.",
+       "Under none of your pain points lists problems that fit nowhere. Where one keeps coming up, choose Make this a pain point and name it.",
+       "If a heard problem is not one your customers have, choose Not a problem our customers have. It leaves the list and the searches."
       ],
       "notes": [
        "The benefit on each row is taken from a fact in your documents and checked against it twice. The problem beside it is our reading of what that fact solves, which is why it is yours to challenge.",
        "A problem you reject is never written again for that product. One you confirm or reword is kept as it is.",
        "Your change reaches the product page and the forum searches at the next rebuild, not at once.",
-       "If a benefit is wrong, correct the fact under Fact checks."
+       "If a benefit is wrong, correct the fact under Fact checks.",
+       "A row marked Heard in conversations is a problem on a product page that people are also seen asking about. From your documents only means we have not seen anyone ask it yet. That is not proof nobody does: the forum list covers the places we search.",
+       "A heard problem is our wording of what several people asked, never a quotation. Most are heard once or twice, so read the count before giving one weight.",
+       "New conversations are sorted into problems once a day. A conversation the screen filtered out is not counted."
       ]
      },
      {
@@ -1184,19 +1261,27 @@
       "why": [
        "Every product gets a clear, consistent page that answers what buyers ask: what it helps with, who it is for, the specification and common questions.",
        "Your team, your website and AI assistants all give the same answer, because they read the same page.",
-       "Nothing is invented. Each sentence traces back to your own brochures, manuals and website."
+       "Nothing is invented. Each sentence traces back to your own brochures, manuals and website.",
+       "A page keeps up by itself. When a fact is corrected or added, the page is rewritten, and the copy you approved stays as it was until you approve the new one."
       ],
       "intro": "A page of facts for each product that has enough settled facts, laid out the same way every time.",
       "steps": [
        "Pick a product from the list, or type part of its name in the search box.",
        "Read the page: a one-line summary, what it helps with, who it is for, what it is not suitable for, the specification, questions and answers, and where the facts come from.",
+       "When it reads right, choose Approve this page. The approved copy is then what the downloads give.",
        "Download it as Markdown, Word or HTML.",
-       "Use it as the product information on your website, as a handout, or as your team's answer sheet."
+       "Use it as the product information on your website, as a handout, or as your team's answer sheet. When it is on your website, choose We have put this on our website, so we can tell you when that copy falls behind.",
+       "When a page says a newer version is waiting, open What changed. It lists the lines that went and the lines that are new. Then choose Approve the newer version, and update your website."
       ],
       "notes": [
        "A product needs ten or more facts that stand before a page is written for it.",
        "The specification lists what your documents state, row by row. Where two documents give different figures for different versions, both rows appear.",
-       "If something on a page is wrong, correct the fact under Fact checks. Do not edit the download and leave the fact as it is, or the next build will bring the error back."
+       "If something on a page is wrong, correct the fact under Fact checks. Do not edit the download and leave the fact as it is, or the next build will bring the error back.",
+       "The dot beside each product: green is approved and up to date, amber is approved with a newer version waiting, grey is not yet approved, red is waiting to be rebuilt.",
+       "A page is marked as waiting when a fact about its product is added, corrected or withdrawn, or when you rule on one of its customer problems. Waiting pages are rebuilt once a day; Rebuild now asks for it sooner.",
+       "A page cannot be approved while it is waiting to be rebuilt.",
+       "If a fact behind your approved copy is later withdrawn, the page says so in red. The approved copy is not changed for you: approve the newer version.",
+       "We never put a page on your website or anywhere public. Every approval is kept, with who approved it and when."
       ]
      },
      {
@@ -1394,6 +1479,16 @@
           if (!r.ok || !r.data) { list.appendChild(el("p", "empty", fail(r, "The services could not be loaded."))); return; }
           badges(r.data); var ss = r.data.services || [];
           list.appendChild(el("p", "hint", "Every company depends on these. Each is checked once an hour. You are told when a balance falls below its line, has under two weeks left at the recent rate of spend, or a service stops answering. Adding money is always done by a person, at the provider."));
+          var again = el("button", "btn small", "Check balances now"), said = el("span", "hint", ""), row = el("p", "svcnow"); again.type = "button"; row.appendChild(again); row.appendChild(said); list.appendChild(row);
+          again.addEventListener("click", function () {
+            var before = ss.map(function (x) { return x.checked_at; }).sort().pop() || "", tries = 0; again.disabled = true; said.textContent = " Asking each service. This takes up to a minute.";
+            rpc("system_check_balances", {}).then(function (r2) {
+              if (!r2.ok) { again.disabled = false; said.textContent = " " + fail(r2, "That could not be started."); return; }
+              (function wait() { setTimeout(function () { if (mine !== cur || !list.isConnected) return;
+                rpc("system_status", {}).then(function (r3) { var now = ((r3.data || {}).services || []).map(function (x) { return x.checked_at; }).sort().pop() || "";
+                  if (r3.ok && now > before) { services(); return; } if (++tries < 24) wait(); else { again.disabled = false; said.textContent = " No answer after two minutes. Look under Jobs and spend for a failure."; } }); }, 5000); })();
+            });
+          });
           if (!ss.length) list.appendChild(el("p", "empty", "No check has run yet."));
           ss.forEach(function (x) {
             var k = el("div", "conflict svc " + x.status), top = el("div", "exttop"), who = el("div", "sigs");

@@ -382,3 +382,45 @@ the last 60 jobs. Forum list, Marked not relevant: rules the review proposes, wi
 **Not moved yet.** Reading documents, the fact check, the context build, external sources, uploads and support still
 run as their own scripts and cron lines and write `job_run`. `context.build` and `truth.verify` can be queued as jobs.
 The old page at signals.galenahall.co.uk is no longer updated; its worker and DNS record are still there.
+
+## Pages that follow their facts, with sign-off (27 December 2026)
+
+Migration `20261228200000_pages_and_heard_problems.sql`; `tools/context_jobs.py` (job `context.rebuild`); test
+`tools/test_pages.py` (23 cases, rolled back).
+
+A context page has two copies. `article.body_md` is the working copy. `approved_md` is the copy a person signed off,
+with its version, who, on whose word, and the facts it rested on (`approved_fact_ids`); every approval is also a row
+in `article_version`. A build writes only the working copy. Downloads give the approved copy once there is one.
+
+The database marks a page as waiting (`dirty_at`, `dirty_why`) when a fact about its product starts or stops
+standing or is reworded, and when a person rules on one of its customer problems. `context.rebuild`, last but one
+in the daily chain and on request from the page (`request_rebuild`), rewrites only the waiting pages, writes a
+first page for any product that has reached ten standing facts, then the two company pages. A rebuild that changes
+only the build date is not a new version. A page cannot be approved while it is waiting.
+
+The screen shows, per page: draft; approved; approved with a newer version waiting (with "What changed": lines
+gone, lines new); how many facts behind the approved copy no longer stand; waiting to be rebuilt. The company may
+record that a version is on its website (`mark_page_placed`), so we can say when that copy is behind. Approval is
+by a member with the approve permission, or by the agency where the company allows it, naming whose word.
+
+Not built, on purpose: we host and publish nothing. A public address for approved pages is a separate decision.
+An approved copy is never changed or withdrawn automatically, even when a fact under it is withdrawn: it is flagged.
+
+## Customer problems heard in conversations (27 December 2026)
+
+`tools/problems.py`: jobs `tracker.problems` and `context.match_problems`, both in the daily chain. Tables
+`heard_problem`, `thread_problem`; `product_point.heard_id`.
+
+Each listed conversation carries a one-line note of what the person was struggling with. Under each pain point,
+Claude Sonnet groups those notes into distinct problems in our own wording, never a quotation. A conversation is
+looked at once: it joins a recorded problem, starts a new one, or is recorded as stating none. The first run ends
+with one merge pass per pain point; `tracker.problems {"merge": true}` runs it again. Counts and examples use only
+conversations the list shows. Conversations under no pain point are grouped the same way; a person can turn such a
+problem into a pain point (`decide_heard_problem`, adopt), or reject any heard problem.
+
+`context.match_problems` matches each problem on a product page to the heard problem it answers, or to none. The
+page writer is given the four most heard problems under each pain point and told to prefer them where a fact
+supports a benefit; they are never citable. The pain-point searches are written from heard problems first.
+
+Lisclare, first run: 598 conversations sorted, 330 problems after merging, 234 of them from the 378 conversations
+the list shows, 162 heard once. The long tail is real: most questions are asked once in the places we search.
