@@ -239,6 +239,10 @@ def search(ctx):
     problems = []
     if todo:
         ctx.check_cap(est)
+        import balances
+        enough, bal = balances.dataforseo_can_afford(est)
+        if not enough:
+            raise Refuse("the DataForSEO balance is $%.2f and these %d searches need about $%.2f; nothing posted. Top it up, then run this again" % (bal, len(todo), est))
     for i in range(0, len(todo), 100):
         chunk = todo[i:i + 100]
         body = [{"keyword": q, "location_code": UK, "language_code": "en", "depth": DEPTH, "priority": 1, "resolve_goto_urls": True, "tag": "k%d" % n}

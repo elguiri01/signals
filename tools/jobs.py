@@ -107,7 +107,7 @@ class Ctx:
 
 
 def load_handlers():
-    import forum, forum_rules, forum_reddit      # noqa: F401  (each registers its kinds)
+    import forum, forum_rules, forum_reddit, balances      # noqa: F401  (each registers its kinds)
 
     def script(kind, argv):
         def run(ctx):
@@ -149,6 +149,9 @@ def tick(c):
                 if not c.execute("select 1 from job where schedule_id=%s and state in ('queued','running')", (sid,)).fetchone():
                     n += queue_schedule(c, sid)
                 break
+    # work that belongs to no company: the balance left with each outside service, once an hour
+    if not c.execute("select 1 from job where kind='system.balances' and (state in ('queued','running') or created_at > now() - interval '60 minutes')").fetchone():
+        enqueue(c, None, "system.balances", max_attempts=1); n += 1
     c.commit()
     return n
 
@@ -273,10 +276,12 @@ def main():
     c = db.connect()
     if a[0] == "kinds":
         print("\n".join(sorted(HANDLERS)))
-    elif a[0] in ("queue", "run"):
+    elif a[0] == "run-system":
+        a = ["run", None, a[1]] + a[2:]
+    if a[0] in ("queue", "run"):
         if a[2] not in HANDLERS:
             sys.exit("no such kind; see: jobs.py kinds")
-        jid = enqueue(c, tenant_id(c, a[1]), a[2], json.loads(a[3]) if len(a) > 3 else {}, max_attempts=1 if a[0] == "run" else 3); c.commit()
+        jid = enqueue(c, tenant_id(c, a[1]) if a[1] else None, a[2], json.loads(a[3]) if len(a) > 3 else {}, max_attempts=1 if a[0] == "run" else 3); c.commit()
         if a[0] == "queue":
             print("queued as job", jid); return
         r = c.execute("update job set state='running', attempts=1, started_at=now(), heartbeat_at=now() where id=%s returning id, tenant_id, kind, args, attempts, max_attempts", (jid,)).fetchone(); c.commit()

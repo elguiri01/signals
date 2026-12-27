@@ -1380,18 +1380,41 @@
     function systemPage() {
       var dt = function (t) { return t ? new Date(t).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""; };
       function rpc(fn, args) { return authed(function (tk) { return call("/rest/v1/rpc/" + fn, { method: "POST", body: args }, tk); }); }
-      $("page-title").textContent = "System"; pane.appendChild(el("p", "lead", "For the people who run VeroContext: support tickets from every company, and the background work with what it cost."));
-      var subs = el("div", "subtabs"), list = el("div"), tabs3 = {}, cur = ({ answered: "answered", resolved: "resolved", closed: "closed", jobs: "jobs" })[route().sub] || "open";
-      [["open", "Open tickets"], ["answered", "Answered automatically"], ["resolved", "Settled by the asker"], ["closed", "Closed"], ["jobs", "Jobs and spend"]].forEach(function (t) { var b = el("button", "subtab", t[1]), n = el("span", "count", ""); b.type = "button"; b.appendChild(n); b.addEventListener("click", function () { show(t[0]); }); tabs3[t[0]] = { b: b, n: n }; subs.appendChild(b); });
+      $("page-title").textContent = "System"; pane.appendChild(el("p", "lead", "For the people who run VeroContext: support tickets from every company, the background work with what it cost, and what is left with each service the product depends on."));
+      var subs = el("div", "subtabs"), list = el("div"), tabs3 = {}, cur = ({ answered: "answered", resolved: "resolved", closed: "closed", jobs: "jobs", services: "services" })[route().sub] || "open";
+      [["open", "Open tickets"], ["answered", "Answered automatically"], ["resolved", "Settled by the asker"], ["closed", "Closed"], ["jobs", "Jobs and spend"], ["services", "Services and balances"]].forEach(function (t) { var b = el("button", "subtab", t[1]), n = el("span", "count", ""); b.type = "button"; b.appendChild(n); b.addEventListener("click", function () { show(t[0]); }); tabs3[t[0]] = { b: b, n: n }; subs.appendChild(b); });
       pane.appendChild(subs); pane.appendChild(list);
-      function counts3() { rpc("support_counts", {}).then(function (r) { var d = r.ok && r.data || {}; Object.keys(tabs3).forEach(function (k) { if (k !== "jobs") tabs3[k].n.textContent = Number(d[k]) ? d[k] : ""; }); }); }
+      function counts3() { rpc("support_counts", {}).then(function (r) { var d = r.ok && r.data || {}; Object.keys(tabs3).forEach(function (k) { if (k !== "jobs" && k !== "services") tabs3[k].n.textContent = Number(d[k]) ? d[k] : ""; }); });
+        if (cur !== "jobs" && cur !== "services") rpc("system_status", {}).then(function (r) { if (r.ok && r.data) badges(r.data); }); }
+      function badges(d) { var f = Number((d.counts || {}).failed_7d) || 0, b = (d.services || []).filter(function (x) { return x.status !== "ok"; }).length; tabs3.jobs.n.textContent = f || ""; tabs3.services.n.textContent = b || ""; }
+      function services() {
+        var mine = cur; counts3(); list.textContent = ""; list.appendChild(el("p", "empty", "Loading\u2026"));
+        rpc("system_status", {}).then(function (r) {
+          if (mine !== cur || !list.isConnected) return; list.textContent = "";
+          if (!r.ok || !r.data) { list.appendChild(el("p", "empty", fail(r, "The services could not be loaded."))); return; }
+          badges(r.data); var ss = r.data.services || [];
+          list.appendChild(el("p", "hint", "Every company depends on these. Each is checked once an hour. You are told when a balance falls below its line, has under two weeks left at the recent rate of spend, or a service stops answering. Adding money is always done by a person, at the provider."));
+          if (!ss.length) list.appendChild(el("p", "empty", "No check has run yet."));
+          ss.forEach(function (x) {
+            var k = el("div", "conflict svc " + x.status), top = el("div", "exttop"), who = el("div", "sigs");
+            top.appendChild(el("h3", null, x.label)); who.appendChild(el("span", "jstate " + (x.status === "ok" ? "done" : "failed"), { ok: "Fine", low: "Running low", failed: "Not answering", unknown: "Not checked" }[x.status] || x.status));
+            who.appendChild(el("span", "sig", "Checked " + (x.checked_at ? new Date(x.checked_at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "never"))); top.appendChild(who); k.appendChild(top);
+            k.appendChild(el("p", "svcbal", x.balance == null ? (x.status === "failed" ? "No answer" : "Answering; balance cannot be read") : "$" + Number(x.balance).toFixed(2) + " left"));
+            var bits = []; if (x.runway_days != null) bits.push("About " + (x.runway_days > 365 ? "a year or more" : x.runway_days + " days") + " at the recent rate" + (x.daily_usd != null ? " ($" + Number(x.daily_usd).toFixed(2) + " a day)" : ""));
+            if (x.low_at != null) bits.push("You are told below $" + Number(x.low_at).toFixed(2)); if (x.spent_30d != null) bits.push("$" + Number(x.spent_30d).toFixed(2) + " spent through the job queue in 30 days");
+            if (bits.length) k.appendChild(el("p", "fpain", bits.join(". ") + "."));
+            k.appendChild(el("p", "fpain", x.detail)); k.appendChild(el("p", "fpain", "Stops without it: " + x.used_for)); k.appendChild(el("p", "fpain", "Where to add money: " + x.top_up));
+            list.appendChild(k);
+          });
+        }).catch(function () {});
+      }
       function jobs() {
         var mine = cur; counts3(); list.textContent = ""; list.appendChild(el("p", "empty", "Loading\u2026"));
         rpc("system_status", {}).then(function (r) {
           if (mine !== cur || !list.isConnected) return; list.textContent = "";
           if (!r.ok || !r.data) { list.appendChild(el("p", "empty", fail(r, "The job list could not be loaded."))); return; }
           var d = r.data, n = d.counts || {}, usd = function (x) { return "$" + Number(x || 0).toFixed(2); };
-          tabs3.jobs.n.textContent = Number(n.failed_7d) ? n.failed_7d : "";
+          badges(d);
           var HR = function (hs, wd) { return (wd == null ? "Every day" : ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"][wd]) + " at " + (hs || []).map(function (h) { return (h < 10 ? "0" : "") + h + ":00"; }).join(", ") + " UTC"; };
           var sum = el("div", "jsum");
           [[n.failed_7d || 0, "failed in the last 7 days", n.failed_7d ? "bad" : ""], [n.running || 0, "running now", ""], [n.queued || 0, "waiting to run", ""], [n.done_24h || 0, "finished in the last 24 hours", ""], [usd(d.month_usd), "spent this month, every company", ""],
@@ -1411,7 +1434,7 @@
           table("The last 60 jobs", ["Job", "Company", "What", "State", "Result", "Cost", "Finished"], (d.recent || []).map(function (j) { var st = el("span", "jstate " + j.state, { queued: "Waiting", running: "Running", done: "Done", failed: "Failed", cancelled: "Cancelled" }[j.state] || j.state); return [j.id, j.company || "", j.kind, st, (j.error || j.summary || "") + ((j.problems || []).length ? " (" + j.problems.length + " problem" + (j.problems.length > 1 ? "s" : "") + ": " + j.problems[0] + ")" : ""), Number(j.usd) ? "$" + Number(j.usd).toFixed(3) : "", dt(j.finished_at) || (j.state === "queued" ? "due " + dt(j.run_after) : "")]; }), "No jobs yet.");
         }).catch(function () {});
       }
-      function show(k, quiet) { cur = k; Object.keys(tabs3).forEach(function (x) { tabs3[x].b.classList.toggle("on", x === k); }); if (!quiet) setRoute("system", k === "open" ? "" : k); if (k === "jobs") jobs(); else load(); }
+      function show(k, quiet) { cur = k; Object.keys(tabs3).forEach(function (x) { tabs3[x].b.classList.toggle("on", x === k); }); if (!quiet) setRoute("system", k === "open" ? "" : k); if (k === "jobs") jobs(); else if (k === "services") services(); else load(); }
       function load() {
         var mine = cur; counts3(); rpc("support_tickets", { p_status: cur }).then(function (r) {
           if (mine !== cur || !list.isConnected) return; var rows = Array.isArray(r.data) ? r.data : []; list.textContent = "";
