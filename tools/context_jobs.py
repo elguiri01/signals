@@ -37,10 +37,17 @@ def rebuild(ctx):
         if usd:
             ctx.spend(prov, usd, "%d pages rebuilt" % r["made"], units=max(1, len(r["built"])))
     faults = list(r["problems"])
-    # a page that was waiting and could not be rebuilt: say so, and stop it waiting for ever
-    for title, in c.execute("""update article set dirty_at=null, dirty_why='' where tenant_id=%s and slug like 'ctx-product-%%' and dirty_at is not null
-                               and replace(slug, 'ctx-product-', '') = any(%s) returning title""", (tid, list(todo or []))).fetchall():
-        faults.append("%s: fewer than %d facts stand now, so its page was left as it was" % (title, context.MIN_FACTS))
+    # a page that was waiting and was not rebuilt. If it really has too few facts now, say so and stop it waiting.
+    # If the writer failed (a provider refused, a timeout), it stays waiting and is tried again at the next run:
+    # until 27 December 2026 both cases were reported as "fewer than 10 facts" and taken off the list, which was untrue.
+    for aid, title, n in c.execute("""select a.id, a.title, (select count(*) from fact f where f.entity_id=a.entity_id and f.status in ('accepted','verified') and not f.internal)
+                                      from article a where a.tenant_id=%s and a.slug like 'ctx-product-%%' and a.dirty_at is not null
+                                      and replace(a.slug, 'ctx-product-', '') = any(%s)""", (tid, list(todo or []))).fetchall():
+        if n < context.MIN_FACTS:
+            c.execute("update article set dirty_at=null, dirty_why='' where id=%s", (aid,))
+            faults.append("%s: fewer than %d facts stand now, so its page was left as it was" % (title, context.MIN_FACTS))
+        else:
+            faults.append("%s: could not be written this time; it stays waiting and is tried again at the next run" % title)
     c.commit()
     wait = c.execute("select count(*) from article where tenant_id=%s and slug like 'ctx-%%' and approved_md is not null and approved_md is distinct from body_md", (tid,)).fetchone()[0]
     why = sorted({w for _, w in waiting if w})

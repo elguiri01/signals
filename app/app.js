@@ -1613,11 +1613,33 @@
       var dt = function (t) { return t ? new Date(t).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""; };
       function rpc(fn, args) { return authed(function (tk) { return call("/rest/v1/rpc/" + fn, { method: "POST", body: args }, tk); }); }
       $("page-title").textContent = "System"; pane.appendChild(el("p", "lead", "For the people who run VeroContext: support tickets from every company, the background work with what it cost, and what is left with each service the product depends on."));
-      var subs = el("div", "subtabs"), list = el("div"), tabs3 = {}, cur = ({ answered: "answered", resolved: "resolved", closed: "closed", jobs: "jobs", services: "services" })[route().sub] || "open";
-      [["open", "Open tickets"], ["answered", "Answered automatically"], ["resolved", "Settled by the asker"], ["closed", "Closed"], ["jobs", "Jobs and spend"], ["services", "Services and balances"]].forEach(function (t) { var b = el("button", "subtab", t[1]), n = el("span", "count", ""); b.type = "button"; b.appendChild(n); b.addEventListener("click", function () { show(t[0]); }); tabs3[t[0]] = { b: b, n: n }; subs.appendChild(b); });
+      var subs = el("div", "subtabs"), list = el("div"), tabs3 = {}, cur = ({ answered: "answered", resolved: "resolved", closed: "closed", jobs: "jobs", services: "services", watch: "watch" })[route().sub] || "open";
+      [["open", "Open tickets"], ["answered", "Answered automatically"], ["resolved", "Settled by the asker"], ["closed", "Closed"], ["jobs", "Jobs and spend"], ["services", "Services and balances"], ["watch", "Watch"]].forEach(function (t) { var b = el("button", "subtab", t[1]), n = el("span", "count", ""); b.type = "button"; b.appendChild(n); b.addEventListener("click", function () { show(t[0]); }); tabs3[t[0]] = { b: b, n: n }; subs.appendChild(b); });
       pane.appendChild(subs); pane.appendChild(list);
-      function counts3() { rpc("support_counts", {}).then(function (r) { var d = r.ok && r.data || {}; Object.keys(tabs3).forEach(function (k) { if (k !== "jobs" && k !== "services") tabs3[k].n.textContent = Number(d[k]) ? d[k] : ""; }); });
-        if (cur !== "jobs" && cur !== "services") rpc("system_status", {}).then(function (r) { if (r.ok && r.data) badges(r.data); }); }
+      function counts3() { rpc("support_counts", {}).then(function (r) { var d = r.ok && r.data || {}; Object.keys(tabs3).forEach(function (k) { if (k !== "jobs" && k !== "services" && k !== "watch") tabs3[k].n.textContent = Number(d[k]) ? d[k] : ""; }); });
+        if (cur !== "jobs" && cur !== "services") rpc("system_status", {}).then(function (r) { if (r.ok && r.data) badges(r.data); });
+        if (cur !== "watch") rpc("system_watch", {}).then(function (r) { if (r.ok && r.data) tabs3.watch.n.textContent = (r.data.open || []).length || ""; }); }
+      function watchTab() {
+        var mine = cur; counts3(); list.textContent = ""; list.appendChild(el("p", "empty", "Loading\u2026"));
+        rpc("system_watch", {}).then(function (r) {
+          if (mine !== cur || !list.isConnected) return; list.textContent = "";
+          if (!r.ok || !r.data) { list.appendChild(el("p", "empty", fail(r, "The watch could not be loaded."))); return; }
+          var d = r.data, open = d.open || []; tabs3.watch.n.textContent = open.length || "";
+          list.appendChild(el("p", "hint", "Things that have quietly stopped: a document nobody read, an upload stuck part-way, a website not looked at, a schedule that did not run. Looked for every hour" + (d.last_look ? ", last at " + dt(d.last_look) : "") + ". You are told once when something first appears. It clears itself when it is put right."));
+          var p1 = el("div", "panel"); p1.appendChild(el("h2", null, open.length ? open.length + " thing" + (open.length === 1 ? "" : "s") + " to look at" : "Nothing has stopped")); list.appendChild(p1);
+          open.forEach(function (w) { var row = el("div", "svc"); var a = el("div"); a.appendChild(el("b", null, w.company + ": " + w.title)); a.appendChild(el("p", "hint", w.detail)); row.appendChild(a); row.appendChild(el("span", "jstate failed", "since " + dt(w.since))); p1.appendChild(row); });
+          var p2 = el("div", "panel"); p2.appendChild(el("h2", null, "Website re-scans")); list.appendChild(p2);
+          if (!(d.sites || []).length) p2.appendChild(el("p", "hint", "No company has a website set as a source."));
+          (d.sites || []).forEach(function (x) { var row = el("div", "svc"), a = el("div"), res = x.result || {};
+            a.appendChild(el("b", null, x.company + ": " + (x.domain || "")));
+            a.appendChild(el("p", "hint", x.last_scan ? (res.pages != null ? res.pages + " pages scanned against " + res.n_held + " held: " + res["new"] + " new, " + res.changed + " changed, " + res.missing + " missing, " + (res.facts_sent_back || 0) + " facts sent back to a person, " + ((res.new_pdfs || []).length) + " PDFs we do not hold." + (res.applied === false ? " Nothing was applied." : "") : "Scanned, with no result recorded.") : "Never re-scanned."));
+            if (res.held) a.appendChild(el("p", "ckflag bad", res.held));
+            (x.problems || []).slice(0, 3).forEach(function (pr) { a.appendChild(el("p", "hint", "Problem: " + pr)); });
+            (res.new_pdfs || []).slice(0, 8).forEach(function (u) { var l = el("a", "hlink", u); l.href = u; l.target = "_blank"; l.rel = "noopener noreferrer"; var w = el("p", "hint"); w.appendChild(l); a.appendChild(w); });
+            row.appendChild(a); row.appendChild(el("span", "jstate " + (x.last_scan ? "done" : ""), x.last_scan ? dt(x.last_scan) : "never")); p2.appendChild(row); });
+          var cl = d.cleared || []; if (cl.length) { var p3 = el("div", "panel"); p3.appendChild(el("h2", null, "Put right in the last 14 days")); cl.forEach(function (w) { p3.appendChild(el("p", "hint", w.company + ": " + w.title + " (from " + dt(w.since) + " to " + dt(w.cleared) + ")")); }); list.appendChild(p3); }
+        });
+      }
       function badges(d) { var f = Number((d.counts || {}).failed_7d) || 0, b = (d.services || []).filter(function (x) { return x.status !== "ok"; }).length; tabs3.jobs.n.textContent = f || ""; tabs3.services.n.textContent = b || ""; }
       function services() {
         var mine = cur; counts3(); list.textContent = ""; list.appendChild(el("p", "empty", "Loading\u2026"));
@@ -1681,7 +1703,7 @@
           table("The last 60 jobs", ["Job", "Company", "What", "State", "Result", "Cost", "Finished"], (d.recent || []).map(function (j) { var st = el("span", "jstate " + j.state, { queued: "Waiting", running: "Running", done: "Done", failed: "Failed", cancelled: "Cancelled" }[j.state] || j.state); return [j.id, j.company || "", j.kind, st, (j.error || j.summary || "") + ((j.problems || []).length ? " (" + j.problems.length + " problem" + (j.problems.length > 1 ? "s" : "") + ": " + j.problems[0] + ")" : ""), Number(j.usd) ? "$" + Number(j.usd).toFixed(3) : "", dt(j.finished_at) || (j.state === "queued" ? "due " + dt(j.run_after) : "")]; }), "No jobs yet.");
         }).catch(function () {});
       }
-      function show(k, quiet) { cur = k; Object.keys(tabs3).forEach(function (x) { tabs3[x].b.classList.toggle("on", x === k); }); if (!quiet) setRoute("system", k === "open" ? "" : k); if (k === "jobs") jobs(); else if (k === "services") services(); else load(); }
+      function show(k, quiet) { cur = k; Object.keys(tabs3).forEach(function (x) { tabs3[x].b.classList.toggle("on", x === k); }); if (!quiet) setRoute("system", k === "open" ? "" : k); if (k === "jobs") jobs(); else if (k === "services") services(); else if (k === "watch") watchTab(); else load(); }
       function load() {
         var mine = cur; counts3(); rpc("support_tickets", { p_status: cur }).then(function (r) {
           if (mine !== cur || !list.isConnected) return; var rows = Array.isArray(r.data) ? r.data : []; list.textContent = "";

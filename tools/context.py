@@ -210,6 +210,9 @@ def parse(txt):
         return {}
 
 
+APPLIES = {"variant": "  [this is true only of the version called: %s]", "part": "  [this is about a part or accessory, not the whole product: %s]", "condition": "  [this holds only: %s]"}
+
+
 def cell(s):
     return s.replace("|", "/").replace("\n", " ").strip()
 
@@ -220,7 +223,7 @@ def product_page(c, tid, company, site, pains, eid, name, facts, url, decided=()
     order = {"intended_user": 0, "not_for": 0, "setting": 1, "feature": 2, "compatibility": 3, "safe_working_load": 1, "max_user_weight": 1, "standard": 3, "variant": 3, "sizes": 3}
     given = sorted(facts, key=lambda f: (order.get(f[2], 5), len(f[1])))[:140]
     prompt = "COMPANY: %s\nPRODUCT: %s\n\nTHEMES (what this company's customers talk about in public)\n%s\n\nFACTS\n%s" % (
-        company, name, "\n".join("T%d. %s%s" % (i + 1, p[1], ("\n    People are seen asking about: " + "; ".join(HEARD[p[0]])) if HEARD.get(p[0]) else "") for i, p in enumerate(pains)) or "none", "\n".join("%d. %s" % (i, f[1]) for i, f in enumerate(given)))
+        company, name, "\n".join("T%d. %s%s" % (i + 1, p[1], ("\n    People are seen asking about: " + "; ".join(HEARD[p[0]])) if HEARD.get(p[0]) else "") for i, p in enumerate(pains)) or "none", "\n".join("%d. %s%s" % (i, f[1], (APPLIES[f[4]] % f[5]) if f[4] in APPLIES and f[5] else "") for i, f in enumerate(given)))
     kept_rows = [r for r in decided if r[2] in ("confirmed", "reworded")]
     refused = [x for r in decided if r[2] == "rejected" for x in (r[0], r[1]) if x]
     if kept_rows:
@@ -273,21 +276,39 @@ def product_page(c, tid, company, site, pains, eid, name, facts, url, decided=()
         if items:
             L += ["## " + head, ""] + ["- " + x for x in items] + [""]
     spec, seen = [], set()
-    for head, attrs in SPEC:
-        rows = [f for f in facts if f[2] in attrs]
-        rows = sorted(rows, key=lambda f: (attrs.index(f[2]), f[3] is None, len(f[1])))
+
+    def table(rows, cap, per_measure, first):
+        """Rows for one table. The same figure stated twice in slightly different words is one row: same measure,
+        same numbers, mostly the same words. per_measure stops one measure filling the table."""
         part, said = [], []
         for f in rows:
             k = squash(f[1])
-            # the same figure stated twice in slightly different words is one row: same measure, same numbers, mostly the same words
             nums, words = frozenset(re.findall(r"\d+(?:[.,]\d+)?", k)), set(re.findall(r"[a-z]{3,}", k))
             twin = any(a2 == f[2] and n2 == nums and len(words & w2) >= 0.5 * min(len(words), len(w2)) for a2, n2, w2 in said)
-            if k in seen or twin or len(part) >= 10 or sum(1 for x in said if x[0] == f[2]) >= 3:      # three rows a measure, so one measure cannot fill the table
+            if k in seen or twin or len(part) >= cap or sum(1 for x in said if x[0] == f[2]) >= per_measure:
                 continue
             said.append((f[2], nums, words))
-            seen.add(k); part.append("| %s | %s |" % (LABEL.get(f[2], f[2]), cell(f[1]))); used.add(f[0])
+            seen.add(k); part.append("| %s | %s |" % (first(f), cell(f[1]))); used.add(f[0])
+        return part
+    whole = [f for f in facts if f[4] not in ("variant", "part") or not f[5]]          # the product as supplied, and figures that hold only in a stated configuration
+    for head, attrs in SPEC:
+        rows = sorted([f for f in whole if f[2] in attrs], key=lambda f: (attrs.index(f[2]), f[4] == "condition", f[3] is None, len(f[1])))
+        part = table(rows, 10, 3, lambda f: LABEL.get(f[2], f[2]) + (" (%s)" % cell(f[5]) if f[4] == "condition" and f[5] else ""))
         if part:
             spec += ["### " + head, "", "| Measure | What the documents state |", "| --- | --- |"] + part + [""]
+    every = [a for _h, attrs in SPEC for a in attrs]
+    for scope, title in (("variant", "Version: %s"), ("part", None)):
+        names = sorted({f[5] for f in facts if f[4] == scope and f[5]})
+        rows = sorted([f for f in facts if f[4] == scope and f[5] and f[2] in every], key=lambda f: (f[5], every.index(f[2]), len(f[1])))
+        if scope == "variant":
+            for n in names[:8]:
+                part = table([f for f in rows if f[5] == n], 12, 2, lambda f: LABEL.get(f[2], f[2]))
+                if part:
+                    spec += ["### " + title % n, "", "| Measure | What the documents state |", "| --- | --- |"] + part + [""]
+        else:
+            part = table(rows, 14, 4, lambda f: "%s: %s" % (cell(f[5]), LABEL.get(f[2], f[2]).lower()))
+            if part:
+                spec += ["### Parts and accessories", "", "| Part and measure | What the documents state |", "| --- | --- |"] + part + [""]
     if spec:
         L += ["## Specification", ""] + spec
     if faqs:
@@ -343,7 +364,7 @@ def build(slug, only, limit, confirm, org_only=False, with_org=None, record=True
     for pid, prob in c.execute("select pain_point_id, problem from heard_problem where tenant_id=%s and status<>'rejected' and pain_point_id is not null and n_threads>0 order by n_threads desc, problem", (tid,)):
         if len(HEARD.setdefault(pid, [])) < 4:
             HEARD[pid].append(prob)
-    FACTS = """select f.id, f.statement, f.attribute, f.value_num from fact f where f.entity_id=%s and f.status in ('accepted','verified') and not f.internal"""
+    FACTS = """select f.id, f.statement, f.attribute, f.value_num, f.scope, f.scope_label from fact f where f.entity_id=%s and f.status in ('accepted','verified') and not f.internal"""
     prods = c.execute("""select e.id, e.name, e.slug, e.relation::text,
                          (select d.url from fact f join fact_source s on s.fact_id=f.id join document d on d.id=s.document_id
                            where f.entity_id=e.id and d.kind='page' and d.gone_at is null and d.url like '%%/product/%%' group by d.url order by count(*) desc limit 1)

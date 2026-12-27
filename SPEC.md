@@ -523,3 +523,60 @@ Some sales wording gets through ("high-quality beds designed for longevity"), an
 facts. The product reader still files loose product detail against the company; those older facts are still there,
 only ranked below the new ones. Page choice is by rule: a company whose About page has an unusual address and little
 first-person wording would be missed.
+
+## The watch, and the weekly re-scan (27 December 2026)
+
+**The watch.** `tools/watch.py`, job `system.watch`, queued hourly by the worker; table `watch_item`; System page,
+Watch tab (`system_watch()`). One row per thing that has quietly stopped; the operator is told once when it first
+appears; the row clears itself when a look no longer finds it. Looks for: a document unread for facts after 2 hours;
+an upload unfinished after an hour; a website never re-scanned, or not for 10 days; a scan that reported problems; a
+re-scan that was not applied; PDFs linked from the site that we do not hold; facts sent back because their page
+changed; pages waiting more than two days to be rebuilt; a schedule that is on and did not run. A test company is
+looked at but never alerts. No model, no outside call.
+
+**The re-scan.** `tools/rescan.py`, job `truth.rescan`, weekly (Lisclare: Mondays 02:00 UTC). Runs `scan.py` as the
+website source says, then compares page by page. Changed: the new text is stored, the page is marked to be read
+again, and each fact whose quoted words are no longer on the page (and that no other document supports) is set to
+`check_result = 'not_stated'` with the reason, so the policy returns it to a person. New: stored and read. Missing
+from two scans running: marked gone. PDFs we do not hold: listed, never fetched. Then the truth steps and the second
+check run on what changed, under the daily cap. `{"dry": true}` applies nothing.
+
+Two guards. An unfinished scan, or one with under 60% of our pages, marks nothing missing. If more than a quarter of
+held pages look changed, nothing is applied and the watch asks a person to look: the scanner removes text that
+repeats across pages, so a menu change can make every page differ. `{"force": true}` overrides.
+
+A company set up by hand keeps its manifest on disk (`manifests.json`); any other gets one written from the database
+(`rescan.manifest_for`), so a new company needs no file made for it.
+
+Measured on lisclare.com, trial run, nothing applied: 220 pages against 220 held, 0 new, 17 changed, 0 missing, 9
+PDFs we do not hold, about 40 minutes. `tools/test_watch.py`: 18 cases, rolled back, no site contacted.
+
+Also corrected: a page whose writer failed was taken off the waiting list and reported as "fewer than 10 facts".
+It now stays waiting and says the writer failed.
+
+Not covered: the worker that runs the queue cannot report its own death; the three other cron workers write to their
+logs only when they have work, so their silence cannot be told from idleness.
+
+## Variants (27 December 2026)
+
+Every fact was filed against its product, so one page gave Regia a safe working load of 225 kg and of 360 kg, the
+second being the Partner version, with a lifting pole's 75 kg beside them.
+
+- `fact.scope` (base, variant, part, condition), `fact.scope_label`, `fact.variant_id`, `fact.scoped_at`. The fact
+  stays filed against the product. A variant is an entity of kind `variant` with `parent_id` the product.
+- `tools/variants.py`, job `truth.variants`, daily after `truth.company`. For each product with more than one figure
+  for a measure, Sonnet says what each figure applies to. A name must be in the fact or its quote or it is refused.
+  Then, by rule and free: a fact with no single figure that names a variant outright goes to that variant.
+- Pages: the specification shows the standard product (a condition in the measure's label), then a table per
+  version, then parts and accessories. The writer is told what each fact applies to.
+- Contradictions are now compared within one scope, so two versions' figures are not called a contradiction.
+
+Measured on Lisclare: 64 products sorted for $0.56; 130 variants under 59 products; of facts that stand, 837 variant,
+99 part, 69 condition, 316 base. Active products mixing two or more figures for one measure: 58 before, 23 counting
+only the standard product. 52 names were refused. 3 of 30 open contradictions are between different versions and were
+left for a person. 82 pages rebuilt, about $1.90.
+
+Weak. Sizes are treated as versions (a sling's XXL), which is right for slings and noisy for beds. Short names (XL,
+175, large) are not matched by the free rule. Variants do not get pages of their own. 23 products still mix figures
+for the standard product: some are real contradictions, some are ranges read as two figures. Nobody has checked a
+sample of the 837 by hand.

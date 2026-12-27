@@ -348,13 +348,14 @@ def conflicts(m, confirm):
     rows = c.execute("""
         select f.id, f.entity_id, e.name, f.attribute, f.unit, f.value_num, f.statement,
                (select string_agg(distinct d.title, '; ') from fact_source s join document d on d.id=s.document_id where s.fact_id=f.id),
-               (select s.quote from fact_source s where s.fact_id=f.id limit 1)
+               (select s.quote from fact_source s where s.fact_id=f.id limit 1),
+               coalesce(f.scope, 'base') || ':' || lower(f.scope_label)
         from fact f join entity e on e.id=f.entity_id
         where f.tenant_id=%s and f.value_num is not null and f.status in ('draft','disputed') and e.status='active'
           and not (f.attribute = any(%s))""", (tid, list(NOT_COMPARED))).fetchall()
     g = collections.defaultdict(list)
     for r in rows:
-        g[(r[1], r[3], r[4])].append(r)
+        g[(r[1], r[3], r[4], r[9])].append(r)          # two figures for different versions, parts or conditions of a product are not a contradiction
     done = {tuple(sorted((str(a), str(b)))) for a, b in c.execute("select fact_a, fact_b from fact_conflict where tenant_id=%s", (tid,))}
     groups = [v for v in g.values() if len({x[5] for x in v}) > 1 and len(v) <= 14]
     batches = [groups[i:i + 10] for i in range(0, len(groups), 10)]

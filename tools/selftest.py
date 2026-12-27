@@ -172,6 +172,8 @@ def chain(ctx, ok):
         tool("truth.py", *step.split()[:1], MANIFEST, *step.split()[1:])
     n, summary, problems = jobs.HANDLERS["truth.company"](ctx); c.commit()
     ok("chain", "truth.company ran", not problems, problems)
+    n, summary, problems = jobs.HANDLERS["truth.variants"](ctx); c.commit()
+    ok("chain", "truth.variants ran", not problems, problems)
     tool("verify_facts.py", SLUG, "--confirm")
     tool("truth.py", "policy", MANIFEST)
     for sl, name in M["pain_points"]:
@@ -212,6 +214,11 @@ def data_checks(c, tid, ok):
     # The About page states eleven things about the company. The product reader kept between none and four of them; the company
     # reader (tools/company.py, 27 December 2026) is there to take them all. Eight of eleven is the floor.
     co = q("select count(*) from fact f where f.tenant_id=%s and f.attribute like 'co\\_%%' and f.status in ('accepted','verified')", tid)[0][0]
+    # The hoist's two safe working loads (200 kg in the brochure, 180 kg in the manual) are a contradiction, not two versions.
+    sc = q("""select f.scope, f.scope_label, f.status::text from fact f join entity e on e.id=f.entity_id where f.tenant_id=%s and e.slug='testwell-t200'
+              and f.attribute='safe_working_load' and f.value_num in (180, 200)""", tid)
+    ok("data", "a plain contradiction is not explained away as two versions", len(sc) >= 2 and all(r[0] in (None, "base") for r in sc) and any(r[2] == "disputed" for r in sc), sc)
+    ok("data", "no version was invented for the test products", q("select count(*) from entity where tenant_id=%s and kind='variant'", tid)[0][0] == 0)
     ok("data", "the company reader took at least eight of the eleven things the About page says", co >= 8, co)
     held = " ".join(r[0] for r in q("select statement from fact where tenant_id=%s and attribute like 'co\\_%%'", tid))
     ok("data", "what it took is what the page says: founded 2004, Leeds, 42 people", all(w in held for w in ("2004", "Leeds", "42")), held[:200])
