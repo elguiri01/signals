@@ -170,6 +170,8 @@ def chain(ctx, ok):
     c.execute("delete from search_query where tenant_id=%s", (tid,)); c.commit()
     for step in ("load", "extract --confirm", "facts", "classify --confirm", "conflicts --confirm", "policy"):
         tool("truth.py", *step.split()[:1], MANIFEST, *step.split()[1:])
+    n, summary, problems = jobs.HANDLERS["truth.company"](ctx); c.commit()
+    ok("chain", "truth.company ran", not problems, problems)
     tool("verify_facts.py", SLUG, "--confirm")
     tool("truth.py", "policy", MANIFEST)
     for sl, name in M["pain_points"]:
@@ -207,10 +209,12 @@ def data_checks(c, tid, ok):
     ok("data", "all five documents were read", one("select count(*) from document where tenant_id=%s", tid) == 5)
     per = dict(q("select e.slug, count(f.id) filter (where f.status in ('accepted','verified')) from entity e left join fact f on f.entity_id=e.id where e.tenant_id=%s group by 1", tid))
     ok("data", "each product has ten or more facts that stand", per.get("testwell-t200", 0) >= 10 and per.get("testwell-b4", 0) >= 10, per)
-    # The About page states eleven things about the company. The reader is written for product facts and takes about four of them,
-    # and the policy lets one or two stand (27 December 2026). That is a weakness in the product, recorded in SPEC.md (item 3 of the weak structures:
-    # a company-level reading pass). Until that is built the floor is one, so the nightly result does not flicker between pass and fail on it.
-    ok("data", "the company has at least one fact of its own", per.get("testwell", 0) >= 1, per)
+    # The About page states eleven things about the company. The product reader kept between none and four of them; the company
+    # reader (tools/company.py, 27 December 2026) is there to take them all. Eight of eleven is the floor.
+    co = q("select count(*) from fact f where f.tenant_id=%s and f.attribute like 'co\\_%%' and f.status in ('accepted','verified')", tid)[0][0]
+    ok("data", "the company reader took at least eight of the eleven things the About page says", co >= 8, co)
+    held = " ".join(r[0] for r in q("select statement from fact where tenant_id=%s and attribute like 'co\\_%%'", tid))
+    ok("data", "what it took is what the page says: founded 2004, Leeds, 42 people", all(w in held for w in ("2004", "Leeds", "42")), held[:200])
     ok("data", "the company page says something about the company", len(pages_of(c, tid).get("ctx-llm-info", "")) > 600)
     swl = q("select f.status::text, f.value_num from fact f join entity e on e.id=f.entity_id where e.slug='testwell-t200' and f.tenant_id=%s and f.attribute='safe_working_load'", tid)
     ok("data", "the planted contradiction (200 kg in the brochure, 180 kg in the manual) is caught", len([s for s in swl if s[0] == "disputed"]) >= 2, swl)
@@ -355,6 +359,21 @@ def setup_checks(ctx, ok):
     qs = [x[0] for x in c.execute("select q from search_query where tenant_id=%s and route='pain' and active", (tid,)).fetchall()]
     ok(G, "the searches are written from the pain points, with no brand in them", queued == 1 and len(qs) >= 5 and not any("testwell" in q.lower() for q in qs) and step("searches").get("state") == "accepted", (queued, len(qs)))
     ok(G, "a user who is not an admin cannot start the paid search for places", said(user.rpc("start_setup", p_tenant=t, p_step="places"), "only an admin"))
+    # ---- confirming a whole document
+    G2 = "documents"
+    docs = [d for d in (admin.rpc("unverified_by_document", p_tenant=t)[1] or []) if isinstance(d, dict) and d.get("waiting")]
+    ok(G2, "the admin sees which documents have facts waiting", len(docs) >= 1, docs)
+    if docs:
+        d = docs[0]
+        ok(G2, "a user without the permission cannot confirm a document", said(user.rpc("confirm_document", p_document=d["document_id"]), "not allowed"))
+        ok(G2, "the agency must say on whose word it confirms a document", said(agency.rpc("confirm_document", p_document=d["document_id"], p_on_word_of=""), "on whose word"))
+        disputed = c.execute("select count(*) from fact where tenant_id=%s and status='disputed'", (tid,)).fetchone()[0]
+        r = admin.rpc("confirm_document", p_document=d["document_id"])
+        c.rollback()
+        left = c.execute("""select count(distinct f.id) from fact f join fact_source s on s.fact_id=f.id where s.document_id=%s and f.status='draft'
+                            and coalesce(f.check_result,'ok') in ('ok','relabelled','unclear')""", (d["document_id"],)).fetchone()[0]
+        ok(G2, "the admin confirms every waiting fact from one document in one step", r[0] == 200 and r[1].get("verified") == d["waiting"] and left == 0, (r, left))
+        ok(G2, "facts in a contradiction were not confirmed with it", c.execute("select count(*) from fact where tenant_id=%s and status='disputed'", (tid,)).fetchone()[0] == disputed and disputed >= 2)
     ok(G, "none of this spent on searches", not c.execute("select 1 from spend where job_id=%s and provider='dataforseo'", (ctx.job_id,)).fetchone())
 
 

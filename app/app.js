@@ -310,6 +310,34 @@
       if (!canVerify()) notice(readOnly(verified ? "change these" : "confirm these")); else wordBar();
       if (verified) pane.appendChild(el("p", "lead", "Facts that stand: confirmed by a person, or accepted from their source under this company's settings."));
       else pane.appendChild(el("p", "lead", "Facts found in the documents that still need a person. Anything the settings accept from its source is already under Verified facts."));
+      var bd = document.createElement("details"); bd.className = "panel bydoc";
+      function byDocument() {
+        authed(function (tk) { return call("/rest/v1/rpc/unverified_by_document", { method: "POST", body: { p_tenant: c.id } }, tk); }).then(function (r) {
+          var open = bd.open; bd.textContent = ""; bd.open = open; var docs = (r.data || []).filter(function (d) { return d.waiting > 0; });
+          if (!r.ok || !docs.length) { bd.hidden = true; return; } bd.hidden = false;
+          bd.appendChild(el("summary", null, "Confirm a whole document at once (" + docs.length + " document" + (docs.length === 1 ? "" : "s") + " with facts waiting)"));
+          bd.appendChild(el("p", "hint", "If you know a document is right, you can confirm every fact we took from it in one step. Facts in a contradiction, and facts our own check found a problem with, are left for you to look at one by one."));
+          var msg = el("p", "note", ""); bd.appendChild(msg);
+          docs.slice(0, 60).forEach(function (d) {
+            var row = el("div", "bdrow"), t = el("div", "bdt"), acts = el("div", "bdacts");
+            if (d.url) { var a = el("a", "hlink", d.title); a.href = d.url; a.target = "_blank"; a.rel = "noopener noreferrer"; t.appendChild(a); } else t.appendChild(el("b", null, d.title));
+            t.appendChild(el("span", "hint", " " + d.waiting + " waiting" + (d.held_back ? ", " + d.held_back + " held back by our check" : "")));
+            var b = el("button", "btn small ghost", "Confirm all " + d.waiting); b.type = "button"; b.disabled = !canVerify();
+            b.addEventListener("click", function () {
+              if (needWord()) return;
+              if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.className = "btn small"; b.textContent = "Yes, confirm " + d.waiting + " facts as true"; setTimeout(function () { if (b.isConnected && !b.disabled) { b.dataset.sure = ""; b.className = "btn small ghost"; b.textContent = "Confirm all " + d.waiting; } }, 8000); return; }
+              b.disabled = true;
+              authed(function (tk) { return call("/rest/v1/rpc/confirm_document", { method: "POST", body: { p_document: d.document_id, p_on_word_of: word() } }, tk); }).then(function (x) {
+                if (!x.ok) { b.disabled = false; msg.textContent = fail(x, "That could not be done."); return; }
+                var v = x.data || {}; msg.textContent = v.verified + " confirmed from " + d.title + "." + (v.need_another_person ? " " + v.need_another_person + " need a second person." : "") + (v.held_back ? " " + v.held_back + " left for you to look at." : "");
+                byDocument(); load(true);
+              });
+            });
+            acts.appendChild(b); row.appendChild(t); row.appendChild(acts); bd.appendChild(row);
+          });
+        }).catch(function () { bd.hidden = true; });
+      }
+      if (!verified) { bd.hidden = true; pane.appendChild(bd); byDocument(); }
       var tools = el("div", "tools"), prod = document.createElement("select"), kind = document.createElement("select"), find = document.createElement("input"), list = el("div", "facts"), foot = el("div", "foot"), more = el("button", "btn small", "Show more"), shown = 0, total = 0;
       function opt(sel, label, value) { var o = el("option", null, label); o.value = value; sel.appendChild(o); }
       prod.setAttribute("aria-label", "Product"); opt(prod, "All products", "");
@@ -1194,12 +1222,15 @@
       "steps": [
        "Use the filter to show one kind of fact at a time.",
        "Read the fact and the source beneath it. The quoted words are taken from the document.",
-       "Confirm a fact you know to be right."
+       "Confirm a fact you know to be right.",
+       "To confirm a whole document: open \"Confirm a whole document at once\" at the top, find the document, press Confirm all, then press again to say yes."
       ],
       "notes": [
        "Which facts land here depends on Verification settings. On Standard, website statements and manufacturer specifications are accepted as stated, and advice and policy need one person.",
        "If you can read this page but not confirm, ask your admin for permission.",
-       "Every fact is checked twice by us against the passage it came from. One that fails is sent here with the reason, for example a figure that does not match the document. Pick Our check found a problem in the filter to see these first, then correct the fact or retire it."
+       "Every fact is checked twice by us against the passage it came from. One that fails is sent here with the reason, for example a figure that does not match the document. Pick Our check found a problem in the filter to see these first, then correct the fact or retire it.",
+       "Confirming a whole document is for a document you know is right, such as your own current brochure. It confirms every waiting fact we took from it on your word. Facts in a contradiction and facts our own check found a problem with are never included.",
+       "Facts about your company itself (where you are, who you serve, your services, delivery, accreditations) are read from your About, Contact and service pages by a separate reader, and appear under your company's name."
       ],
       "why": [
        "Only the facts that need a human eye are put in front of you. Everything your settings accept is handled already.",

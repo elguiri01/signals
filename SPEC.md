@@ -493,3 +493,33 @@ searches (14 checks) and does not run the paid step.
 Not done: languages other than English; a country beyond the six; posting rules are read by the existing
 `tracker.rules_find` step at the next daily run, not at the moment a place is accepted; the feeds list and the
 Reddit subreddits of a new company start empty until places proposes them.
+
+## Company knowledge, and confirming a whole document (27 December 2026)
+
+The fact reader (`truth.py`) is written for products. From a test About page stating eleven things about a company it
+kept 2, 2, 1 and 0 across four runs, and on Lisclare its "company" entry had become a drawer for product detail it
+could not place (instructions, standards, loads).
+
+- `tools/company.py`, job kind `truth.company`, in the daily run before `tracker.problems`. A second reader, Sonnet,
+  for the pages where a company speaks about itself: chosen by title or address (about, contact, delivery, service,
+  warranty, training ...), the home page, or frequent "we" and "our". Web pages and notes, never PDFs. At most 40.
+- A statement is kept only if its quote is in the page. Filed against the organisation under measures of its own
+  (`co_what`, `co_where`, `co_area`, `co_customers`, `co_history`, `co_size`, `co_service`, `co_delivery`,
+  `co_warranty`, `co_returns`, `co_payment`, `co_accreditation`, `co_brands`, `co_contact`, `co_hours`, `co_policy`,
+  `co_other`). Kind is `company_statement`, or `external` when the model marks a claim about the world outside the
+  company. Names of individual people and praise are left out. A sentence the product reader already held is refiled.
+- `company_read` records the version of each page it has read, so a daily run costs nothing until a page changes.
+- The company page (llm-info) takes `co_` facts first.
+- `unverified_by_document(tenant)` and `confirm_document(document, on_word_of)`: every waiting fact from one document
+  confirmed in one step, by someone with the verify permission (an agency names whose word). Never included: a fact
+  in an open contradiction, a fact the second check failed. On the Unverified facts page, two presses.
+
+Measured. Test company: 9 of 11 statements as new facts on the first run, and the self-test floor is now 8 (it was
+1). Lisclare: 15 pages, 17 parts, $0.33; 220 statements kept, 6 thrown out, 212 new, all 212 accepted under its
+settings; the second check passed 211 of 213 and called 2 unclear, for $0.28.
+
+Weak. The reader marked none of Lisclare's 212 as external, which is unlikely to be right for a sustainability post.
+Some sales wording gets through ("high-quality beds designed for longevity"), and near-duplicates are kept as separate
+facts. The product reader still files loose product detail against the company; those older facts are still there,
+only ranked below the new ones. Page choice is by rule: a company whose About page has an unusual address and little
+first-person wording would be missed.

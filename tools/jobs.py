@@ -108,7 +108,7 @@ class Ctx:
 
 
 def load_handlers():
-    import forum, forum_rules, forum_reddit, balances, problems, context_jobs, selftest, onboard      # noqa: F401  (each registers its kinds)
+    import forum, forum_rules, forum_reddit, balances, problems, context_jobs, selftest, onboard, company      # noqa: F401  (each registers its kinds)
 
     def script(kind, argv):
         def run(ctx):

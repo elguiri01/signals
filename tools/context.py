@@ -389,7 +389,7 @@ def build(slug, only, limit, confirm, org_only=False, with_org=None, record=True
     if with_org if with_org is not None else only is None:
         # ---- llm-info: the company in one page
         org = c.execute("select id from entity where tenant_id=%s and kind='organisation' and status='active' limit 1", (tid,)).fetchone()
-        of = c.execute(FACTS + " and f.kind='company_statement' order by length(f.statement) limit 420", (org[0],)).fetchall() if org else []
+        of = c.execute(FACTS + " and f.kind='company_statement' order by (f.attribute like 'co\\_%%') desc, length(f.statement) limit 420", (org[0],)).fetchall() if org else []
         L, used, fq, tail = ["# About " + company, ""], set(), [], []
         if of:
             txt, cost = llm("COMPANY: %s\n\nFACTS\n%s" % (company, "\n".join("%d. %s" % (i, f[1]) for i, f in enumerate(of))), ORG_SYSTEM, 8000); spent += cost
