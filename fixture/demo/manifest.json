@@ -1,0 +1,685 @@
+{
+ "tenant": "demo",
+ "built": "2026-12-27",
+ "scope": {
+  "read": "Fifteen invented documents for a demonstration company.",
+  "not_read": "Nothing: there is no real company behind this.",
+  "categories": [
+   "under-sink",
+   "reverse-osmosis",
+   "whole-house",
+   "well-water",
+   "softeners",
+   "uv",
+   "countertop",
+   "accessories"
+  ]
+ },
+ "documents": [
+  {
+   "kind": "page",
+   "title": "About Merrowbrook Water",
+   "category": "all",
+   "url": "https://merrowbrook.example.test/about/",
+   "storage_path": null,
+   "body": "About Merrowbrook Water\n\nMerrowbrook Water is a demonstration company created by VeroContext. It is not a real business.\nMerrowbrook Water makes and sells home water filters, softeners and purifiers in the United States.\nThe company was founded in 2009 and is based in Dayton, Ohio.\nMerrowbrook employs 38 people, including 6 water treatment specialists who answer customer calls.\nWe sell direct from our website and through 140 independent plumbers in nine Midwestern states.\nWe ship to the 48 contiguous states. We do not ship to Alaska or Hawaii.\nPhone support is open Monday to Friday, 8 am to 6 pm Eastern time.\nEvery customer can ask for a free water test kit before buying. Results come back in about five working days.\nWe design our systems so that a homeowner can change every filter without tools.\nWe do not sell door to door and we do not use in-home sales visits.\n"
+  },
+  {
+   "kind": "page",
+   "title": "Warranty and returns",
+   "category": "all",
+   "url": "https://merrowbrook.example.test/warranty/",
+   "storage_path": null,
+   "body": "Warranty and returns\n\nTanks, housings and control valves are covered for five years from delivery.\nElectronic parts, including control heads and the LeakGuard sensor, are covered for one year.\nFilter cartridges, membranes and UV lamps are consumables and are not covered once installed.\nYou can return an unused system within 90 days for a full refund. We pay return shipping if the system arrived damaged.\nA system that has been installed can be returned within 30 days. A restocking fee of 15% applies.\nThe warranty does not cover damage from freezing, from water pressure above 100 psi, or from water hotter than 100 degrees Fahrenheit.\nThe warranty stays valid when a homeowner installs the system. A plumber is not required.\nTo make a claim, call support with the order number. We send replacement parts within two working days.\n"
+  },
+  {
+   "kind": "page",
+   "title": "Shipping and installation",
+   "category": "all",
+   "url": "https://merrowbrook.example.test/shipping-installation/",
+   "storage_path": null,
+   "body": "Shipping and installation\n\nOrders placed before 2 pm Eastern ship the same working day from Dayton, Ohio.\nStandard delivery takes three to six working days. Shipping is free on orders over 150 dollars.\nUnder-sink and countertop filters are designed for a homeowner to fit in under an hour.\nWhole-house filters, softeners and the W20 well system need a cut into the main water line. We recommend a licensed plumber.\nWe can refer you to one of 140 independent plumbers in Ohio, Indiana, Michigan, Illinois, Kentucky, Wisconsin, Iowa, Missouri and Minnesota.\nMerrowbrook does not employ installers. The plumber sets the installation price.\nSofteners and the W20 need a floor drain or standpipe within 20 feet and a 110 volt outlet.\nWhole-house systems must be installed indoors or in a space that does not freeze.\n"
+  },
+  {
+   "kind": "page",
+   "title": "Under-sink filters: U1 and U3",
+   "category": "under-sink",
+   "url": "https://merrowbrook.example.test/under-sink/",
+   "storage_path": null,
+   "body": "Merrowbrook under-sink filters\n\nMerrowbrook U1 Under-Sink Filter\nThe U1 is a single-stage filter that connects to the cold water line under a kitchen sink.\nIt uses a carbon block cartridge rated at 0.5 micron.\nThe U1 reduces chlorine taste and odor and reduces lead.\nFlow rate is 0.75 gallons per minute.\nThe cartridge lasts six months or 600 gallons, whichever comes first.\nThe U1 filters water through the existing kitchen faucet. No extra faucet is needed.\nIt fits a standard 3/8 inch cold water supply line.\nThe U1 measures 4 by 4 by 12 inches.\n\nMerrowbrook U3 Under-Sink Filter\nThe U3 is a three-stage filter with its own drinking water faucet, which is included.\nStage one is a 5 micron sediment filter. Stage two is a 0.5 micron carbon block. Stage three is a polishing carbon filter.\nFlow rate is 1.0 gallon per minute.\nThe sediment cartridge is changed every six months. The two carbon cartridges are changed every 12 months.\nThe U3 needs a hole in the sink or countertop for its faucet. A 1/2 inch hole is enough.\nThe U3 does not reduce total dissolved solids, nitrates or fluoride. For those, see the RO5.\n"
+  },
+  {
+   "kind": "pdf",
+   "title": "RO5 Reverse Osmosis System brochure",
+   "category": "reverse-osmosis",
+   "url": "https://merrowbrook.example.test/docs/ro5-brochure.pdf",
+   "storage_path": null,
+   "body": "Merrowbrook RO5 Reverse Osmosis System\n\nThe RO5 is a five-stage reverse osmosis system for drinking water, fitted under the kitchen sink.\nIt reduces up to 97% of total dissolved solids.\nIt reduces lead, nitrates, fluoride, arsenic and PFAS.\nThe membrane produces up to 75 gallons per day.\nThe storage tank holds 3.2 gallons.\nThe RO5 sends one gallon to the drain for every gallon of filtered water.\nIt needs incoming water pressure between 40 and 85 psi.\nThe membrane lasts 24 months.\nThe three pre-filters are changed every six months and the final carbon filter every 12 months.\nA dedicated lead-free faucet is included.\nThe RO5 is for water that is already safe from bacteria. On a private well, disinfect the water first.\n\nMerrowbrook RO5-T Tankless Reverse Osmosis System\nThe RO5-T has no storage tank and makes water on demand.\nIt produces up to 400 gallons per day.\nIt sends one gallon to the drain for every two gallons of filtered water.\nThe RO5-T needs a 110 volt outlet under the sink.\nIt is 5.5 inches wide, so it leaves room in the cabinet.\n"
+  },
+  {
+   "kind": "pdf",
+   "title": "RO5 installation and care manual",
+   "category": "reverse-osmosis",
+   "url": "https://merrowbrook.example.test/docs/ro5-manual.pdf",
+   "storage_path": null,
+   "body": "Merrowbrook RO5 installation and care manual\n\nFit the RO5 on the cold water line only. Never connect it to hot water.\nIncoming pressure must be between 40 and 85 psi. Below 40 psi, fit the optional booster pump.\nIncoming water temperature must be between 40 and 100 degrees Fahrenheit.\nFlush the system for two full tanks before drinking the water.\nReplace the sediment and carbon pre-filters every six months.\nReplace the membrane every 36 months.\nReplace the final carbon filter every 12 months.\nSanitize the tank once a year when changing filters.\nA slow flow at the faucet usually means the tank has lost air pressure. Empty tank pressure should be 7 psi.\nThe drain line makes a faint sound while the tank refills. This is normal and stops when the tank is full.\nIf the system will not be used for more than two weeks, close the feed valve and empty the tank.\n"
+  },
+  {
+   "kind": "pdf",
+   "title": "Whole-house filters H10 and H15 brochure",
+   "category": "whole-house",
+   "url": "https://merrowbrook.example.test/docs/h-series-brochure.pdf",
+   "storage_path": null,
+   "body": "Merrowbrook whole-house filters\n\nMerrowbrook H10 Whole-House Filter\nThe H10 filters all the water entering a home on a city water supply.\nIt reduces chlorine, chloramine, sediment and the taste and odor they cause.\nService flow rate is 10 gallons per minute.\nThe H10 suits homes with one to three bathrooms.\nIt uses one 4.5 by 20 inch carbon cartridge.\nThe cartridge treats 100,000 gallons.\nPressure drop is 3 psi at 10 gallons per minute.\nInlet and outlet ports are 1 inch.\n\nMerrowbrook H15 Whole-House Filter\nThe H15 has two cartridges and a service flow rate of 15 gallons per minute.\nThe H15 suits homes with three to five bathrooms.\nIts cartridges treat 150,000 gallons.\nPressure drop is 4 psi at 15 gallons per minute.\nInlet and outlet ports are 1 inch.\n\nThe H10 and H15 do not soften water and do not remove bacteria.\nThey are not designed for well water with iron. For that, see the W20.\n"
+  },
+  {
+   "kind": "pdf",
+   "title": "H10 and H15 owner's manual",
+   "category": "whole-house",
+   "url": "https://merrowbrook.example.test/docs/h-series-manual.pdf",
+   "storage_path": null,
+   "body": "Merrowbrook H10 and H15 owner's manual\n\nInstall the filter after the main shutoff valve and before the water heater.\nFit the bypass valve supplied, so the cartridge can be changed without shutting off the house.\nMaximum working pressure is 100 psi. Fit a pressure regulator if house pressure is higher.\nThe H10 cartridge treats 80,000 gallons. For a family of four this is about 10 months.\nChange the cartridge sooner if water pressure in the house drops noticeably.\nTo change a cartridge: close the bypass, press the red pressure release button, unscrew the housing with the wrench supplied.\nLubricate the O-ring with food-grade silicone grease at each change.\nDo not install where the filter could freeze or in direct sunlight.\nThe LeakGuard Shutoff Valve can be fitted before the filter.\n"
+  },
+  {
+   "kind": "pdf",
+   "title": "W20 Well Water System brochure",
+   "category": "well-water",
+   "url": "https://merrowbrook.example.test/docs/w20-brochure.pdf",
+   "storage_path": null,
+   "body": "Merrowbrook W20 Well Water System\n\nThe W20 treats private well water that stains fixtures or smells of rotten eggs.\nIt removes iron up to 10 parts per million.\nIt removes hydrogen sulfide up to 8 parts per million.\nIt removes manganese up to 2 parts per million.\nThe W20 uses air injection to oxidize iron and sulfur. It uses no chemicals and no salt.\nService flow rate is 8 gallons per minute.\nThe W20 cleans itself by backwashing, usually every three days. The well pump must deliver at least 7 gallons per minute for the backwash.\nIt works on water with a pH between 6.8 and 8.5.\nThe W20 is not a water softener and does not reduce hardness.\nThe W20 does not remove bacteria. Pair it with the UV12 if a water test finds coliform bacteria.\nThe filter media lasts eight to ten years.\nThe W20 needs a drain and a 110 volt outlet.\n"
+  },
+  {
+   "kind": "pdf",
+   "title": "Water softeners S32 and S48 brochure",
+   "category": "softeners",
+   "url": "https://merrowbrook.example.test/docs/s-series-brochure.pdf",
+   "storage_path": null,
+   "body": "Merrowbrook water softeners\n\nMerrowbrook S32 Water Softener\nThe S32 has a capacity of 32,000 grains.\nIt suits households of up to four people with water hardness up to 20 grains per gallon.\nIt regenerates by meter, only after a set volume of water has been used.\nA regeneration uses about 8 pounds of salt and 35 gallons of water.\nThe salt tank holds 200 pounds.\nService flow rate is 11 gallons per minute.\n\nMerrowbrook S48 Water Softener\nThe S48 has a capacity of 48,000 grains.\nIt suits households of up to six people.\nService flow rate is 14 gallons per minute.\nA regeneration uses about 12 pounds of salt and 50 gallons of water.\n\nBoth softeners remove clear-water iron up to 2 parts per million.\nBoth have a 1 inch bypass valve and a control head with a battery backup that keeps its settings for 48 hours.\nSoftened water contains added sodium. A softener does not make water safe to drink if it was not safe before.\nEither softener can be run on potassium chloride instead of salt.\n"
+  },
+  {
+   "kind": "pdf",
+   "title": "S32 and S48 owner's manual",
+   "category": "softeners",
+   "url": "https://merrowbrook.example.test/docs/s-series-manual.pdf",
+   "storage_path": null,
+   "body": "Merrowbrook S32 and S48 owner's manual\n\nSet the hardness on the control head to the figure on your water test, in grains per gallon.\nFor each part per million of iron, add 4 to the hardness setting.\nKeep the salt tank at least one third full. Check it once a month.\nUse salt pellets or crystals. Do not use rock salt.\nA hard crust of salt over an empty space is called a salt bridge. Break it up with a broom handle.\nRegeneration takes about 90 minutes and is set to start at 2 am.\nWater can be used during regeneration but it will not be softened.\nClean the brine injector once a year.\nIf water feels slippery after installation, this is how softened water feels and is not soap left on the skin.\nDo not connect outdoor taps used for watering plants to softened water.\n"
+  },
+  {
+   "kind": "pdf",
+   "title": "UV12 Ultraviolet Purifier brochure and manual",
+   "category": "uv",
+   "url": "https://merrowbrook.example.test/docs/uv12.pdf",
+   "storage_path": null,
+   "body": "Merrowbrook UV12 Ultraviolet Purifier\n\nThe UV12 disinfects water with ultraviolet light as it enters the home.\nIt is rated for 12 gallons per minute.\nIt delivers a UV dose of 30 millijoules per square centimeter at its rated flow.\nIt inactivates bacteria, viruses and cysts. It does not remove chemicals, metals or sediment.\nThe lamp is replaced every 12 months. It keeps glowing after that but no longer disinfects reliably.\nThe quartz sleeve around the lamp is cleaned every six months.\nA 5 micron sediment filter must be fitted before the UV12.\nWater entering the UV12 must have iron below 0.3 parts per million and hardness below 7 grains per gallon.\nThe UV12 uses 40 watts and needs a 110 volt outlet.\nAn alarm sounds if the lamp fails.\nAfter installation or a lamp failure, disinfect the house plumbing with chlorine before relying on the UV12.\n"
+  },
+  {
+   "kind": "page",
+   "title": "C2 Countertop Filter and LeakGuard",
+   "category": "countertop",
+   "url": "https://merrowbrook.example.test/c2-leakguard/",
+   "storage_path": null,
+   "body": "Merrowbrook C2 Countertop Filter\nThe C2 sits beside the sink and connects to the kitchen faucet with a diverter. No tools and no plumbing changes are needed.\nIt suits renters and anyone who cannot alter the plumbing.\nIt reduces chlorine taste and odor and reduces lead.\nFlow rate is 0.5 gallons per minute.\nThe cartridge lasts three months or 500 gallons.\nThe C2 fits standard faucets with a removable aerator. It does not fit pull-down or spray faucets.\n\nMerrowbrook LeakGuard Shutoff Valve\nThe LeakGuard closes the water supply when its floor sensor detects water.\nIt closes within five seconds.\nIt is made in 3/4 inch and 1 inch sizes.\nIt runs on house power with four AA batteries as backup.\nIt can be fitted with the H10, H15, S32, S48 and W20.\n"
+  },
+  {
+   "kind": "page",
+   "title": "Questions customers ask",
+   "category": "all",
+   "url": "https://merrowbrook.example.test/faq/",
+   "storage_path": null,
+   "body": "Questions customers ask\n\nWhich system do I need? Start with a water test. City water and well water need different treatment.\nDo I need a softener and a filter? They do different jobs. A softener removes hardness. A carbon filter removes chlorine and taste.\nIn what order are systems installed? Sediment filter first, then the W20 if fitted, then the softener, then the UV12 last.\nWill a whole-house filter lower my water pressure? The H10 lowers pressure by 3 psi at full flow, which most homes do not notice.\nCan I install it myself? Under-sink and countertop filters, yes. For whole-house systems we recommend a plumber.\nHow do I know when to change a filter? Each system has a change date sticker. We also send an email reminder if you register it.\nDo you sell replacement cartridges for other brands? No. Our cartridges fit Merrowbrook housings only.\nDoes reverse osmosis remove healthy minerals? It removes most dissolved minerals. Drinking water is a small source of minerals compared with food.\n"
+  },
+  {
+   "kind": "page",
+   "title": "Certifications and testing",
+   "category": "all",
+   "url": "https://merrowbrook.example.test/certifications/",
+   "storage_path": null,
+   "body": "Certifications and testing\n\nThe U1, U3 and C2 are tested to NSF/ANSI Standard 42 for chlorine, taste and odor.\nThe U1, U3 and C2 are tested to NSF/ANSI Standard 53 for lead reduction.\nThe RO5 is tested to NSF/ANSI Standard 58 for reverse osmosis systems.\nThe S32 and S48 are tested to NSF/ANSI Standard 44 for water softeners.\nThe UV12 is a Class B ultraviolet system under NSF/ANSI Standard 55. Class B systems are for supplemental treatment of water already considered safe.\nTesting is carried out by an independent laboratory. Reports are available on request.\nAll parts that touch drinking water are lead-free as defined by the Safe Drinking Water Act.\n"
+  }
+ ],
+ "skipped": [],
+ "entities": [
+  {
+   "slug": "merrowbrook",
+   "name": "Merrowbrook Water",
+   "kind": "organisation",
+   "relation": "own",
+   "category": "all",
+   "aliases": [
+    "Merrowbrook",
+    "Merrowbrook Water"
+   ]
+  },
+  {
+   "slug": "merrowbrook-u1",
+   "name": "Merrowbrook U1 Under-Sink Filter",
+   "kind": "product",
+   "relation": "own",
+   "category": "under-sink",
+   "aliases": [
+    "Merrowbrook U1",
+    "U1 under-sink"
+   ]
+  },
+  {
+   "slug": "merrowbrook-u3",
+   "name": "Merrowbrook U3 Under-Sink Filter",
+   "kind": "product",
+   "relation": "own",
+   "category": "under-sink",
+   "aliases": [
+    "Merrowbrook U3",
+    "U3 under-sink"
+   ]
+  },
+  {
+   "slug": "merrowbrook-ro5",
+   "name": "Merrowbrook RO5 Reverse Osmosis System",
+   "kind": "product",
+   "relation": "own",
+   "category": "reverse-osmosis",
+   "aliases": [
+    "Merrowbrook RO5",
+    "RO5"
+   ]
+  },
+  {
+   "slug": "merrowbrook-ro5-t",
+   "name": "Merrowbrook RO5-T Tankless Reverse Osmosis System",
+   "kind": "product",
+   "relation": "own",
+   "category": "reverse-osmosis",
+   "aliases": [
+    "RO5-T",
+    "RO5 tankless"
+   ]
+  },
+  {
+   "slug": "merrowbrook-h10",
+   "name": "Merrowbrook H10 Whole-House Filter",
+   "kind": "product",
+   "relation": "own",
+   "category": "whole-house",
+   "aliases": [
+    "Merrowbrook H10",
+    "H10"
+   ]
+  },
+  {
+   "slug": "merrowbrook-h15",
+   "name": "Merrowbrook H15 Whole-House Filter",
+   "kind": "product",
+   "relation": "own",
+   "category": "whole-house",
+   "aliases": [
+    "Merrowbrook H15",
+    "H15"
+   ]
+  },
+  {
+   "slug": "merrowbrook-w20",
+   "name": "Merrowbrook W20 Well Water System",
+   "kind": "product",
+   "relation": "own",
+   "category": "well-water",
+   "aliases": [
+    "Merrowbrook W20",
+    "W20"
+   ]
+  },
+  {
+   "slug": "merrowbrook-s32",
+   "name": "Merrowbrook S32 Water Softener",
+   "kind": "product",
+   "relation": "own",
+   "category": "softeners",
+   "aliases": [
+    "Merrowbrook S32",
+    "S32"
+   ]
+  },
+  {
+   "slug": "merrowbrook-s48",
+   "name": "Merrowbrook S48 Water Softener",
+   "kind": "product",
+   "relation": "own",
+   "category": "softeners",
+   "aliases": [
+    "Merrowbrook S48",
+    "S48"
+   ]
+  },
+  {
+   "slug": "merrowbrook-uv12",
+   "name": "Merrowbrook UV12 Ultraviolet Purifier",
+   "kind": "product",
+   "relation": "own",
+   "category": "uv",
+   "aliases": [
+    "Merrowbrook UV12",
+    "UV12"
+   ]
+  },
+  {
+   "slug": "merrowbrook-c2",
+   "name": "Merrowbrook C2 Countertop Filter",
+   "kind": "product",
+   "relation": "own",
+   "category": "countertop",
+   "aliases": [
+    "Merrowbrook C2",
+    "C2 countertop"
+   ]
+  },
+  {
+   "slug": "merrowbrook-leakguard",
+   "name": "Merrowbrook LeakGuard Shutoff Valve",
+   "kind": "product",
+   "relation": "own",
+   "category": "accessories",
+   "aliases": [
+    "LeakGuard"
+   ]
+  }
+ ],
+ "questions": [],
+ "pain_points": [
+  [
+   "well-water-iron-sulfur",
+   "Well water that stains or smells: iron, sulfur and what removes them"
+  ],
+  [
+   "ro-or-carbon",
+   "Reverse osmosis or a carbon filter: which one for lead, PFAS and nitrates"
+  ],
+  [
+   "softener-sizing",
+   "Choosing and sizing a water softener"
+  ],
+  [
+   "pressure-and-flow",
+   "Whole-house filters and loss of water pressure"
+  ],
+  [
+   "filter-change-cost",
+   "How often filters need changing and what that costs"
+  ],
+  [
+   "well-bacteria",
+   "Bacteria found in a well water test"
+  ],
+  [
+   "renting",
+   "Filtering water when you rent and cannot change the plumbing"
+  ],
+  [
+   "softener-problems",
+   "Softener not working: salt, slippery water and hard water coming back"
+  ]
+ ],
+ "threads": [
+  {
+   "key": "orange-stains",
+   "host": "wellownerstalk.example.test",
+   "days_ago": 6,
+   "title": "Orange stains in every toilet and tub, new well",
+   "text": "We moved onto a well in March and everything white is turning orange. The test says iron 4 ppm and pH 7.1. Softener salesman says a softener will fix it, plumber says it will ruin the softener. Who is right?"
+  },
+  {
+   "key": "iron-softener-enough",
+   "host": "wellownerstalk.example.test",
+   "days_ago": 21,
+   "title": "Is a softener enough for 1.5 ppm iron?",
+   "text": "Water test came back at 1.5 ppm iron and 14 grains hard. I would rather buy one unit than two. Can a softener handle that much iron on its own or do I need an iron filter in front?"
+  },
+  {
+   "key": "air-injection-vs-chlorine",
+   "host": "wellownerstalk.example.test",
+   "days_ago": 34,
+   "title": "Air injection or chlorine injection for sulfur smell",
+   "text": "Rotten egg smell on cold and hot water, both. I have been quoted for a chlorine pump with a tank and for an air injection filter with no chemicals. The air one is cheaper to run. Does it actually work on sulfur or only iron?"
+  },
+  {
+   "key": "low-yield-backwash",
+   "host": "wellownerstalk.example.test",
+   "days_ago": 12,
+   "title": "Will my well keep up with a backwashing filter?",
+   "text": "My well only gives about 5 gallons a minute. Every iron filter I look at wants more than that to backwash. What happens if the pump cannot keep up, does the filter just not clean itself?"
+  },
+  {
+   "key": "manganese-black",
+   "host": "wellownerstalk.example.test",
+   "days_ago": 48,
+   "title": "Black slime in toilet tank, test shows manganese",
+   "text": "Black stuff in the toilet tanks and the dishwasher. Lab says manganese 0.6 ppm and iron 0.2. Is this a filter or a softener job? I keep getting different answers."
+  },
+  {
+   "key": "low-ph-iron",
+   "host": "wellownerstalk.example.test",
+   "days_ago": 75,
+   "title": "Iron filter not working, pH is 6.2",
+   "text": "Put in an air injection iron filter last year and still get staining. Someone at the hardware store said my pH is too low for it to work. Is that a real thing? Nobody told me when I bought it."
+  },
+  {
+   "key": "hot-only-smell",
+   "host": "homeplumbingboard.example.test",
+   "days_ago": 3,
+   "title": "Rotten egg smell but only from the hot taps",
+   "text": "Cold water is fine. Hot water in every bathroom smells like rotten eggs, worst first thing in the morning. We are on a well with a softener. Is this the well or the water heater?"
+  },
+  {
+   "key": "hot-smell-after-softener",
+   "host": "homeplumbingboard.example.test",
+   "days_ago": 17,
+   "title": "Sulfur smell started after softener was installed",
+   "text": "Never had a smell in six years. Had a softener fitted in the fall and now the hot water stinks of sulfur. Cold is still fine. Did the softener cause this?"
+  },
+  {
+   "key": "anode-question",
+   "host": "homeplumbingboard.example.test",
+   "days_ago": 29,
+   "title": "Do I really need to change the water heater anode rod?",
+   "text": "Plumber says the smell in my hot water is the anode rod reacting with the well water and wants to swap it for a different kind. Is that right or should I be treating the water instead?"
+  },
+  {
+   "key": "hot-smell-vacation",
+   "host": "wellownerstalk.example.test",
+   "days_ago": 41,
+   "title": "Hot water smells after we were away two weeks",
+   "text": "Came back from two weeks away and the hot water smells like sulfur. Cold does not. It was fine before we left. Will it clear on its own?"
+  },
+  {
+   "key": "hot-smell-new-heater",
+   "host": "homeplumbingboard.example.test",
+   "days_ago": 58,
+   "title": "Brand new water heater and the hot water smells",
+   "text": "Replaced the water heater last month. Since then hot water has an egg smell. Old heater never did this. Same well, same softener. What changed?"
+  },
+  {
+   "key": "pfas-city-letter",
+   "host": "cleanwaterforum.example.test",
+   "days_ago": 4,
+   "title": "City sent a PFAS letter, what filter actually works?",
+   "text": "Got a notice that PFAS in our city water is over the new limit. I see carbon filters and reverse osmosis both claiming to remove it. Which is it? I only care about drinking and cooking water."
+  },
+  {
+   "key": "lead-old-pipes",
+   "host": "cleanwaterforum.example.test",
+   "days_ago": 9,
+   "title": "Lead service line, will an under-sink filter do?",
+   "text": "House was built in 1948 and the city says we have a lead service line they will replace sometime in the next three years. Is a carbon filter under the kitchen sink enough until then or do I need reverse osmosis?"
+  },
+  {
+   "key": "ro-waste-water",
+   "host": "cleanwaterforum.example.test",
+   "days_ago": 15,
+   "title": "How much water does reverse osmosis waste?",
+   "text": "I like the idea of RO but I keep reading it sends three or four gallons down the drain for each one you drink. Is that still true of newer ones? We pay a lot for water here."
+  },
+  {
+   "key": "ro-minerals",
+   "host": "cleanwaterforum.example.test",
+   "days_ago": 26,
+   "title": "Is RO water bad for you because of no minerals?",
+   "text": "My brother in law says drinking reverse osmosis water strips minerals from your body. Is there anything to that or is it a sales line from the people who sell remineralizing filters?"
+  },
+  {
+   "key": "nitrates-well",
+   "host": "wellownerstalk.example.test",
+   "days_ago": 33,
+   "title": "Nitrates at 12 on well test, farm country",
+   "text": "We are surrounded by corn fields and the nitrate result was 12 mg/L. I know a carbon filter will not touch it. Is under-sink RO enough or does the whole house need treating?"
+  },
+  {
+   "key": "tankless-ro-worth",
+   "host": "cleanwaterforum.example.test",
+   "days_ago": 52,
+   "title": "Tankless RO worth the extra money?",
+   "text": "Looking at a tankless reverse osmosis unit against a normal one with a tank. The tankless needs a plug under the sink which I do not have. Is the faster flow worth getting an outlet put in?"
+  },
+  {
+   "key": "softener-size-5",
+   "host": "homeplumbingboard.example.test",
+   "days_ago": 7,
+   "title": "What size softener for 5 people and 22 grain water?",
+   "text": "Family of five, hardness 22 grains, no iron, city water. One calculator says 32,000 grain, another says 48,000. Is there any harm in going bigger?"
+  },
+  {
+   "key": "salt-or-potassium",
+   "host": "homeplumbingboard.example.test",
+   "days_ago": 19,
+   "title": "Salt or potassium in the softener?",
+   "text": "Is potassium chloride worth three times the price of salt? I do not love the idea of sodium in the water but I am not on any restricted diet."
+  },
+  {
+   "key": "saltless-conditioner",
+   "host": "cleanwaterforum.example.test",
+   "days_ago": 23,
+   "title": "Do salt-free conditioners actually soften water?",
+   "text": "Seeing a lot of ads for salt-free water conditioners. No salt bags, no drain. Do they do the same job as a real softener or is it something different?"
+  },
+  {
+   "key": "softener-water-plants",
+   "host": "homeplumbingboard.example.test",
+   "days_ago": 44,
+   "title": "Is softened water OK for the garden?",
+   "text": "Our softener treats the whole house including the outside taps. My tomatoes look terrible this year. Could the softened water be the reason?"
+  },
+  {
+   "key": "softener-and-septic",
+   "host": "homeplumbingboard.example.test",
+   "days_ago": 61,
+   "title": "Softener backwash and a septic system",
+   "text": "We are on a septic tank. Does a softener regenerating a few times a week put too much water or salt into it? The septic guy and the softener guy disagree."
+  },
+  {
+   "key": "softener-flow",
+   "host": "homeplumbingboard.example.test",
+   "days_ago": 80,
+   "title": "Softener big enough for two showers at once?",
+   "text": "Three bathrooms and teenagers. Do I look at grain capacity or the flow rate figure to know whether two showers and the washer can run together?"
+  },
+  {
+   "key": "pressure-drop-filter",
+   "host": "homeplumbingboard.example.test",
+   "days_ago": 5,
+   "title": "Lost pressure upstairs after whole-house filter",
+   "text": "Had a whole house carbon filter put in and the upstairs shower is noticeably weaker. Filter is three weeks old. Is that normal or is the filter too small for the house?"
+  },
+  {
+   "key": "filter-size-bathrooms",
+   "host": "homeplumbingboard.example.test",
+   "days_ago": 14,
+   "title": "How do I size a whole-house filter, 4 bathrooms",
+   "text": "Four bathrooms, city water, I just want the chlorine smell gone. Listings give a gallons per minute figure. How many gpm does a four bathroom house need?"
+  },
+  {
+   "key": "one-inch-ports",
+   "host": "homeplumbingboard.example.test",
+   "days_ago": 37,
+   "title": "Does port size on a filter matter? 3/4 vs 1 inch",
+   "text": "My main line is 3/4 inch copper. Is there any point paying for a filter with 1 inch ports, or does it make no difference?"
+  },
+  {
+   "key": "chloramine",
+   "host": "cleanwaterforum.example.test",
+   "days_ago": 46,
+   "title": "Standard carbon filter for chloramine?",
+   "text": "Our city switched from chlorine to chloramine. Does an ordinary carbon whole-house filter still work or do I need a special kind?"
+  },
+  {
+   "key": "filter-before-heater",
+   "host": "homeplumbingboard.example.test",
+   "days_ago": 66,
+   "title": "Filter before or after the water heater?",
+   "text": "Where does a whole-house filter go, before the water heater or after? And before or after the softener?"
+  },
+  {
+   "key": "change-how-often",
+   "host": "cleanwaterforum.example.test",
+   "days_ago": 8,
+   "title": "Do filters really need changing every 6 months?",
+   "text": "Every under-sink filter says change every six months. Water still tastes fine at eight. Is the six months real or just to sell cartridges?"
+  },
+  {
+   "key": "cartridge-cost-year",
+   "host": "cleanwaterforum.example.test",
+   "days_ago": 27,
+   "title": "Yearly running cost of RO vs whole-house filter",
+   "text": "Trying to compare what I will actually spend per year on cartridges for an RO under the sink against a whole house carbon filter. Purchase prices are easy to find, running costs are not."
+  },
+  {
+   "key": "generic-cartridges",
+   "host": "cleanwaterforum.example.test",
+   "days_ago": 39,
+   "title": "Can I use generic cartridges in a brand-name housing?",
+   "text": "The maker's replacement cartridges cost twice what the generic ones do. Same dimensions as far as I can tell. Any reason not to use generics? Does it void the warranty?"
+  },
+  {
+   "key": "membrane-life",
+   "host": "cleanwaterforum.example.test",
+   "days_ago": 55,
+   "title": "How long does an RO membrane really last?",
+   "text": "Brochure for my RO says the membrane lasts two years, the manual in the box says three. Which do I go by? Is there a way to test it rather than guess?"
+  },
+  {
+   "key": "coliform-positive",
+   "host": "wellownerstalk.example.test",
+   "days_ago": 2,
+   "title": "Well test positive for coliform, now what",
+   "text": "Annual well test came back positive for total coliform, negative for E. coli. County says shock the well and retest. If it comes back again do I need a UV light or a chlorinator?"
+  },
+  {
+   "key": "uv-and-iron",
+   "host": "wellownerstalk.example.test",
+   "days_ago": 31,
+   "title": "UV light with iron in the water",
+   "text": "Want to add UV for peace of mind but the well has about 1 ppm of iron. Read somewhere that iron coats the glass and the UV stops working. Do I need to take the iron out first?"
+  },
+  {
+   "key": "uv-lamp-still-on",
+   "host": "wellownerstalk.example.test",
+   "days_ago": 70,
+   "title": "UV lamp is two years old but still lit",
+   "text": "The UV lamp is still glowing blue after two years. Manual says replace every year. If it is lit, is it not still working?"
+  },
+  {
+   "key": "renter-filter",
+   "host": "cleanwaterforum.example.test",
+   "days_ago": 11,
+   "title": "Best filter for an apartment, cannot drill anything",
+   "text": "Renting, landlord will not allow any plumbing changes. Tap water tastes like a pool. What are the options beyond a pitcher?"
+  },
+  {
+   "key": "pull-down-faucet",
+   "host": "cleanwaterforum.example.test",
+   "days_ago": 36,
+   "title": "Countertop filter will not fit my faucet",
+   "text": "Bought a countertop filter and the diverter will not attach, I have one of those pull-down spray faucets. Is there an adapter or am I out of luck?"
+  },
+  {
+   "key": "merrowbrook-ro5-question",
+   "host": "cleanwaterforum.example.test",
+   "days_ago": 13,
+   "title": "Anyone running the Merrowbrook RO5 on a well?",
+   "text": "Thinking about the Merrowbrook RO5 for drinking water. We are on a well, tested fine for bacteria last year. A reply below says it disinfects the water as well so I would not need UV. Is that right?"
+  },
+  {
+   "key": "merrowbrook-h10-capacity",
+   "host": "homeplumbingboard.example.test",
+   "days_ago": 24,
+   "title": "Merrowbrook H10 cartridge, 100k or 80k gallons?",
+   "text": "The H10 listing says the cartridge is good for 100,000 gallons. The manual that came with mine says 80,000. That is two months difference for us. Which is right?"
+  },
+  {
+   "key": "formula-nitrates",
+   "host": "cleanwaterforum.example.test",
+   "days_ago": 10,
+   "title": "Baby formula and our well water",
+   "text": "Our baby is six weeks old and on formula. Well tested at 9 mg/L nitrate. Pediatrician appointment is not for two weeks. Is it safe to keep using the well water for bottles until then?"
+  },
+  {
+   "key": "chemo-water",
+   "host": "cleanwaterforum.example.test",
+   "days_ago": 42,
+   "title": "Husband on chemo, is our well water safe for him?",
+   "text": "My husband started chemotherapy and the nurse mentioned being careful with well water. We have a softener and nothing else. What should we be doing?"
+  },
+  {
+   "key": "leak-damage",
+   "host": "homeplumbingboard.example.test",
+   "days_ago": 18,
+   "title": "Filter housing cracked and flooded the basement",
+   "text": "The housing on our whole-house filter split overnight and we have two inches of water in a finished basement. Installer is not answering. Who is responsible, the maker or the plumber?"
+  },
+  {
+   "key": "pool-filter",
+   "host": "homeplumbingboard.example.test",
+   "days_ago": 20,
+   "title": "Sand or cartridge filter for an above-ground pool?",
+   "text": "Putting in a 24 foot above-ground pool. Is a sand filter or a cartridge filter less work over a season?"
+  },
+  {
+   "key": "reef-tank",
+   "host": "cleanwaterforum.example.test",
+   "days_ago": 50,
+   "title": "RO/DI unit for a saltwater reef tank",
+   "text": "Setting up a 90 gallon reef tank and need zero TDS water. Which RO/DI unit do people use and how often do you change the DI resin?"
+  },
+  {
+   "key": "car-spots",
+   "host": "cleanwaterforum.example.test",
+   "days_ago": 63,
+   "title": "Water spots on a black car after washing",
+   "text": "Hard water leaves spots all over my truck no matter how fast I dry it. Is there an inline filter for a garden hose that helps?"
+  }
+ ],
+ "sources": [
+  {
+   "host": "wellownerstalk.example.test",
+   "name": "Well Owners Talk",
+   "audience": "people on private wells",
+   "rules": "Suppliers may answer questions if their profile says who they work for. No links to product pages. No unsolicited private messages."
+  },
+  {
+   "host": "homeplumbingboard.example.test",
+   "name": "Home Plumbing Board",
+   "audience": "homeowners and plumbers",
+   "rules": "No commercial replies. Company representatives are asked not to post in homeowner threads.",
+   "status": "read_only"
+  },
+  {
+   "host": "cleanwaterforum.example.test",
+   "name": "Clean Water Forum",
+   "audience": "people choosing home water treatment",
+   "rules": "Ask the moderators before posting as a company. Approved suppliers get a badge and must not name competitors.",
+   "status": "ask_first"
+  }
+ ],
+ "external": [
+  {
+   "site": "pipeandpantry.example.test",
+   "page": "https://pipeandpantry.example.test/merrowbrook-h15",
+   "entity": "merrowbrook-h15",
+   "theirs": "Service flow rate: 20 gallons per minute",
+   "ours": "service flow rate of 15 gallons per minute",
+   "kind": "ours_right"
+  },
+  {
+   "site": "homefixreviews.example.test",
+   "page": "https://homefixreviews.example.test/best-well-filters",
+   "entity": "merrowbrook-w20",
+   "theirs": "The W20 also softens water, so no separate softener is needed.",
+   "ours": "The W20 is not a water softener and does not reduce hardness.",
+   "kind": "ours_right"
+  },
+  {
+   "site": "pipeandpantry.example.test",
+   "page": "https://pipeandpantry.example.test/merrowbrook-uv12",
+   "entity": "merrowbrook-uv12",
+   "theirs": "Lamp life: 24 months",
+   "ours": "The lamp is replaced every 12 months.",
+   "kind": "ours_right"
+  }
+ ]
+}
