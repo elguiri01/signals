@@ -28,48 +28,7 @@ Reply with a JSON array of strings and nothing else. Give {n} searches."""
 
 
 def main():
-    a = sys.argv[1:]
-    if len(a) < 2:
-        sys.exit(__doc__)
-    c = db.connect(); out_dir = pathlib.Path(a[1])
-    t = c.execute("select id, name, describes, region from tenant where slug=%s", (a[0],)).fetchone()
-    if not t:
-        sys.exit("no company with that short name")
-    tid, company, describes, region = t
-    themes = c.execute("select id, slug, name from pain_point where tenant_id=%s and status<>'rejected' and merged_into is null order by name", (tid,)).fetchall()
-    pts = c.execute("""select p.pain, p.pain_point_id, coalesce(par.name, split_part(e.name, ' ', 1)) from product_point p join entity e on e.id=p.entity_id
-                       left join entity par on par.id=e.parent_id where p.tenant_id=%s and p.status<>'rejected'""", (tid,)).fetchall()
-    groups = []
-    for pid, slug, name in themes:
-        mine = sorted({p[0] for p in pts if p[1] == pid})
-        groups.append((slug, name, mine, max(5, min(14, 4 + len(mine) // 5))))
-    loose = collections.defaultdict(set)
-    for pain, pid, fam in pts:
-        if pid is None:
-            loose[fam].add(pain)
-    rest = sorted(x for v in loose.values() for x in v)
-    for i in range(0, len(rest), 45):
-        groups.append(("other-%d" % (i // 45 + 1), "Other problems customers describe", rest[i:i + 45], 12))
-    print("%d pain points, %d problems matched to products (%d fit no pain point); %d groups, estimate $%.2f" % (len(themes), len(pts), len(rest), len(groups), len(groups) * 0.01))
-    if "--confirm" not in a:
-        print("nothing written: add --confirm"); return
-    import orchestrator as orc
-    out, spent, problems, seen = [], 0.0, [], set()
-    for slug, name, pains, n in groups:
-        body = "COMPANY: %s, %s\n\nPROBLEM AREA: %s\n\nPROBLEMS AS CUSTOMERS PUT THEM\n%s" % (company, describes, name, "\n".join("- " + p for p in pains[:60]) or "- (none matched to a product yet; work from the problem area)")
-        try:
-            txt, cost = orc.call_claude(body, model=MODEL, system=SYSTEM.format(region=region, n=n), max_tokens=900); spent += cost or 0
-            qs = json.loads(re.search(r"\[.*\]", txt, re.S).group(0))
-        except Exception as e:
-            problems.append("%s: %s" % (slug, type(e).__name__)); continue
-        for q in qs:
-            q = re.sub(r"\s+", " ", str(q)).strip().strip('"')
-            k = " ".join(sorted(set(re.findall(r"[a-z]{4,}", q.lower()))))
-            if 3 <= len(q.split()) <= 14 and k not in seen and company.lower() not in q.lower():
-                seen.add(k); out.append({"q": q, "theme": slug, "area": name, "from_problems": len(pains)})
-    (out_dir / "pain-queries.json").write_text(json.dumps({"note": "Written by ~/signals/tools/pain_queries.py from the pain points and the customer problems matched to products. Rebuilt whenever those change.", "queries": out}, indent=1, ensure_ascii=False))
-    c.execute("insert into job_run (tenant_id, step, n, spent_usd, problems) values (%s,'tracker.pain_queries',%s,%s,%s)", (tid, len(out), round(spent, 4), json.dumps(problems))); c.commit()
-    print("PAIN QUERIES: %d searches from %d groups, spent $%.2f, problems %s" % (len(out), len(groups), spent, problems or "none"))
+    sys.exit("This is now a job. Run:  python3 tools/jobs.py run COMPANY tracker.pain_queries\nThe searches are kept in the search_query table. This file keeps the prompt the job uses.")
 
 
 if __name__ == "__main__":

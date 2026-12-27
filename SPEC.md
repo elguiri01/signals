@@ -343,3 +343,42 @@ accept a fact whose check failed; a person confirming or correcting it overrides
 touched. App: Unverified facts has the filter "Our check found a problem" and shows the reason on the row.
 The first design failed about a third of facts, mostly for being filed against a parent product; see the prompt for
 what was changed. Cost about 0.15 cents a fact.
+
+## Jobs, spend and the tracker's tables (27 December 2026)
+
+Migration `20261228140000_jobs_and_tracker.sql`. Two foundations, built together because the second runs on the first.
+
+**The queue** (`tools/jobs.py`, cron every minute: `jobs.py work`). A `job` is a row: queued, running, done, failed or
+cancelled, with attempts, an error and a summary. A step that raises is tried again after 5, 30 and 120 minutes, three
+tries by default, then marked failed, shown on the System page and sent to the operator once. A running job beats
+every minute; none for 30 minutes means the worker died and the job is queued again. Jobs sharing a `chain` run one at
+a time in order, and a failed step does not stop the rest. One job per company at a time, three in all.
+`job_schedule` holds named lists of steps with hours (UTC) and an optional weekday; `jobs.py schedules COMPANY` creates
+the standard three: daily (on), follow (on), weekly searches (off until agreed, about $1.60 a run).
+
+**Spend.** `ctx.spend` writes one row to `spend` per paid call, on its own connection, the moment the call returns, so
+it survives the job. `job_run` remains the older tools' end-of-run record. The two never hold the same money and the
+view `cost_line` reads both. A company's spend through the queue is capped per day (`tracker_state.config.daily_cap_usd`,
+default 6): past it a job fails without spending. Set-up work started by hand does not count towards that cap.
+
+**Provider tasks.** A search handed to DataForSEO is a row in `provider_task`, committed before we wait. Any later run
+collects whatever is still outstanding first. Reading a finished task is free (measured: balance unchanged). Tested by
+killing a run after it had paid: the next run posted nothing, fetched all 16 results, and the spend is recorded once.
+A search using `site:` is billed at about three times a plain one; the estimate knows this.
+
+**The tracker** (`tools/forum.py`, `forum_rules.py`, `forum_reddit.py`; each step is a job kind `tracker.*`). The
+client folder, its file database, its three settings files and the copy step are gone. Per company: `thread` holds
+every conversation found, with what was read, sorted, extracted and screened; `tracker_state.config` is the settings;
+`tracker_source` the register of places; `search_query` the kept searches (questions and pain-point searches);
+`search_run` and `thread_hit` every search and what it found; `tracker_alert` and `tracker_digest`; `forum_rules` each
+forum's rules, shared by all companies. Marks and rules were already here: a mark or a rule decision now bumps
+`tracker_state.learned_version` by trigger, and the screen reads again. `tracker.refresh` rebuilds the list and the
+"How the list is made" snapshot. On cutover the rebuilt list matched the old one on all 699 conversations, field for
+field. `forum_import.py DIR` is the one-off that brought the folder across.
+
+**App.** System has a tab "Jobs and spend": failures with Try again, schedules with Run now, spend by day and by step,
+the last 60 jobs. Forum list, Marked not relevant: rules the review proposes, with accept and reject (`decide_rule`).
+
+**Not moved yet.** Reading documents, the fact check, the context build, external sources, uploads and support still
+run as their own scripts and cron lines and write `job_run`. `context.build` and `truth.verify` can be queued as jobs.
+The old page at signals.galenahall.co.uk is no longer updated; its worker and DNS record are still there.

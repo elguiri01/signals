@@ -777,7 +777,21 @@
       [["todo", "To look at", ""], ["replied", "Replied", "replied"], ["notrel", "Marked not relevant", "not-relevant"], ["dropped", "Filtered out by us", "filtered-out"]].forEach(function (t) { var b = el("button", "subtab", t[1]), n = el("span", "count", ""); b.type = "button"; b.appendChild(n); b.n = n; b.addEventListener("click", function () { cur = t[0]; shown = 40; setRoute("forum-list", t[2]); draw(); }); tabs4[t[0]] = b; subs.appendChild(b); });
       selT.setAttribute("aria-label", "Pain point"); selS.setAttribute("aria-label", "Order"); [["rel", "Most worth a look first"], ["new", "Newest first"]].forEach(function (o) { var x = document.createElement("option"); x.value = o[0]; x.textContent = o[1]; selS.appendChild(x); });
       find.type = "search"; find.placeholder = "Search the list"; find.setAttribute("aria-label", "Search the list"); openOnly.type = "checkbox"; openOnly.checked = true; ol.appendChild(openOnly); ol.appendChild(document.createTextNode(" Still open only"));
-      tools.appendChild(selT); tools.appendChild(selS); tools.appendChild(find); tools.appendChild(ol); pane.appendChild(subs); pane.appendChild(tools); pane.appendChild(list); list.appendChild(el("p", "empty", "Loading\u2026"));
+      var ruleBox = el("div", "rulebox"); ruleBox.hidden = true;
+      tools.appendChild(selT); tools.appendChild(selS); tools.appendChild(find); tools.appendChild(ol); pane.appendChild(subs); pane.appendChild(tools); pane.appendChild(ruleBox); pane.appendChild(list);
+      function loadRules() {
+        authed(function (tk) { return call("/rest/v1/relevance_rule?select=id,kind,value,why,marks_behind,would_remove,would_remove_commented&" + T + "&status=eq.proposed&order=created_at", null, tk); }).then(function (r) {
+          ruleBox.textContent = ""; var rs = r.ok && Array.isArray(r.data) ? r.data : []; ruleBox.dataset.n = rs.length; ruleBox.hidden = !rs.length || cur !== "notrel"; if (!rs.length) return;
+          ruleBox.appendChild(el("h3", null, "Rules we suggest from what you marked")); ruleBox.appendChild(el("p", "hint", "Each rule comes from several conversations you marked not relevant. Nothing is filtered by a rule until you accept it."));
+          rs.forEach(function (x) {
+            var k = el("div", "fthread"), acts = el("div", "facts"), msg = el("span", "note"), KIND2 = { community: "Leave out everything from " + x.value, pattern: "Leave out conversations that mention \u201c" + x.value + "\u201d", guidance: x.value };
+            k.appendChild(el("p", "fq", KIND2[x.kind] || x.value)); k.appendChild(el("p", "fpain", x.why + " Based on " + x.marks_behind + " of your marks." + (x.kind !== "guidance" ? " It would remove " + x.would_remove + " conversations from the list" + (x.would_remove_commented ? ", " + x.would_remove_commented + " of them ones you replied to." : ".") : "")));
+            if (canVerify()) [["Accept this rule", true], ["No, do not use it", false]].forEach(function (b) { var bt = el("button", b[1] ? "btn small" : "linkish", b[0]); bt.type = "button"; bt.addEventListener("click", function () { k.classList.add("busy"); authed(function (tk) { return call("/rest/v1/rpc/decide_rule", { method: "POST", body: { p_rule: x.id, p_accept: b[1] } }, tk); }).then(function (z) { k.classList.remove("busy"); if (!z.ok) { msg.textContent = fail(z, "That was not allowed"); msg.className = "note bad"; return; } loadRules(); }); }); acts.appendChild(bt); });
+            acts.appendChild(msg); k.appendChild(acts); ruleBox.appendChild(k);
+          });
+        }).catch(function () {});
+      }
+      loadRules(); list.appendChild(el("p", "empty", "Loading\u2026"));
       [selT, selS, openOnly].forEach(function (x) { x.addEventListener("change", function () { shown = 40; draw(); }); }); find.addEventListener("input", function () { shown = 40; draw(); });
       function bucket(r) { return r.mark === "commented" ? "replied" : r.mark === "not_relevant" ? "notrel" : r.verdict === "drop" && r.mark !== "relevant" ? "dropped" : "todo"; }
       function rules(place) {
@@ -813,7 +827,7 @@
             ok.addEventListener("click", function () { save("not_relevant", sel.value, note.value.trim()); }); no.addEventListener("click", draw); acts.appendChild(sel); acts.appendChild(note); acts.appendChild(ok); acts.appendChild(no); acts.appendChild(msg); }); }
         acts.appendChild(msg); k.appendChild(acts); return k;
       }
-      function draw() {
+      function draw() { ruleBox.hidden = cur !== "notrel" || !Number(ruleBox.dataset.n);
         if (!rows) return; var q = find.value.trim().toLowerCase(), th = selT.value, n = { todo: 0, replied: 0, notrel: 0, dropped: 0 };
         var pool = rows.filter(function (r) { return (!openOnly.checked || !r.closed) && (!th || (th === "-" ? !r.theme_slug : r.theme_slug === th)) && (!q || (r.title + " " + r.question + " " + r.pain + " " + r.place).toLowerCase().indexOf(q) >= 0); });
         pool.forEach(function (r) { n[bucket(r)]++; }); Object.keys(tabs4).forEach(function (k2) { tabs4[k2].classList.toggle("on", k2 === cur); tabs4[k2].n.textContent = n[k2]; });
@@ -1241,7 +1255,8 @@
       "why": [
        "You find the conversations where a helpful reply from your team puts your expertise in front of people with exactly the problem you solve.",
        "You spend minutes, not hours: the searching, reading and filtering are done, and each conversation says why it is worth a look.",
-       "Each forum's posting rules are one click away, so your team replies in a way the forum welcomes."
+       "Each forum's posting rules are one click away, so your team replies in a way the forum welcomes.",
+       "The list learns from your marks, so the same kind of irrelevant conversation stops coming back."
       ],
       "intro": "A list of conversations on forums and Reddit where someone is asking about a problem your products address and a person at your company could add something useful.",
       "steps": [
@@ -1255,7 +1270,8 @@
       "notes": [
        "We never post anything, and nobody at your agency can mark a conversation as replied to. Only someone at your company replies.",
        "Be useful first. A reply that answers the question earns more trust than one that mentions a product.",
-       "Closed or quiet conversations are hidden unless you untick Still open only."
+       "Closed or quiet conversations are hidden unless you untick Still open only.",
+       "When you have marked a few conversations not relevant, we look for what they have in common and suggest a rule, for example leaving out one forum. Suggested rules appear at the top of Marked not relevant. Nothing is filtered by a rule until you accept it, and you can say no."
       ]
      },
      {
@@ -1280,7 +1296,8 @@
       "notes": [
        "The numbers are from the last daily scan, shown at the top.",
        "We never post anything. The list shows where a person at your company could usefully reply.",
-       "If a name, a pain point or a community is missing, tell your agency or use the help box below."
+       "If a name, a pain point or a community is missing, tell your agency or use the help box below.",
+       "The list is refreshed every morning. New conversations come from the forums' own feeds and from Reddit each day. The full set of searches is run when you or your agency ask for it."
       ]
      },
      {
@@ -1363,12 +1380,38 @@
     function systemPage() {
       var dt = function (t) { return t ? new Date(t).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""; };
       function rpc(fn, args) { return authed(function (tk) { return call("/rest/v1/rpc/" + fn, { method: "POST", body: args }, tk); }); }
-      $("page-title").textContent = "System: support tickets"; pane.appendChild(el("p", "lead", "Support tickets from every company. A ticket is open when the automatic answer did not settle the question and a person is needed."));
-      var subs = el("div", "subtabs"), list = el("div"), tabs3 = {}, cur = ({ answered: "answered", resolved: "resolved", closed: "closed" })[route().sub] || "open";
-      [["open", "Open"], ["answered", "Answered automatically"], ["resolved", "Settled by the asker"], ["closed", "Closed"]].forEach(function (t) { var b = el("button", "subtab", t[1]), n = el("span", "count", ""); b.type = "button"; b.appendChild(n); b.addEventListener("click", function () { show(t[0]); }); tabs3[t[0]] = { b: b, n: n }; subs.appendChild(b); });
+      $("page-title").textContent = "System"; pane.appendChild(el("p", "lead", "For the people who run VeroContext: support tickets from every company, and the background work with what it cost."));
+      var subs = el("div", "subtabs"), list = el("div"), tabs3 = {}, cur = ({ answered: "answered", resolved: "resolved", closed: "closed", jobs: "jobs" })[route().sub] || "open";
+      [["open", "Open tickets"], ["answered", "Answered automatically"], ["resolved", "Settled by the asker"], ["closed", "Closed"], ["jobs", "Jobs and spend"]].forEach(function (t) { var b = el("button", "subtab", t[1]), n = el("span", "count", ""); b.type = "button"; b.appendChild(n); b.addEventListener("click", function () { show(t[0]); }); tabs3[t[0]] = { b: b, n: n }; subs.appendChild(b); });
       pane.appendChild(subs); pane.appendChild(list);
-      function counts3() { rpc("support_counts", {}).then(function (r) { var d = r.ok && r.data || {}; Object.keys(tabs3).forEach(function (k) { tabs3[k].n.textContent = Number(d[k]) ? d[k] : ""; }); }); }
-      function show(k, quiet) { cur = k; Object.keys(tabs3).forEach(function (x) { tabs3[x].b.classList.toggle("on", x === k); }); if (!quiet) setRoute("system", k === "open" ? "" : k); load(); }
+      function counts3() { rpc("support_counts", {}).then(function (r) { var d = r.ok && r.data || {}; Object.keys(tabs3).forEach(function (k) { if (k !== "jobs") tabs3[k].n.textContent = Number(d[k]) ? d[k] : ""; }); }); }
+      function jobs() {
+        var mine = cur; counts3(); list.textContent = ""; list.appendChild(el("p", "empty", "Loading\u2026"));
+        rpc("system_status", {}).then(function (r) {
+          if (mine !== cur || !list.isConnected) return; list.textContent = "";
+          if (!r.ok || !r.data) { list.appendChild(el("p", "empty", fail(r, "The job list could not be loaded."))); return; }
+          var d = r.data, n = d.counts || {}, usd = function (x) { return "$" + Number(x || 0).toFixed(2); };
+          tabs3.jobs.n.textContent = Number(n.failed_7d) ? n.failed_7d : "";
+          var HR = function (hs, wd) { return (wd == null ? "Every day" : ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"][wd]) + " at " + (hs || []).map(function (h) { return (h < 10 ? "0" : "") + h + ":00"; }).join(", ") + " UTC"; };
+          var sum = el("div", "jsum");
+          [[n.failed_7d || 0, "failed in the last 7 days", n.failed_7d ? "bad" : ""], [n.running || 0, "running now", ""], [n.queued || 0, "waiting to run", ""], [n.done_24h || 0, "finished in the last 24 hours", ""], [usd(d.month_usd), "spent this month, every company", ""],
+           [d.waiting_on_provider || 0, (d.waiting_on_provider === 1 ? "search" : "searches") + " paid for and not yet fetched" + (d.oldest_waiting ? ", oldest " + dt(d.oldest_waiting) : ""), ""], [d.unread_documents || 0, "documents waiting more than a day to be read", d.unread_documents ? "bad" : ""]].forEach(function (x) {
+            var b = el("div", "jstat " + x[2]); b.appendChild(el("b", null, String(x[0]))); b.appendChild(el("span", null, x[1])); sum.appendChild(b); });
+          list.appendChild(sum);
+          function table(title, heads, rows2, empty) {
+            list.appendChild(el("h3", "jh", title)); if (!rows2.length) { list.appendChild(el("p", "empty", empty)); return; }
+            var wrap = el("div", "jwrap"), t = el("table", "jtable"), tr = el("tr"); heads.forEach(function (h) { tr.appendChild(el("th", null, h)); }); t.appendChild(tr);
+            rows2.forEach(function (cells) { var r2 = el("tr"); cells.forEach(function (x) { var td = el("td"); if (x && x.nodeType) td.appendChild(x); else td.textContent = x == null ? "" : String(x); r2.appendChild(td); }); t.appendChild(r2); }); wrap.appendChild(t); list.appendChild(wrap);
+          }
+          function btn(label, args) { var b = el("button", "btn small", label); b.type = "button"; b.addEventListener("click", function () { b.disabled = true; rpc("system_run", args).then(function (x) { if (!x.ok) { b.disabled = false; b.textContent = fail(x, "Not allowed"); return; } jobs(); }); }); return b; }
+          table("Failed, and not being tried again", ["Job", "Company", "What", "Tries", "Why it failed", "When", ""], (d.failed || []).map(function (j) { return [j.id, j.company || "", j.kind, j.attempts, j.error, dt(j.finished_at), btn("Try again", { p_retry_job: j.id })]; }), "Nothing has failed in the last 7 days.");
+          table("Schedules", ["Company", "Schedule", "When", "Steps", "On", "Last queued", ""], (d.schedules || []).map(function (x) { var c2 = el("span"); c2.appendChild(document.createTextNode(x.name)); if (x.note) { c2.appendChild(el("br")); c2.appendChild(el("small", null, x.note)); } return [x.company, c2, HR(x.at_hours, x.weekday), x.steps, x.enabled ? "Yes" : "No", dt(x.last_queued) || "Never", btn("Run now", { p_schedule: x.id })]; }), "No schedules.");
+          table("Spend by day, last 14 days", ["Day", "Spent"], (d.cost_by_day || []).map(function (x) { return [new Date(x.day + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" }), usd(x.usd)]; }), "Nothing spent.");
+          table("Spend this month, by company and step", ["Company", "Step", "Spent", "Entries"], (d.cost_by_step || []).map(function (x) { return [x.company || "", x.step, usd(x.usd), x.lines]; }), "Nothing spent this month.");
+          table("The last 60 jobs", ["Job", "Company", "What", "State", "Result", "Cost", "Finished"], (d.recent || []).map(function (j) { var st = el("span", "jstate " + j.state, { queued: "Waiting", running: "Running", done: "Done", failed: "Failed", cancelled: "Cancelled" }[j.state] || j.state); return [j.id, j.company || "", j.kind, st, (j.error || j.summary || "") + ((j.problems || []).length ? " (" + j.problems.length + " problem" + (j.problems.length > 1 ? "s" : "") + ": " + j.problems[0] + ")" : ""), Number(j.usd) ? "$" + Number(j.usd).toFixed(3) : "", dt(j.finished_at) || (j.state === "queued" ? "due " + dt(j.run_after) : "")]; }), "No jobs yet.");
+        }).catch(function () {});
+      }
+      function show(k, quiet) { cur = k; Object.keys(tabs3).forEach(function (x) { tabs3[x].b.classList.toggle("on", x === k); }); if (!quiet) setRoute("system", k === "open" ? "" : k); if (k === "jobs") jobs(); else load(); }
       function load() {
         var mine = cur; counts3(); rpc("support_tickets", { p_status: cur }).then(function (r) {
           if (mine !== cur || !list.isConnected) return; var rows = Array.isArray(r.data) ? r.data : []; list.textContent = "";
