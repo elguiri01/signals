@@ -75,8 +75,8 @@ class Ctx:
         self.spent = 0.0
         self.tenant, self.cfg = {}, {}
         if self.tid:
-            r = c.execute("select slug, name, describes, region, own_domain from tenant where id=%s", (self.tid,)).fetchone()
-            self.tenant = dict(zip(("slug", "name", "describes", "region", "own_domain"), r))
+            r = c.execute("select slug, name, describes, region, own_domain, country from tenant where id=%s", (self.tid,)).fetchone()
+            self.tenant = dict(zip(("slug", "name", "describes", "region", "own_domain", "country"), r))
             s = c.execute("select config from tracker_state where tenant_id=%s", (self.tid,)).fetchone()
             self.cfg = (s[0] if s else {}) or {}
 
@@ -108,7 +108,7 @@ class Ctx:
 
 
 def load_handlers():
-    import forum, forum_rules, forum_reddit, balances, problems, context_jobs, selftest      # noqa: F401  (each registers its kinds)
+    import forum, forum_rules, forum_reddit, balances, problems, context_jobs, selftest, onboard      # noqa: F401  (each registers its kinds)
 
     def script(kind, argv):
         def run(ctx):

@@ -51,6 +51,8 @@ class Run:
         self.led = sqlite3.connect(D.DB)
         t = c.execute("select name, slug from tenant where id=%s", (tid,)).fetchone()
         self.company, self.slug = t
+        import onboard
+        self.where = onboard.country(c.execute("select country from tenant where id=%s", (tid,)).fetchone()[0])[0]   # search from the company's own country
         s = c.execute("select config from source where tenant_id=%s and kind='website' limit 1", (tid,)).fetchone()
         cfg = s[0] if s else {}
         self.own = [host(d) for d in [cfg.get("domain") or ""] + list(cfg.get("extra_domains") or []) if d]
@@ -95,7 +97,7 @@ class Run:
         self.step("Searching for %d products. This takes about twenty minutes" % len(asks))
         # The queued mode: one request for all of them, a third of the price of asking one at a time, and the result
         # addresses come back as real addresses. Asked one at a time, most came back as redirect tokens and 7 of 40 failed.
-        out = D.serp_tasks(self.h, list(asks), location=UK, depth=20, fallback=False, load_async_ai_overview=True, poll_s=15, timeout_s=1200)
+        out = D.serp_tasks(self.h, list(asks), location=self.where, depth=20, fallback=False, load_async_ai_overview=True, poll_s=15, timeout_s=1200)
         done = answers = 0
         for q, (eid, name) in asks.items():
             res, err = out.get(q) or (None, "no answer")

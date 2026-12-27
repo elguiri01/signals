@@ -228,6 +228,7 @@
                 { label: "Product pages", group: CL, open: productPages, count: "/rest/v1/article?select=id&" + T + "&slug=like.ctx-product-*&limit=1", countTitle: "Product fact pages" },
                 { label: "Forum list", group: "Forum tracking", open: forumList, count: "/rest/v1/thread?select=id&" + T + "&listed=is.true&or=(verdict.is.null,verdict.eq.keep)&closed=is.false&limit=1", countTitle: "Open conversations on the list" },
                 { label: "How the list is made", group: "Forum tracking", open: trackerStory },
+                { label: "Set-up", group: "Forum tracking", open: setupPage },
                 { label: "Content Planner", open: soon("Recommendations for your website, drawn from what people are asking and what your content does not yet answer.") }];
     // Account pages live in the menu at the top right, not in the left-hand panel.
     if (manage) { tabs.push({ label: "People", account: true, open: function () { people(c, me.uid, pane); } }); tabs.push({ label: "Settings", title: "Verification settings", account: true, open: settings }); }
@@ -911,6 +912,92 @@
       });
     }
     // ---- How the forum list is made: every input and every filter, in the order they are applied, with the counts.
+    // ---- Set-up: the tracker's settings, proposed from the company's own documents and accepted by a person.
+    function setupPage() {
+      pane.appendChild(el("p", "lead", "What the forum tracker listens for: what you sell, the words that mark a conversation as yours, the problems your customers have, the searches, and the places to look. We write each one from your own documents. You correct it and accept it. Nothing we propose is used until you accept it."));
+      wordBar();
+      var box = el("div"); pane.appendChild(box); box.appendChild(el("p", "empty", "Loading\u2026")); var timer = null;
+      var rpc = function (fn, args) { return authed(function (tk) { return call("/rest/v1/rpc/" + fn, { method: "POST", body: args }, tk); }); };
+      var CN = { GB: "United Kingdom", IE: "Ireland", US: "United States", CA: "Canada", AU: "Australia", NZ: "New Zealand" };
+      var when = function (t) { return t ? new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : ""; };
+      var lines = function (ta) { return ta.value.split("\n").map(function (x) { return x.trim(); }).filter(Boolean); };
+      function area(label, hint, rows, val) { var w = el("label", "sfield"), t = document.createElement("textarea"); w.appendChild(el("b", null, label)); if (hint) w.appendChild(el("span", "hint", hint)); t.rows = rows; t.value = val; w.appendChild(t); w.ta = t; return w; }
+      function load() {
+        rpc("setup_status", { p_tenant: c.id }).then(function (r) {
+          if (!box.isConnected) return; if (timer) { clearTimeout(timer); timer = null; } box.textContent = "";
+          var d = r.ok && r.data; if (!d) { box.appendChild(el("p", "empty", fail(r, "Set-up could not be loaded."))); return; }
+          var S = d.steps || {}, may = d.may, msg = el("p", "note", "");
+          var go = function (fn, args, b, after) { if (b) b.disabled = true; msg.textContent = ""; rpc(fn, args).then(function (x) { if (b) b.disabled = false; if (!x.ok) { msg.textContent = fail(x, "That could not be done."); msg.scrollIntoView({ block: "nearest" }); return; } if (after) after(x.data); load(); }); };
+          var btn = function (into, label, fn, cls) { var b = el("button", cls || "btn small", label); b.type = "button"; b.disabled = !may; b.addEventListener("click", function () { fn(b); }); into.appendChild(b); return b; };
+          var card = function (n, title, st) { var k = el("div", "panel sstep"), top = el("div", "exttop"); top.appendChild(el("h2", null, n + ". " + title));
+            var lab = !st ? "Not started" : st.state === "working" ? "Being written" : st.state === "proposed" ? "Waiting for you" : st.state === "accepted" ? "Accepted" + (st.decided_at ? " " + when(st.decided_at) : "") : "Not started";
+            top.appendChild(el("span", "jstate " + (st && st.state === "accepted" ? "done" : st && st.state === "proposed" ? "failed" : ""), lab)); k.appendChild(top); box.appendChild(k); return k; };
+          // country, and what there is to work from
+          var head = el("div", "panel sstep"), sel = document.createElement("select"), row = el("p", "srow"); head.appendChild(el("h2", null, "Country"));
+          Object.keys(CN).forEach(function (k) { var o = document.createElement("option"); o.value = k; o.textContent = CN[k]; o.selected = k === d.country; sel.appendChild(o); }); sel.setAttribute("aria-label", "Country"); sel.disabled = !may;
+          row.appendChild(sel); btn(row, "Save", function (b) { go("set_country", { p_tenant: c.id, p_country: sel.value }, b); }, "btn small ghost"); head.appendChild(row);
+          head.appendChild(el("p", "hint", "Searches are run as if from this country, and the sorting asks whether the person writing is there. English only for now."));
+          head.appendChild(el("p", "hint", "To work from: " + d.products + " products and " + d.facts + " facts that stand. In use now: " + d.pain_points + " pain points, " + d.searches + " searches, " + d.places + " places."));
+          if (!may) head.appendChild(el("p", "notice", "Only an admin can change set-up. You can read it."));
+          if (d.failed && !d.working) head.appendChild(el("p", "ckflag bad", "The last step failed: " + d.failed));
+          box.appendChild(head); box.appendChild(msg);
+          // 1 profile
+          var p1 = S.profile, k1 = card(1, "What you sell and the words that mark your field", p1);
+          if (!p1 || p1.state === "waiting") { k1.appendChild(el("p", null, "We read your products and facts and write: one line on what you sell, your product families, the names to listen for, the topics people search by, and the filter words.")); btn(k1, "Write the profile", function (b) { go("start_setup", { p_tenant: c.id, p_step: "profile" }, b); }); }
+          else if (p1.state === "working") k1.appendChild(el("p", "hint", "Being written. This takes under a minute."));
+          else { var P = p1.proposal || {}; if (p1.note) k1.appendChild(el("p", "hint", p1.note));
+            var fDesc = area("What you sell, in one line", "Used to tell the sorting what kind of company this is.", 2, P.describes || ""), fFam = area("Product families", "One per line. Each conversation is filed under one.", 5, (P.families || []).join("\n")),
+                fBrand = area("Your brand names", "One per line. We also search each forum for these, which costs more than a plain search, so keep only real brands.", 3, (P.names || []).filter(function (n) { return n.kind === "own_brand"; }).map(function (n) { return n.name; }).join("\n")),
+                fProd = area("Product names to listen for", "One product per line: the name, then the other ways people write it, separated by |. Taken from your product list.", 8, (P.names || []).filter(function (n) { return n.kind !== "own_brand"; }).map(function (n) { return [n.name].concat((n.aliases || []).filter(function (a) { return a !== n.name; })).join(" | "); }).join("\n")),
+                fTop = area("Topics", "One per line. The kinds of product or need, as people type them. Each is searched inside every place you follow.", 8, (P.topics || []).join("\n")),
+                fWords = area("Filter words", "One per line. A conversation containing none of these is left out before anything is read, so add a word rather than risk missing conversations.", 12, (P.filter_words || []).join("\n"));
+            [fDesc, fFam, fBrand, fProd, fTop, fWords].forEach(function (f) { f.ta.disabled = !may; k1.appendChild(f); });
+            var acts = el("div", "docacts"); k1.appendChild(acts);
+            btn(acts, p1.state === "accepted" ? "Save changes" : "Accept the profile", function (b) { if (needWord()) return;
+              var names = lines(fBrand.ta).map(function (n) { return { name: n, kind: "own_brand", aliases: [n] }; }).concat(lines(fProd.ta).map(function (l) { var a = l.split("|").map(function (x) { return x.trim(); }).filter(Boolean); return { name: a[0], kind: "own_product", aliases: a }; }));
+              go("accept_setup", { p_tenant: c.id, p_step: "profile", p_proposal: { describes: fDesc.ta.value.trim(), region: P.region || "", families: lines(fFam.ta), names: names, topics: lines(fTop.ta), filter_words: lines(fWords.ta) }, p_on_word_of: word() }, b); });
+            btn(acts, "Write it again", function (b) { go("start_setup", { p_tenant: c.id, p_step: "profile" }, b); }, "btn small ghost"); }
+          // 2 pain points
+          var p2 = S.pain_points, k2 = card(2, "The problems your customers have", p2), done1 = p1 && p1.state === "accepted";
+          if (!done1) k2.appendChild(el("p", "hint", "Accept step 1 first."));
+          else if (!p2 || p2.state === "waiting") { k2.appendChild(el("p", null, "Each pain point is a topic a forum thread could be about. The tracker sorts every conversation under one, and the searches are written from them.")); btn(k2, "Propose pain points", function (b) { go("start_setup", { p_tenant: c.id, p_step: "pain_points" }, b); }); }
+          else if (p2.state === "working") k2.appendChild(el("p", "hint", "Being written. This takes under a minute."));
+          else { if (p2.note) k2.appendChild(el("p", "hint", p2.note)); var its = (p2.proposal || {}).items || [], boxes = [];
+            if (p2.state === "accepted") k2.appendChild(el("p", null, d.pain_points + " pain points are followed. See them under Pain points and benefits."));
+            else { if (!its.length) k2.appendChild(el("p", "hint", "Nothing new to propose beside the pain points you already follow."));
+              its.forEach(function (it) { var w = el("label", "scheck"), cb = document.createElement("input"), nm = document.createElement("input"); cb.type = "checkbox"; cb.checked = true; cb.disabled = !may; nm.type = "text"; nm.value = it.name; nm.maxLength = 120; nm.disabled = !may; nm.setAttribute("aria-label", "Pain point"); w.appendChild(cb); w.appendChild(nm); if (it.description) w.appendChild(el("span", "hint", it.description)); k2.appendChild(w); boxes.push([cb, nm, it]); }); }
+            var a2 = el("div", "docacts"); k2.appendChild(a2);
+            if (p2.state !== "accepted" && its.length) btn(a2, "Accept the ticked ones", function (b) { if (needWord()) return; go("accept_setup", { p_tenant: c.id, p_step: "pain_points", p_proposal: { items: boxes.filter(function (x) { return x[0].checked && x[1].value.trim().length >= 8; }).map(function (x) { return { name: x[1].value.trim(), description: x[2].description || "" }; }) }, p_on_word_of: word() }, b); });
+            btn(a2, p2.state === "accepted" ? "Propose more" : "Write them again", function (b) { go("start_setup", { p_tenant: c.id, p_step: "pain_points" }, b); }, "btn small ghost"); }
+          // 3 searches
+          var p3 = S.searches, k3 = card(3, "The searches", p3);
+          if (!d.pain_points) k3.appendChild(el("p", "hint", "Written once you follow at least one pain point."));
+          else if (p3 && p3.state === "working") k3.appendChild(el("p", "hint", "Being written. This takes about a minute."));
+          else { var q = (p3 && p3.proposal) || {}; k3.appendChild(el("p", null, d.searches + " searches are kept. They are what a carer, patient or professional would type when they have one of your pain points. No brand or product name goes into them."));
+            if ((q.sample || []).length) { var ul = el("ul", "slist"); q.sample.forEach(function (x) { ul.appendChild(el("li", null, x)); }); k3.appendChild(ul); k3.appendChild(el("p", "hint", "A sample of " + q.sample.length + ". The full list is under How the list is made.")); }
+            var a3 = el("div", "docacts"); k3.appendChild(a3); if (done1) btn(a3, d.searches ? "Write them again" : "Write the searches", function (b) { go("start_setup", { p_tenant: c.id, p_step: "searches" }, b); }, "btn small ghost"); }
+          // 4 places
+          var p4 = S.places, k4 = card(4, "The places to look", p4), est = ((S.searches && S.searches.proposal && S.searches.proposal.est_usd) || 0);
+          if (!d.searches) k4.appendChild(el("p", "hint", "Found once the searches are written."));
+          else if (p4 && p4.state === "working") k4.appendChild(el("p", "hint", "The searches are running, then every result is read and sorted. This takes 20 to 40 minutes. You can leave this page."));
+          else { k4.appendChild(el("p", null, "We run the searches, sort what comes back, and propose the forums and subreddits where on-topic conversations were actually found. You choose which to follow. For each one you follow we then read its posting rules."));
+            var hs = (p4 && p4.proposal && p4.proposal.hosts) || [], sr = (p4 && p4.proposal && p4.proposal.subreddits) || [], hb = [], sb = [];
+            if (p4 && p4.note && p4.state !== "waiting") k4.appendChild(el("p", "hint", p4.note));
+            if (p4 && p4.state === "proposed") {
+              if (!hs.length && !sr.length) k4.appendChild(el("p", "hint", "No new place had enough on-topic conversations to propose."));
+              hs.forEach(function (h) { var w = el("div", "scheck splace"), cb = document.createElement("input"), l = el("label", null, ""); cb.type = "checkbox"; cb.checked = true; cb.disabled = !may; cb.id = "pl" + hb.length; l.htmlFor = cb.id; l.appendChild(el("b", null, h.host)); l.appendChild(el("span", "hint", " " + h.on_topic + " on-topic of " + h.found + " found")); w.appendChild(cb); w.appendChild(l);
+                (h.examples || []).forEach(function (x) { var a = el("a", "hlink", x.title); a.href = x.url; a.target = "_blank"; a.rel = "noopener noreferrer"; var sp = el("span", "hthread"); sp.appendChild(a); w.appendChild(sp); }); k4.appendChild(w); hb.push([cb, h]); });
+              if (sr.length) k4.appendChild(el("p", "hint", "Subreddits"));
+              sr.forEach(function (x) { var w = el("label", "scheck"), cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = true; cb.disabled = !may; w.appendChild(cb); w.appendChild(el("b", null, "r/" + x.name)); w.appendChild(el("span", "hint", " " + x.on_topic + " on-topic conversations")); k4.appendChild(w); sb.push([cb, x]); }); }
+            var a4 = el("div", "docacts"); k4.appendChild(a4);
+            if (p4 && p4.state === "proposed" && (hs.length || sr.length)) btn(a4, "Follow the ticked ones", function (b) { if (needWord()) return; go("accept_setup", { p_tenant: c.id, p_step: "places", p_proposal: { hosts: hb.filter(function (x) { return x[0].checked; }).map(function (x) { return { host: x[1].host, name: x[1].host, found: x[1].on_topic }; }), subreddits: sb.filter(function (x) { return x[0].checked; }).map(function (x) { return x[1].name; }) }, p_on_word_of: word() }, b); });
+            btn(a4, (p4 && p4.state !== "waiting" ? "Search again" : "Find the places") + " (about $" + Math.max(est, 0.01).toFixed(2) + ")", function (b) { go("start_setup", { p_tenant: c.id, p_step: "places" }, b); }, p4 && p4.state === "proposed" ? "btn small ghost" : "btn small");
+            k4.appendChild(el("p", "hint", "This is the only step that runs paid searches, so it only starts when you press the button.")); }
+          if (d.working) timer = setTimeout(function () { if (box.isConnected) load(); }, 10000);
+        });
+      }
+      load();
+    }
     function trackerStory() {
       pane.appendChild(el("p", "lead", "Your forum list is the end of a chain. This page shows each link: what we know about your company, where we look, what we find, and what is filtered out at each step, so that every conversation on the list has a reason to be there."));
       var box = el("div"); pane.appendChild(box); box.appendChild(el("p", "empty", "Loading\u2026"));
@@ -1383,6 +1470,35 @@
        "We never post anything. The list shows where a person at your company could usefully reply.",
        "If a name, a pain point or a community is missing, tell your agency or use the help box below.",
        "The list is refreshed every morning. New conversations come from the forums' own feeds and from Reddit each day. The full set of searches is run when you or your agency ask for it."
+      ]
+     },
+     {
+      "slug": "set-up",
+      "group": "Forum tracking",
+      "title": "Set-up",
+      "go": "set-up",
+      "goLabel": "Open Set-up",
+      "why": [
+       "The forum list finds your customers' conversations because it knows what you sell and how your customers talk. This is where that is decided, in plain lists you can read and change.",
+       "You are ready in an afternoon. We write every list from your own documents; you correct what we got wrong.",
+       "It works in your country. Searches are run from there, and conversations from elsewhere can be set aside."
+      ],
+      "intro": "Four steps that tell the forum tracker what to listen for. Each is written for you from your documents, and nothing is used until you accept it.",
+      "steps": [
+       "Choose your country and save it.",
+       "Step 1: press Write the profile. Read the one-line description, the product families, your brand names, the product names, the topics and the filter words. Change anything that is wrong, one item per line, then press Accept the profile.",
+       "Step 2 is proposed as soon as you accept step 1. Untick any pain point that is not a problem your customers have, reword any that is nearly right, then press Accept the ticked ones.",
+       "Step 3 writes itself: the searches, from the pain points you accepted. Read the sample.",
+       "Step 4: press Find the places. It shows what the searches will cost before you press. Come back in half an hour, untick any place you do not want, and press Follow the ticked ones."
+      ],
+      "notes": [
+       "The filter words matter most. A conversation containing none of them is left out before anything reads it, so a missing everyday word (what your customers call the thing, not what your catalogue calls it) loses conversations silently. If in doubt, add the word.",
+       "Brand names are searched inside every place you follow, and that kind of search costs about three times a plain one. Keep the list to names people really use.",
+       "Step 4 is the only step that spends on searches, and it never starts by itself.",
+       "A place is proposed only where two or more on-topic conversations were actually found (three for a subreddit). Following a place does not mean posting is allowed there: its rules are read next, and shown beside each conversation.",
+       "You can come back and change any list later. Save changes on step 1 takes effect at the next daily run.",
+       "Only an admin can change set-up. Your agency can do it for you if you have allowed that, and must record whose word it acted on.",
+       "English only for now, in six countries: the United Kingdom, Ireland, the United States, Canada, Australia and New Zealand."
       ]
      },
      {

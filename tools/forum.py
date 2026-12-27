@@ -224,6 +224,8 @@ def search(ctx):
     need(cfg, "community_patterns")
     src, pats, today = sources(c, tid), [re.compile(p, re.I) for p in cfg["community_patterns"]], dt.date.today()
     h = D.headers()
+    import onboard
+    where = onboard.country(ctx.tenant.get("country"))[0]                  # searches are run from the company's own country
     got, waiting = collect(ctx, D, h, src, pats)                          # anything an earlier run paid for and did not fetch
     done = {(r, q) for r, q in c.execute("select route, query from search_run where tenant_id=%s and run_date=%s and ok", (tid, today))}
     out = {(m["route"], q) for q, m in c.execute("select tag, meta from provider_task where tenant_id=%s and purpose='tracker.search' and state='posted'", (tid,))}
@@ -245,7 +247,7 @@ def search(ctx):
             raise Refuse("the DataForSEO balance is $%.2f and these %d searches need about $%.2f; nothing posted. Top it up, then run this again" % (bal, len(todo), est))
     for i in range(0, len(todo), 100):
         chunk = todo[i:i + 100]
-        body = [{"keyword": q, "location_code": UK, "language_code": "en", "depth": DEPTH, "priority": 1, "resolve_goto_urls": True, "tag": "k%d" % n}
+        body = [{"keyword": q, "location_code": where, "language_code": "en", "depth": DEPTH, "priority": 1, "resolve_goto_urls": True, "tag": "k%d" % n}
                 for n, (_r, q, _m) in enumerate(chunk)]
         try:
             j = requests.post(D.API + "/serp/google/organic/task_post", headers=h, json=body, timeout=120).json()

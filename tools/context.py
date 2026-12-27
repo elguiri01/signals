@@ -159,8 +159,12 @@ def paid(provider, usd):
         SPENT[provider] += float(usd or 0)
 
 
+ENGLISH = "UK"
+
+
 def llm(prompt, system, max_tokens=2500):
     import llm_router
+    system = system.replace("Plain UK English", "Plain %s English" % ENGLISH)                # the company's country decides the spelling
     # DeepSeek writes all prose (Adrian, 2026-12-27). Forced, so a failure is reported and never quietly written by another model.
     txt, cost, _ = llm_router.call("content_expansion", prompt, system=system, max_tokens=max_tokens, force="deepseek")
     paid("deepseek", cost)
@@ -329,6 +333,9 @@ def build(slug, only, limit, confirm, org_only=False, with_org=None, record=True
     if not t:
         sys.exit("no company with that short name")
     tid, company = t
+    import onboard
+    global ENGLISH
+    ENGLISH = onboard.country(c.execute("select country from tenant where id=%s", (tid,)).fetchone()[0])[2]
     s = c.execute("select config->>'domain' from source where tenant_id=%s and kind='website' limit 1", (tid,)).fetchone()
     site = "https://www." + re.sub(r"^www\.", "", s[0]) + "/" if s and s[0] else ""
     pains = c.execute("select id, name from pain_point where tenant_id=%s and status<>'rejected' and merged_into is null order by name limit 40", (tid,)).fetchall()

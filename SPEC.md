@@ -460,3 +460,36 @@ name; a conversation whose family the model named outside the company's list was
 Found and not fixed: the reader is written for product facts and took 4 of 11 statements from an About page, of
 which 2 stood, so a small company's llm-info page starts thin. Also seen: two of five on-topic conversations were
 sent to a person (individual risk) and so are not on the list. That is the rule as designed.
+
+## Set-up for a new company (27 December 2026)
+
+For the first company every tracker setting was written by hand and for the United Kingdom: the description, the
+product families, the names to listen for, the filter words, the pain points, the searches, the forums. Now each is a
+step on the Set-up page (Forum tracking), written from the company's own knowledge base and accepted by a person.
+
+- `tenant.country` (GB, IE, US, CA, AU, NZ; `onboard.COUNTRIES`). It sets where tracker searches and external-source
+  searches are run from, the country the sorting asks about, and the English the pages are written in. English only.
+- `setup_step` (profile, pain_points, searches, places): state waiting, working, proposed, accepted, with the proposal.
+- `tools/onboard.py`, job kinds `onboard.profile`, `onboard.pain_points`, `onboard.searches`, `onboard.places`.
+  Sonnet. A profile is about 2 cents, pain points about 4 cents. Product names are taken by rule from the entity
+  list, never from the model.
+- `start_setup`, `accept_setup`, `set_country`, `setup_status`. An admin at the company, or its agency (which must say
+  on whose word). **A proposal changes nothing. Only `accept_setup` writes a setting.** It rebuilds
+  `tracker_state.config` (families, entities, brand_terms, site_topics, care_terms from the filter words) and
+  `tenant.describes`; adds pain points; adds places, and only places the search really found.
+- Places is the one paid step (the pain-point searches, then read, sort, propose) and starts only when a person
+  presses the button, which shows the estimate. A place is proposed at two on-topic conversations, a subreddit at three.
+
+Measured on Lisclare, as proposals only, nothing accepted: over four runs the generated filter words would keep 266,
+384, 386 and 401 of the 463 conversations on the hand-made list (the hand-made filter keeps 431), and let through 320
+to 771 of 2,922 off-topic ones (hand-made 840). So the generated filter is close but varies run to run and misses
+everyday words a person would add. The page says so and shows the count for a company already being tracked. For a
+new company there is no list to measure against: the person reading the words is the check.
+
+Run once for real on the test company through the live queue: 42 searches, $0.10, 21 conversations, two forums
+proposed, one accepted, an invented place refused. The nightly self-test covers the profile, pain points and
+searches (14 checks) and does not run the paid step.
+
+Not done: languages other than English; a country beyond the six; posting rules are read by the existing
+`tracker.rules_find` step at the next daily run, not at the moment a place is accepted; the feeds list and the
+Reddit subreddits of a new company start empty until places proposes them.
