@@ -355,7 +355,7 @@ def setup_checks(ctx, ok):
     qs = [x[0] for x in c.execute("select q from search_query where tenant_id=%s and route='pain' and active", (tid,)).fetchall()]
     ok(G, "the searches are written from the pain points, with no brand in them", queued == 1 and len(qs) >= 5 and not any("testwell" in q.lower() for q in qs) and step("searches").get("state") == "accepted", (queued, len(qs)))
     ok(G, "a user who is not an admin cannot start the paid search for places", said(user.rpc("start_setup", p_tenant=t, p_step="places"), "only an admin"))
-    ok(G, "none of this spent on searches", not c.execute("select 1 from spend where tenant_id=%s and provider='dataforseo' and at > now() - interval '30 minutes'", (tid,)).fetchone())
+    ok(G, "none of this spent on searches", not c.execute("select 1 from spend where job_id=%s and provider='dataforseo'", (ctx.job_id,)).fetchone())
 
 
 def screens(sess, ok):
