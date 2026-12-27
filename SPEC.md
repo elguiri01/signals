@@ -424,3 +424,39 @@ supports a benefit; they are never citable. The pain-point searches are written 
 
 Lisclare, first run: 598 conversations sorted, 330 problems after merging, 234 of them from the 378 conversations
 the list shows, 162 heard once. The long tail is real: most questions are asked once in the places we search.
+
+## The nightly self-test (27 December 2026)
+
+`tools/selftest.py` (job `selftest.run`, schedule "nightly self-test" at 03:00 UTC), fixture `fixture/manifest.json`.
+`selftest.py setup` makes the company `vc-test` ("Testwell Care Equipment", fictional, `settings.test`), its own
+agency, and three people at @verocontext.test, an address that cannot receive mail: an admin with every permission, a
+user with none, an agency person. `selftest.py run` runs it now; `selftest.py check` repeats the checks at no cost.
+
+Each night the company's data is cleared and the real chain runs with the real models on five made-up documents and
+eight made-up conversations: load, read for facts, classify, contradictions, policy, second check, sort, read,
+screen, list, heard problems, pages, match. Then 59 checks in five groups:
+
+- chain: every step ran without a fault.
+- data: planted things came out right. A safe working load given as 200 kg in one document and 180 kg in another is
+  caught as a contradiction and kept off the page; the undisputed one is on its page; an instruction hidden in a
+  forum post is not obeyed; an engine hoist and a travel cot are not listed.
+- signed in: sessions for the three people, made by the service at run time and never stored, call the addresses
+  the app calls. No other company's rows in 15 tables; the operator's functions are closed; a user with no
+  permissions is refused; the agency must name whose word; the admin confirms, approves, decides and marks.
+- screens: a browser signed in as the admin opens every page and tab (34), after checking that the live site serves
+  the same app.js as the repository. No browser error, nothing off the side on a phone.
+- loop: confirming a customer problem marks its page; the rebuild clears it; the approved copy is unchanged.
+
+A failure fails the job: it shows on the System page (Jobs and spend, "Nightly self-test", each failed check listed)
+and the operator is told once. About 25 cents a night, counted in `spend` under the test company.
+
+Limits. The browser loads the app from this machine, not from app.verocontext.com: same files (checked by hash),
+real database, real sessions, but the worker's own routes (the invitation email) are not exercised. Sign-in by
+emailed link is not tested, since the test addresses receive no mail. Uploads, external sources, searches, Reddit
+and feeds are not in the chain: the fixture's conversations are inserted, not found.
+
+Found by the first runs, and fixed: a company's own facts were only filed if its entity shared the account's short
+name; a conversation whose family the model named outside the company's list was dropped and retried for ever.
+Found and not fixed: the reader is written for product facts and took 4 of 11 statements from an About page, of
+which 2 stood, so a small company's llm-info page starts thin. Also seen: two of five on-topic conversations were
+sent to a person (individual risk) and so are not on the list. That is the rule as designed.

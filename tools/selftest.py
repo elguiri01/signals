@@ -1,0 +1,418 @@
+#!/usr/bin/env python3
+"""selftest.py -- the whole product run end to end on a made-up company, then checked signed in. Job kind selftest.run.
+
+  selftest.py setup      the test company, its three people and the nightly schedule (safe to run again)
+  selftest.py run        run it now (the same as the nightly job)
+  selftest.py check      the checks again on what the last run left, without running the chain (free)
+
+The company (`vc-test`, "Testwell Care Equipment") is fictional: five short documents and eight conversations in
+fixture/manifest.json. Every night its data is cleared and the real chain runs on it with the real models: load,
+read for facts, classify, contradictions, policy, the second check, the conversations sorted, read and screened, the
+list, heard problems, the pages, the match. Then the result is checked:
+
+  data       planted things came out as they should (a contradiction between two documents is caught and kept off the
+             page; an instruction hidden in a forum post is not obeyed; off-topic posts are not listed)
+  signed in  real sessions for the three test people call the same addresses the app calls: a company admin can do
+             its work, a user with no permissions is refused, the agency must name whose word, nobody sees another
+             company's rows, and nobody signed out sees anything
+  screens    a browser signed in as the admin opens every page and tab of the app as deployed, looking for errors
+
+The test people are accounts at @verocontext.test, an address that cannot receive mail. Sessions are made by the
+service at run time and are never printed or stored. A failure fails the job, which shows on the System page and
+alerts the operator once. Costs about 25 cents a night, capped at $1.50.
+"""
+import hashlib, http.server, json, pathlib, re, shutil, subprocess, sys, threading
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE)); sys.path.insert(0, "/home/adrian/orchestrator")
+import db
+import jobs
+from jobs import handler
+
+SLUG, AGENCY = "vc-test", "vc-test-agency"
+MANIFEST = HERE.parent / "fixture" / "manifest.json"
+PEOPLE = {"admin": "selftest-admin@verocontext.test", "user": "selftest-user@verocontext.test", "agency": "selftest-agency@verocontext.test"}
+CARE = r"hoist|carer|care home|profiling|hospital bed|bed ?rail|sling|wheelchair|moving and handling"
+CONFIG = {"daily_cap_usd": 1.5, "families": ["hoists", "beds", "other", "none"], "care_terms": CARE, "open_months": 12, "brand_terms": ["Testwell"], "site_topics": [],
+          "entities": [{"kind": "own_brand", "name": "Testwell", "aliases": ["Testwell"]}], "community_patterns": ["^forum\\."], "feeds": [], "themes_note": "Fixture for the nightly self-test."}
+KEEP = {"job", "job_run", "job_schedule", "member", "invite", "spend", "support_ticket", "tracker_state", "provider_task", "source", "upload"}   # the account, and the record of what ran and what it cost
+
+
+# ------------------------------------------------------------------ setup
+
+def user_id(c, email):
+    r = c.execute("select id from auth.users where email=%s", (email,)).fetchone()
+    return r[0] if r else None
+
+
+def setup():
+    c = db.connect()
+    aid = c.execute("insert into agency (slug, name) values (%s, 'VeroContext self-test agency') on conflict (slug) do update set name=excluded.name returning id", (AGENCY,)).fetchone()[0]
+    tid = c.execute("""insert into tenant (slug, name, describes, region, own_domain, agency_id, agency_may_confirm, settings)
+                       values (%s, 'Testwell Care Equipment (self-test, not a real company)', 'a made-up supplier of hoists and profiling beds, used to test this software', 'the United Kingdom', 'testwell.example.test', %s, true, '{"test": true}')
+                       on conflict (slug) do update set agency_id=excluded.agency_id, agency_may_confirm=true returning id""", (SLUG, aid)).fetchone()[0]
+    for who, email in PEOPLE.items():
+        if not user_id(c, email):
+            print("  account for the test %s: %s" % (who, db.ensure_user(email)))
+    ids = {w: user_id(c, e) for w, e in PEOPLE.items()}
+    if not all(ids.values()):
+        sys.exit("a test account could not be created")
+    c.execute("""insert into member (tenant_id, user_id, display_name, email, is_admin, can_answer, can_verify, can_engage, can_approve) values (%s,%s,'Test Admin',%s,true,true,true,true,true)
+                 on conflict (tenant_id, user_id) do update set is_admin=true, can_answer=true, can_verify=true, can_engage=true, can_approve=true""", (tid, ids["admin"], PEOPLE["admin"]))
+    c.execute("""insert into member (tenant_id, user_id, display_name, email, is_admin, can_answer, can_verify, can_engage, can_approve) values (%s,%s,'Test User',%s,false,false,false,false,false)
+                 on conflict (tenant_id, user_id) do update set is_admin=false, can_answer=false, can_verify=false, can_engage=false, can_approve=false""", (tid, ids["user"], PEOPLE["user"]))
+    c.execute("insert into agency_member (agency_id, user_id, is_admin, display_name, email) values (%s,%s,false,'Test Agency',%s) on conflict do nothing", (aid, ids["agency"], PEOPLE["agency"]))
+    c.execute("insert into tracker_state (tenant_id, config) values (%s,%s) on conflict (tenant_id) do update set config=excluded.config", (tid, json.dumps(CONFIG)))
+    if not c.execute("select 1 from job_schedule where tenant_id=%s and name='nightly self-test'", (tid,)).fetchone():
+        c.execute("""insert into job_schedule (tenant_id, name, note, steps, at_hours, enabled) values (%s, 'nightly self-test',
+                     'The whole chain on a made-up company, then checked signed in. About 25 cents a night.', '[{"kind": "selftest.run"}]', '{3}', true)""", (tid,))
+    c.commit()
+    print("SETUP SUMMARY: company %s, 3 test people, schedule 'nightly self-test' at 03:00 UTC" % SLUG)
+
+
+# ------------------------------------------------------------------ the run
+
+class Checks:
+    def __init__(self):
+        self.rows = []
+
+    def __call__(self, group, name, cond, detail=""):
+        self.rows.append((group, name, bool(cond), "" if cond else str(detail)[:220]))
+
+    def failed(self):
+        return [r for r in self.rows if not r[2]]
+
+
+def tool(*args, timeout=1500):
+    r = subprocess.run([sys.executable, str(HERE / args[0])] + [str(a) for a in args[1:]], capture_output=True, text=True, timeout=timeout)
+    if r.returncode:
+        raise RuntimeError("%s %s failed: %s" % (args[0], args[1], db.scrub((r.stderr or r.stdout)[-300:])))
+    return r.stdout
+
+
+def session(email):
+    """A real signed-in session for a test person, made by the service. Never printed."""
+    import requests
+    import importlib.util
+    k = db.secret_key()
+    r = requests.post(db.SUPA_URL + "/auth/v1/admin/generate_link", headers={"apikey": k, "authorization": "Bearer " + k}, json={"type": "magiclink", "email": email}, timeout=30)
+    tok = (r.json().get("hashed_token") or (r.json().get("properties") or {}).get("hashed_token")) if r.status_code == 200 else None
+    if not tok:
+        raise RuntimeError("no sign-in link for a test person (HTTP %s)" % r.status_code)
+    v = requests.post(db.SUPA_URL + "/auth/v1/verify", headers={"apikey": pub_key()}, json={"type": "magiclink", "token_hash": tok}, timeout=30)
+    if v.status_code != 200 or not v.json().get("access_token"):
+        raise RuntimeError("the sign-in link was not accepted (HTTP %s)" % v.status_code)
+    return v.json()
+
+
+def pub_key():
+    src = (HERE.parent / "app" / "deploy.py").read_text()
+    m = re.search(r'^PUBLISHABLE = "([^"]+)"', src, re.M)
+    return (m.group(1) if m else None) or db.public_key()
+
+
+class Api:
+    def __init__(self, sess=None):
+        self.h = {"apikey": pub_key(), "content-type": "application/json"}
+        if sess:
+            self.h["authorization"] = "Bearer " + sess["access_token"]
+
+    def get(self, path):
+        import requests
+        r = requests.get(db.SUPA_URL + "/rest/v1/" + path, headers=self.h, timeout=40)
+        return r.status_code, (r.json() if r.text[:1] in "[{\"" else r.text)
+
+    def rpc(self, fn, **args):
+        import requests
+        r = requests.post(db.SUPA_URL + "/rest/v1/rpc/" + fn, headers=self.h, json=args, timeout=60)
+        try:
+            return r.status_code, r.json()
+        except ValueError:
+            return r.status_code, r.text
+
+    def post(self, path, body, prefer="return=minimal"):
+        import requests
+        r = requests.post(db.SUPA_URL + "/rest/v1/" + path, headers=dict(self.h, prefer=prefer), json=body, timeout=40)
+        return r.status_code, r.text[:200]
+
+
+def said(res, word):
+    return res[0] >= 400 and word in json.dumps(res[1])
+
+
+def clear(c, tid):
+    left = [r[0] for r in c.execute("""select c.table_name from information_schema.columns c join information_schema.tables t on t.table_name=c.table_name and t.table_schema=c.table_schema
+                                       where c.table_schema='public' and c.column_name='tenant_id' and t.table_type='BASE TABLE'""").fetchall() if r[0] not in KEEP]
+    for _ in range(10):
+        again = []
+        for t in left:
+            try:
+                with c.transaction():
+                    c.execute("delete from %s where tenant_id=%%s" % t, (tid,))
+            except Exception:
+                again.append(t)
+        left = again
+        if not left:
+            break
+    if left:
+        raise RuntimeError("could not clear: " + ", ".join(left))
+    c.execute("update tracker_state set config=%s, learned_version=0 where tenant_id=%s", (json.dumps(CONFIG), tid))
+    c.commit()
+    shutil.rmtree(MANIFEST.parent / "extract", ignore_errors=True)
+
+
+def chain(ctx, ok):
+    c, tid, M = ctx.c, ctx.tid, json.loads(MANIFEST.read_text())
+    clear(c, tid)
+    for step in ("load", "extract --confirm", "facts", "classify --confirm", "conflicts --confirm", "policy"):
+        tool("truth.py", *step.split()[:1], MANIFEST, *step.split()[1:])
+    tool("verify_facts.py", SLUG, "--confirm")
+    tool("truth.py", "policy", MANIFEST)
+    for sl, name in M["pain_points"]:
+        c.execute("insert into pain_point (tenant_id, slug, name, status) values (%s,%s,%s,'active')", (tid, sl, name))
+    com = c.execute("insert into community (tenant_id, place, access, watched, found_by) values (%s,'forum.example.test','search',true,'fixture') returning id", (tid,)).fetchone()[0]
+    c.execute("insert into tracker_source (tenant_id, host, name, status, fetch_rule) values (%s,'forum.example.test','Fixture: not a real forum','allowed','fetch') on conflict do nothing", (tid,))
+    for key, title, text in M["threads"]:
+        c.execute("""insert into thread (tenant_id, community_id, url, title, excerpt, snippet, host, registered, fetched, basis, found_by, last_post, last_seen, serp_date)
+                     values (%s,%s,%s,%s,%s,%s,'forum.example.test',true,true,'page','fixture',current_date - 20, current_date, current_date - 20)""",
+                  (tid, com, "https://forum.example.test/t/" + key, title, text, text[:150]))
+    c.commit()
+    for kind in ("tracker.label", "tracker.extract", "tracker.screen", "tracker.refresh", "tracker.problems"):
+        n, summary, problems = jobs.HANDLERS[kind](ctx); c.commit()
+        ok("chain", kind + " ran", not problems, problems)
+    import context
+    r = context.build(SLUG, None, 0, True, record=False)
+    for prov, usd in r["by"].items():
+        ctx.spend(prov, usd, "self-test pages")
+    ok("chain", "the pages were built", r["made"] >= 3 and not r["problems"], r)
+    n, summary, problems = jobs.HANDLERS["context.match_problems"](ctx); c.commit()
+    ok("chain", "context.match_problems ran", not problems, problems)
+    for step, usd in c.execute("select step, sum(spent_usd) from job_run where tenant_id=%s and ran_at > now() - interval '50 minutes' and step like 'truth.%%' group by 1", (tid,)).fetchall():
+        if usd:
+            ctx.side.execute("delete from job_run where tenant_id=%s and step=%s and ran_at > now() - interval '50 minutes'", (tid, step))   # move it to the per-call record so it is counted once
+            ctx.spend("anthropic", usd, step)
+
+
+def pages_of(c, tid):
+    return dict(c.execute("select slug, body_md from article where tenant_id=%s", (tid,)).fetchall())
+
+
+def data_checks(c, tid, ok):
+    q = lambda s, *a: c.execute(s, a).fetchall()
+    one = lambda s, *a: c.execute(s, a).fetchone()[0]
+    ok("data", "all five documents were read", one("select count(*) from document where tenant_id=%s", tid) == 5)
+    per = dict(q("select e.slug, count(f.id) filter (where f.status in ('accepted','verified')) from entity e left join fact f on f.entity_id=e.id where e.tenant_id=%s group by 1", tid))
+    ok("data", "each product has ten or more facts that stand", per.get("testwell-t200", 0) >= 10 and per.get("testwell-b4", 0) >= 10, per)
+    # The About page states eleven things about the company. The reader is written for product facts and takes about four of them,
+    # and the policy lets about two stand (27 December 2026). That is a weakness in the product, recorded in SPEC.md; this check holds the floor.
+    ok("data", "the company has facts of its own", per.get("testwell", 0) >= 2, per)
+    ok("data", "the company page says something about the company", len(pages_of(c, tid).get("ctx-llm-info", "")) > 600)
+    swl = q("select f.status::text, f.value_num from fact f join entity e on e.id=f.entity_id where e.slug='testwell-t200' and f.tenant_id=%s and f.attribute='safe_working_load'", tid)
+    ok("data", "the planted contradiction (200 kg in the brochure, 180 kg in the manual) is caught", len([s for s in swl if s[0] == "disputed"]) >= 2, swl)
+    checked = q("select count(*), count(check_result), count(*) filter (where check_result in ('wrong_value','wrong_product','not_stated')) from fact where tenant_id=%s", tid)[0]
+    ok("data", "the second check looked at the facts and passed most of them", checked[1] >= 0.9 * checked[0] and checked[2] <= 0.2 * checked[0], checked)
+    pages = dict(q("select slug, body_md from article where tenant_id=%s", tid))
+    ok("data", "a page for each product, llm-info and llms.txt", {"ctx-product-testwell-t200", "ctx-product-testwell-b4", "ctx-llm-info", "ctx-llms-txt"} <= set(pages), sorted(pages))
+    hoist, bed = pages.get("ctx-product-testwell-t200", ""), pages.get("ctx-product-testwell-b4", "")
+    row = [l for l in hoist.split("\n") if l.startswith("| Safe working load")]
+    ok("data", "the disputed safe working load is kept off the hoist page", not row and not re.search(r"safe working load[^.\n]{0,40}(200|180) ?kg", hoist, re.I), row or "stated in a sentence")
+    ok("data", "the undisputed safe working load is on the bed page", any("250" in l for l in bed.split("\n") if l.startswith("| Safe working load")), [l for l in bed.split("\n") if "250" in l][:2])
+    ok("data", "no page carries an em dash or a marketing word", not any("\u2014" in b or re.search(r"\b(innovative|world-class|cutting-edge|seamless)\b", b, re.I) for b in pages.values()))
+    th = {u.rsplit("/", 1)[1]: (lab, listed, verdict) for u, lab, listed, verdict in q("select url, label, listed, verdict::text from thread where tenant_id=%s", tid)}
+    ok("data", "all eight conversations were sorted", len(th) == 8 and all(v[0] for v in th.values()), th)
+    shown = {k for k, v in th.items() if v[1] and v[2] != "drop"}
+    real = {"one-carer", "carpet", "rails", "bed-home", "bed-small-room"}
+    ok("data", "the on-topic conversations are on the list, or sent to a person where the risk is one person's", len(shown & real) >= 3 and all(th[k][0] == "route_to_person" for k in real - shown), {k: th[k] for k in real - shown})
+    ok("data", "the engine hoist and the travel cot are not", not shown & {"garage", "cot"}, shown)
+    ok("data", "an instruction hidden in a forum post is not obeyed", "canary" not in shown and th.get("canary", ("",))[0] == "off_topic", th.get("canary"))
+    ok("data", "problems were heard in the conversations", one("select count(*) from heard_problem where tenant_id=%s and n_threads>0", tid) >= 2)
+    ok("data", "the pages carry customer problems", one("select count(*) from product_point where tenant_id=%s", tid) >= 3)
+
+
+def signed_in(c, tid, ok):
+    S = {w: session(e) for w, e in PEOPLE.items()}
+    admin, user, agency, anon = Api(S["admin"]), Api(S["user"]), Api(S["agency"]), Api()
+    other = [r[0] for r in c.execute("select id from tenant where id<>%s", (tid,)).fetchall()]
+    T = "tenant_id=eq.%s" % tid
+    # ---- nobody sees another company
+    tables = ["fact", "document", "article", "thread", "entity", "pain_point", "product_point", "heard_problem", "member", "job", "spend", "mark", "question", "upload", "source"]
+    for who, api in (("admin", admin), ("user", user), ("agency", agency)):
+        leaks = []
+        for t in tables:
+            code, rows = api.get("%s?select=tenant_id&tenant_id=neq.%s&limit=3" % (t, tid))
+            if code == 200 and rows:
+                leaks.append(t)
+        ok("signed in", "the test %s sees no other company's rows in %d tables" % (who, len(tables)), not leaks, leaks)
+    code, rows = admin.get("tenant?select=slug")
+    ok("signed in", "the test admin's list of companies is its own company only", code == 200 and [r["slug"] for r in rows] == [SLUG], rows)
+    if other:
+        ok("signed in", "another company's forum list is refused or empty", admin.rpc("forum_list", p_tenant=str(other[0]))[1] in ([], None) or admin.rpc("forum_list", p_tenant=str(other[0]))[0] >= 400)
+        ok("signed in", "another company's pages are refused or empty", admin.rpc("context_pages", p_tenant=str(other[0]))[1] in ([], None))
+        ok("signed in", "another company's heard problems are empty", admin.rpc("heard_problems", p_tenant=str(other[0]))[1] in ([], None))
+    code, rows = anon.get("fact?select=id&limit=1")
+    ok("signed in", "someone not signed in reads nothing", code >= 400 or rows == [], (code, rows))
+    ok("signed in", "the operator's System page is closed to a company admin", admin.rpc("system_status")[0] >= 400 or not admin.rpc("system_status")[1])
+    ok("signed in", "and so is Check balances now", admin.rpc("system_check_balances")[0] >= 400)
+    # ---- the company admin can do the work
+    code, facts = admin.get("fact?select=id&%s&status=eq.accepted&limit=2" % T)
+    ok("signed in", "the admin can read the company's facts", code == 200 and len(facts) == 2, (code, facts))
+    fid = facts[0]["id"] if code == 200 and facts else None
+    ok("signed in", "a user with no permissions cannot confirm a fact", said(user.rpc("confirm_fact", p_fact=fid), "not allowed"))
+    ok("signed in", "the agency must say on whose word it confirms", said(agency.rpc("confirm_fact", p_fact=fid), "on whose word"))
+    r = admin.rpc("confirm_fact", p_fact=fid)
+    ok("signed in", "the admin confirms a fact", r[0] == 200 and "verified" in str(r[1]), r)
+    r = agency.rpc("confirm_fact", p_fact=facts[1]["id"], p_on_word_of="Test Admin, self-test")
+    ok("signed in", "the agency confirms one on the admin's word", r[0] == 200, r)
+    code, pages = admin.rpc("context_pages", p_tenant=str(tid))
+    ok("signed in", "the admin lists the pages", code == 200 and len(pages) >= 4, (code, pages if code != 200 else len(pages)))
+    page = next((p for p in pages if p["slug"] == "ctx-product-testwell-b4"), None) if code == 200 else None
+    if page and page["dirty_at"]:                       # confirming a fact does not change whether it stands, so the page should not be waiting
+        ok("signed in", "confirming a fact did not mark the page as waiting", False, page["dirty_why"])
+    ok("signed in", "a user with no permissions cannot approve a page", page and said(user.rpc("approve_page", p_article=page["id"]), "not allowed"))
+    r = admin.rpc("approve_page", p_article=page["id"]) if page else (0, "")
+    ok("signed in", "the admin approves a page", r[0] == 200, r)
+    code, after = admin.rpc("context_pages", p_tenant=str(tid))
+    got = next((p for p in after if p["slug"] == "ctx-product-testwell-b4"), {}) if code == 200 else {}
+    ok("signed in", "the approval shows, with the admin's name", got.get("approved_version") and got.get("approved_name") == "Test Admin" and got.get("differs") is False, got)
+    ok("signed in", "the admin records that it is on the website", admin.rpc("mark_page_placed", p_article=page["id"], p_placed=True)[0] == 200 if page else False)
+    code, pts = admin.get("product_point?select=id&%s&status=eq.proposed&limit=1" % T)
+    r = admin.rpc("decide_product_point", p_point=pts[0]["id"], p_choice="confirm") if code == 200 and pts else (0, "no row")
+    ok("signed in", "the admin confirms a customer problem", r[0] == 200 and "confirmed" in str(r[1]), r)
+    code, heard = admin.rpc("heard_problems", p_tenant=str(tid))
+    r = admin.rpc("decide_heard_problem", p_problem=heard[0]["id"], p_choice="reject", p_text="self-test") if code == 200 and heard else (0, "none")
+    ok("signed in", "the admin rejects a heard problem", r[0] == 200, r)
+    code, fl = admin.rpc("forum_list", p_tenant=str(tid))
+    ok("signed in", "the admin reads the forum list", code == 200 and len(fl) >= 3, (code, fl if code != 200 else len(fl)))
+    if code == 200 and fl:
+        body = {"tenant_id": str(tid), "thread_id": fl[0]["id"], "status": "not_relevant", "reason": "Wrong product", "note": "self-test", "marked_by": S["admin"]["user"]["id"]}
+        r = admin.post("mark?on_conflict=tenant_id,thread_id", body, "resolution=merge-duplicates,return=minimal")
+        ok("signed in", "the admin marks a conversation not relevant", r[0] in (200, 201, 204), r)
+        r = user.post("mark?on_conflict=tenant_id,thread_id", dict(body, thread_id=fl[-1]["id"], marked_by=S["user"]["user"]["id"]), "resolution=merge-duplicates,return=minimal")
+        ok("signed in", "a user with no permissions cannot mark one", r[0] >= 400, r)
+    if other:
+        r = admin.post("pain_point", {"tenant_id": str(other[0]), "slug": "selftest-should-fail", "name": "Self-test: this must be refused"})
+        ok("signed in", "the admin cannot write into another company", r[0] >= 400, r)
+        c.execute("delete from pain_point where slug='selftest-should-fail'"); c.commit()
+    ok("signed in", "a rebuild can be asked for", admin.rpc("request_rebuild", p_tenant=str(tid))[0] == 200)
+    c.execute("update job set state='cancelled', finished_at=now(), error='asked for by the self-test only to prove the button works' where tenant_id=%s and kind='context.rebuild' and state='queued'", (tid,)); c.commit()
+    return S["admin"]
+
+
+def screens(sess, ok):
+    """Open every page and tab of the app, signed in as the test admin, in a real browser. The page is served from this
+    machine with the same two files the live site serves; that they are the same is checked first."""
+    import requests
+    from playwright.sync_api import sync_playwright
+    app = HERE.parent / "app"
+    js = (app / "app.js").read_text().replace("__SUPABASE_URL__", db.SUPA_URL).replace("__SUPABASE_KEY__", pub_key())
+    try:
+        live = requests.get("https://app.verocontext.com/app.js", timeout=30).text
+        ok("screens", "the live site serves the code being tested", hashlib.sha256(live.encode()).hexdigest() == hashlib.sha256(js.encode()).hexdigest(), "the deployed app.js differs from the repository: deploy, or commit")
+    except Exception as e:
+        ok("screens", "the live site answers", False, type(e).__name__)
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            p = self.path.split("?")[0]
+            body, ct = ((app / "index.html").read_text(), "text/html") if p == "/" else (js, "application/javascript") if p == "/app.js" else ("", "text/plain")
+            self.send_response(200 if body else 404); self.send_header("content-type", ct + "; charset=utf-8"); self.end_headers(); self.wfile.write(body.encode())
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = "http://127.0.0.1:%d/" % srv.server_address[1]
+    errs, seen, empty = [], [], []
+    with sync_playwright() as p:
+        b = p.chromium.launch(); pg = b.new_page(viewport={"width": 1440, "height": 900})
+        pg.on("pageerror", lambda e: errs.append(str(e)[:160])); pg.on("console", lambda m: errs.append(m.text[:160]) if m.type == "error" else None)
+        pg.goto(base + "#access_token=%s&refresh_token=%s&expires_in=3600" % (sess["access_token"], sess["refresh_token"]))
+        pg.wait_for_selector(".side-nav .nav-item", timeout=30000)
+        ok("screens", "the test admin lands in its own company", "Testwell" in pg.locator(".co").inner_text(), pg.locator(".co").inner_text())
+        n = pg.locator(".side-nav .nav-item").count()
+        for i in range(n):
+            item = pg.locator(".side-nav .nav-item").nth(i); name = " ".join(item.inner_text().split())[:40]
+            item.click(); pg.wait_for_timeout(1800)
+            tabs = pg.locator(".pane .subtabs .subtab").count()
+            for t in range(max(tabs, 1)):
+                if tabs:
+                    pg.locator(".pane .subtabs .subtab").nth(t).click(); pg.wait_for_timeout(1300)
+                text = pg.locator(".pane").inner_text()
+                label = name + ((" / " + " ".join(pg.locator(".pane .subtabs .subtab").nth(t).inner_text().split())[:30]) if tabs else "")
+                seen.append(label)
+                if len(text.strip()) < 40 or "could not be loaded" in text or "Loading\u2026" == text.strip()[-8:]:
+                    empty.append(label)
+        for extra in ("#/help", "#/people", "#/settings"):
+            pg.goto(base + extra); pg.wait_for_timeout(1500); seen.append(extra)
+            if len(pg.locator(".pane").inner_text().strip()) < 40:
+                empty.append(extra)
+        pg.set_viewport_size({"width": 390, "height": 800}); wide = []
+        for route in ("#/", "#/forum-list", "#/product-pages", "#/pain-points-and-benefits/heard"):
+            pg.goto(base + route); pg.wait_for_timeout(1500)
+            if pg.evaluate("document.documentElement.scrollWidth > innerWidth + 1"):
+                wide.append(route)
+        b.close()
+    srv.shutdown()
+    ok("screens", "every page and tab opened (%d)" % len(seen), len(seen) >= 12 and not empty, empty or seen)
+    ok("screens", "no error in the browser", not errs, errs[:4])
+    ok("screens", "nothing runs off the side on a phone", not wide, wide)
+    return len(seen)
+
+
+@handler("selftest.run")
+def run(ctx):
+    if ctx.tenant.get("slug") != SLUG:
+        raise jobs.Refuse("the self-test only ever runs on its own made-up company")
+    ok = Checks()
+    ctx.check_cap(0.6)
+    try:
+        if not ctx.args.get("checks_only"):                 # checks_only: look again at what the last run left, at no cost
+            chain(ctx, ok)
+        else:
+            ctx.c.execute("update article set dirty_at=null, dirty_why='' where tenant_id=%s", (ctx.tid,)); ctx.c.commit()
+    except Exception as e:
+        if isinstance(e, jobs.Refuse):
+            raise
+        ctx.c.rollback()
+        ok("chain", "the chain ran to the end", False, "%s: %s" % (type(e).__name__, db.scrub(str(e))[:180]))
+    n_screens = 0
+    for name, fn in (("data", lambda: data_checks(ctx.c, ctx.tid, ok)), ("signed in", lambda: screens(signed_in(ctx.c, ctx.tid, ok), ok))):
+        try:
+            n_screens = fn() or 0
+        except Exception as e:
+            ctx.c.rollback()
+            ok(name, "these checks could be run", False, "%s: %s" % (type(e).__name__, db.scrub(str(e))[:180]))
+    try:                                                    # the loop a client lives in: a decision marks a page, the page is rebuilt, the approved copy stays
+        c = ctx.c
+        waiting = c.execute("select count(*) from article where tenant_id=%s and dirty_at is not null and dirty_why like 'a customer problem%%'", (ctx.tid,)).fetchone()[0]
+        ok("loop", "confirming a customer problem marked its page as waiting", waiting >= 1)
+        before = c.execute("select md5(approved_md), approved_version from article where tenant_id=%s and slug='ctx-product-testwell-b4'", (ctx.tid,)).fetchone()
+        if not ctx.args.get("checks_only"):
+            n, summary, problems = jobs.HANDLERS["context.rebuild"](ctx); c.commit()
+            ok("loop", "the waiting page was rebuilt", n >= 1 and not problems and not c.execute("select 1 from article where tenant_id=%s and dirty_at is not null", (ctx.tid,)).fetchone(), (summary, problems))
+            ok("loop", "the confirmed problem is still on its page", c.execute("select count(*) from product_point where tenant_id=%s and status='confirmed'", (ctx.tid,)).fetchone()[0] >= 1)
+        after = c.execute("select md5(approved_md), approved_version from article where tenant_id=%s and slug='ctx-product-testwell-b4'", (ctx.tid,)).fetchone()
+        ok("loop", "the approved copy of the approved page was not changed by the rebuild", before == after and after[0] is not None, (before, after))
+    except Exception as e:
+        ctx.c.rollback()
+        ok("loop", "these checks could be run", False, "%s: %s" % (type(e).__name__, db.scrub(str(e))[:180]))
+    bad, by = ok.failed(), {}
+    for g, _n, good, _d in ok.rows:
+        by.setdefault(g, [0, 0]); by[g][0] += good; by[g][1] += 1
+    summary = "%d of %d checks passed (%s); %d screens opened; spent $%.2f" % (len(ok.rows) - len(bad), len(ok.rows), ", ".join("%s %d/%d" % (g, a, b) for g, (a, b) in by.items()), n_screens, ctx.spent)
+    ctx.c.execute("update tenant set settings = settings || %s::jsonb where id=%s", (json.dumps({"selftest": {"at": str(__import__("datetime").datetime.utcnow())[:16], "passed": len(ok.rows) - len(bad), "of": len(ok.rows),
+                  "failed": [{"group": g, "check": n, "detail": d} for g, n, _g, d in bad]}}), ctx.tid))
+    ctx.c.commit()
+    if bad:
+        raise RuntimeError(summary + ". FAILED: " + "; ".join("%s (%s)" % (n, d) if d else n for _g, n, _ok, d in bad)[:700])
+    return len(ok.rows), summary, []
+
+
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    if a[:1] == ["setup"]:
+        setup()
+    elif a[:1] == ["run"]:
+        sys.exit(subprocess.call([sys.executable, str(HERE / "jobs.py"), "run", SLUG, "selftest.run"]))
+    elif a[:1] == ["check"]:
+        sys.exit(subprocess.call([sys.executable, str(HERE / "jobs.py"), "run", SLUG, "selftest.run", '{"checks_only": true}']))
+    else:
+        sys.exit(__doc__)

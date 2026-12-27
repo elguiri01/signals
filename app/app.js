@@ -1510,6 +1510,11 @@
           if (!r.ok || !r.data) { list.appendChild(el("p", "empty", fail(r, "The job list could not be loaded."))); return; }
           var d = r.data, n = d.counts || {}, usd = function (x) { return "$" + Number(x || 0).toFixed(2); };
           badges(d);
+          var st = d.selftest, sj = st && st.last_job;
+          if (st) { var sb = el("div", "conflict svc " + (sj && sj.state === "failed" || (st.failed || []).length ? "failed" : "ok")), stop = el("div", "exttop"); stop.appendChild(el("h3", null, "Nightly self-test"));
+            stop.appendChild(el("span", "jstate " + ((st.failed || []).length || (sj && sj.state === "failed") ? "failed" : "done"), st.of ? st.passed + " of " + st.of + " checks passed" : "Not run yet")); sb.appendChild(stop);
+            sb.appendChild(el("p", "fpain", "Every night the whole product runs on a made-up company, then three test people sign in and every page is opened. " + (sj ? "Last run " + new Date(sj.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) + ": " + (sj.state === "done" ? sj.summary : sj.state === "failed" ? "failed" : sj.state) + "." : "")));
+            (st.failed || []).forEach(function (f) { sb.appendChild(el("p", "ckflag bad", f.check + (f.detail ? ": " + f.detail : ""))); }); list.appendChild(sb); }
           var HR = function (hs, wd) { return (wd == null ? "Every day" : ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"][wd]) + " at " + (hs || []).map(function (h) { return (h < 10 ? "0" : "") + h + ":00"; }).join(", ") + " UTC"; };
           var sum = el("div", "jsum");
           [[n.failed_7d || 0, "failed in the last 7 days", n.failed_7d ? "bad" : ""], [n.running || 0, "running now", ""], [n.queued || 0, "waiting to run", ""], [n.done_24h || 0, "finished in the last 24 hours", ""], [usd(d.month_usd), "spent this month, every company", ""],

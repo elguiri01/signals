@@ -4,3 +4,7 @@
 *.key
 node_modules/
 __pycache__/
+
+# The self-test rewrites these every night
+fixture/extract/
+logs/

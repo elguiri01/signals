@@ -293,7 +293,7 @@ def fkey(eid, attribute, value, unit, statement):
 def facts(m):
     c = db.connect(); tid = tenant_id(c, m)
     ent = {r[1]: r[0] for r in c.execute("select id, slug from entity where tenant_id=%s", (tid,))}
-    company = ent.get(m["tenant"])
+    company = ent.get(m["tenant"]) or next((ent.get(e["slug"]) for e in m["entities"] if e["kind"] == "organisation"), None)   # the company's own entity need not share the account's short name
     have = {fkey(r[1], r[2], r[3], r[4], r[5]): r[0] for r in
             c.execute("select id, entity_id, attribute, value_num, unit, statement from fact where tenant_id=%s and entity_id is not null", (tid,))}
     src = {(str(r[0]), str(r[1]), r[2]) for r in c.execute("select fact_id, document_id, quote from fact_source where tenant_id=%s and document_id is not null", (tid,))}

@@ -434,6 +434,8 @@ def label(ctx):
         for o in out:
             try:
                 r = batch[int(o["id"])]
+                if o.get("family") not in fams:                            # "beds and hoists", or a family this company does not have: keep the row, file it under other
+                    o["family"] = "other" if "other" in fams else sorted(fams)[0]
                 assert o["label"] in LABELS and o["family"] in fams and o["uk"] in ("yes", "no", "unknown") and o["answered"] in ("yes", "partly", "no", "unknown")
             except Exception:
                 bad.append("batch %d: a row failed validation" % n); continue
