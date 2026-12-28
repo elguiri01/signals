@@ -761,3 +761,49 @@ five-day reading rests on.
 **Weak.** The reader of stance and phrases is one model, unmeasured. Phrases group by wording only. Host kinds are
 judged from the name. One search-off model, and it is Claude, not the model behind ChatGPT. Not seen signed in as a
 Lisclare user; the note and cut buttons were exercised by the self-test through the database, not by a click.
+
+## Content Planner (28 December 2026)
+
+Adrian: the real context layer is the guidance Lisclare already publishes: how-to pages, usage-grouping pages and
+comparisons. Those are the pages that should move prompt citations. Recreate the logic behind choosing and making
+them, as the Content Planner under Context Layer.
+
+The logic was already written down, by hand, in the Lisclare repository: `.claude/skills/category-cluster/SKILL.md`
+and `slings/silo-architecture.md`. `tools/planner.py` (`plan.build`) turns the selection half into rules:
+
+1. Products (own and supplied) are grouped by Sonnet into clusters a buyer searches for, and into types by who the
+   product is for, in the company's own words where its site has a page for the grouping (`content_cluster`,
+   `content_group`). A grouping once made is kept.
+2. By rule: a category page; a type page for every type shared by two or more products (and not by all of them);
+   a how-to-choose guide; a which-one-for-this-person page.
+3. By asking, capped, and only where a heard problem supports it: comparisons (3), fitment pages for another maker's
+   equipment (4, only in the cluster of the thing that fits), safety or regulation guides (2).
+4. Demand from Google Ads volume and cost per click. A term at 500 or more and five times its siblings' median is
+   checked against the live results and set aside if searchers mean something else.
+5. Each planned page is matched against the company's own site pages; a match is "already on your website".
+6. Score = kind (category 4, type 3, how-to 3, others 2) + log10(1+searches) + half log10(1+conversations) + 1 where
+   prompt tracking shows the company named in under 10% of 10 or more answers on the cluster's topics. Shown as
+   High, Medium or Low. A person accepts or rejects (`plan_decide`); a decision is never overwritten by a rebuild.
+
+Page `contentPlanner` with its Help entry; `content_planner(t)`.
+
+**Measured against the hand-built work (Lisclare, 88 products, $0.25 a build).** 49 pages across 5 categories.
+Of the 28 guidance pages live under /slings and /beds, the planner recovered 15, among them eight sling types in
+Lisclare's wording, low profiling beds, cots, junior beds, both how-to guides and the bed safety page. Not
+recovered: the four fitment pages (proposed on the first build, not on the third), three bed types (bariatric,
+hospital beds for home, children's safety beds), two sling types, three comparisons, the fitting tool. For hoists
+and mattresses, where only drafts exist, it proposes the same pages the drafts hold: ceiling, gantry and mobile
+hoist types, how to choose, which one for this person, a servicing guide. "Foam mattress" (12,100 searches) was set
+aside as a consumer term.
+
+**Weak.**
+- Builds differ. Three builds gave three sets of comparisons and fitment pages. A plan needs to be stable before a
+  client decides on it; the asked-for pages should be accumulated across builds, not replaced.
+- The head term is the model's first choice and is not tested against alternatives: one build chose "hoist sling"
+  (1,300 a month), the next "patient hoist sling" (50).
+- Search Console is not connected, so the cannibalisation count that started the slings work is not reproduced.
+- Types rest on three facts a product; bariatric and home-hospital beds were missed.
+- **Creation is not built.** The page shows what goes on each kind of page, from the skill. Accepting a page writes
+  nothing yet. The writer (facts tables with sources, heard questions as headings, DeepSeek prose behind the two
+  judges, internal links up) is the next piece, and the product-page gate in `context.py` is shaped for product
+  pages only.

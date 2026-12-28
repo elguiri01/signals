@@ -310,6 +310,14 @@ def signed_in(c, tid, ok):
         cutq = [q for q in (pt.get("questions") or []) if q["id"] == qid] if code2 == 200 else []
         ok("signed in", "a dropped question is kept with its reason", r[0] == 200 and cutq and cutq[0].get("retired_why", "").startswith("self-test"), (r, code2))
         ok("signed in", "a dropped question can be asked again", admin.rpc("prompt_decide", p_question=qid, p_choice="restore")[0] == 200)
+    code, cp = admin.rpc("content_planner", t=str(tid))
+    prop = [p for k in (cp if code == 200 else []) for p in k["pages"] if p["status"] == "proposed"]
+    if prop:
+        ok("signed in", "a planned page cannot be turned down without a reason", said(admin.rpc("plan_decide", p_page=prop[0]["id"], p_choice="reject", p_text=""), "say why"))
+        ok("signed in", "the admin accepts a planned page", admin.rpc("plan_decide", p_page=prop[0]["id"], p_choice="accept")[0] == 200)
+        ok("signed in", "the acceptance can be undone", admin.rpc("plan_decide", p_page=prop[0]["id"], p_choice="reset")[0] == 200)
+    else:
+        ok("signed in", "the Content Planner returns the planned pages", False, (code, str(cp)[:120]))
     code, fl = admin.rpc("forum_list", p_tenant=str(tid))
     ok("signed in", "the admin reads the forum list", code == 200 and len(fl) >= 3, (code, fl if code != 200 else len(fl)))
     if code == 200 and fl:
@@ -453,7 +461,7 @@ def screens(sess, ok):
         pg.goto(base + "#/home"); pg.wait_for_timeout(1200); folded = pg.locator(".side-nav .nav-item:visible").count()
         pg.locator(".nav-toggle").click(); pg.wait_for_timeout(300)
         ok("screens", "on a phone the menu is one button, and opens", folded == 0 and pg.locator(".side-nav .nav-item:visible").count() > 5, "%d shown before the button" % folded)
-        for route in ("#/", "#/forum-list", "#/product-pages", "#/pain-points-and-benefits/heard", "#/prompt-tracking", "#/prompt-coverage", "#/prompt-sources", "#/who-is-named", "#/what-is-said"):
+        for route in ("#/", "#/forum-list", "#/product-pages", "#/pain-points-and-benefits/heard", "#/prompt-tracking", "#/prompt-coverage", "#/prompt-sources", "#/who-is-named", "#/what-is-said", "#/content-planner"):
             pg.goto(base + route); pg.wait_for_timeout(1500)
             if pg.evaluate("document.documentElement.scrollWidth > innerWidth + 1"):
                 wide.append(route)
@@ -494,6 +502,16 @@ def run(ctx):
         ctx.c.commit()
     except Exception as e:
         ctx.c.rollback(); ok("data", "the AI answers fixture could be written", False, db.scrub(str(e))[:160])
+    try:                                                    # a small fixed plan, so the Content Planner is opened with something in it and a decision can be made on it
+        ctx.c.execute("delete from content_cluster where tenant_id=%s", (ctx.tid,))
+        kid = ctx.c.execute("insert into content_cluster (tenant_id, slug, name, head_term, head_volume) values (%s,'mobile-hoists','Mobile hoists','mobile hoist',880) returning id", (ctx.tid,)).fetchone()[0]
+        ctx.c.execute("insert into content_group (tenant_id, entity_id, cluster_id, type) select tenant_id, id, %s, 'mobile hoist' from entity where tenant_id=%s and kind='product'", (kid, ctx.tid))
+        for kind, title, owns, st, url in (("howto", "How to choose a mobile hoist", "how to choose a mobile hoist", "proposed", None), ("pillar", "Mobile hoists", "mobile hoist", "exists", "https://example.test/hoists/")):
+            ctx.c.execute("""insert into content_plan (tenant_id, cluster_id, kind, slug, title, owns, volume, questions, heard, facts, exists_url, why, score, status)
+                             values (%s,%s,%s,%s,%s,%s,20,'[{"q": "which hoist fits a small room", "n": 2}]',2,30,%s,'a fixture, not a real proposal',4,%s)""", (ctx.tid, kid, kind, kind + "-fixture", title, owns, url, st))
+        ctx.c.commit()
+    except Exception as e:
+        ctx.c.rollback(); ok("data", "the Content Planner fixture could be written", False, db.scrub(str(e))[:160])
     n_screens = 0
     for name, fn in (("data", lambda: data_checks(ctx.c, ctx.tid, ok)), ("signed in", lambda: screens(signed_in(ctx.c, ctx.tid, ok), ok))):
         try:
