@@ -656,3 +656,41 @@ in 76 of 150. Selection $1.36; one day's run $5.27, of which ChatGPT is about $4
 - 40 questions at 5 runs is 200 answers an assistant. That shows a move of roughly 15 points, not 5.
 - Nothing is published yet, so there is no after. No test asks a real engine nightly; the self-test opens the page
   with a fixture.
+
+## Home, the menu, and prompt tracking as its own area (28 December 2026)
+
+Adrian: the left menu needs to scroll and its sub-menus to fold; a client needs a first page with status and things to
+do; prompt tracking needs its own menu item and its evolution, after David Lindahl's tracker (notes in
+`~/clients/lisclare/context/calls/2026-10-27-lindahl.md` and its appendix).
+
+**Menu.** The panel scrolls inside itself when longer than the screen. A heading folds its pages; the choice is kept
+in the browser per company; going to a page inside a folded group opens it. Under 860 px the menu is one button
+naming the current page.
+
+**Home** (`dashboard(t)`, first page for everyone). Things to do first, each with its count, why it matters and a
+button to the page: set-up proposals, contradictions, other websites that disagree, possible newer documents, facts
+waiting, pages to approve, approved pages with a newer version, approved pages not placed, wrong AI answers. Then
+where things stand: documents, facts, pages, AI answers, conversations. Counts are for the company, not the person.
+
+**Prompt tracking** (`prompt_tracking(t)`; replaces the AI answers page under Context Layer). Four pages on one result:
+- Overview: one row an assistant, never summed; day by day as a chart and a table, with a choice of four measures,
+  each with its own denominator; before and after a product's page; the set and the model that answered, with a
+  change of model marked.
+- Coverage: question by assistant, one mark a day, most gaps first; a question opens to every answer, its sources
+  and why it was chosen.
+- Sources: websites the answers cited, of the answers that cited anything; the company's own marked.
+- Who is named: names recommended in answers to questions with no brand, read by Sonnet (`answer_run.brands`,
+  `answers.brands` backfills), the company's row first even at nought.
+
+From Lindahl's tracker and kept: stated denominators, bad news first, per-surface columns never combined, failures
+left out of counts and said so, a model ledger, a noise warning beside the figures. Not built: sentiment and
+praise or drawback phrases, competitor by topic matrix, source types, a search-off model beside the live ones,
+several samples in one day, an owner's note on each prompt, cut prompts kept with their reason.
+
+Google AI Mode added as a fourth surface (DataForSEO SERP, $0.004 an answer, asked from the company's country).
+Lisclare day 1: 49 of 50 answered; of 39 fact answers 7 wrong, 2 absent, 30 right; named in 0 of 10.
+
+**Weak.** The chart has one day, so it has only been seen drawn with a made-up second day on this machine. Names in
+Who is named are not merged ("Invacare" and a product range of theirs are two rows). The 15-point noise line is
+arithmetic on 40 questions, not measured. Home counts every draft fact as a to-do (927 for Lisclare), which is a
+number nobody clears by hand; it needs the bulk route named beside it.

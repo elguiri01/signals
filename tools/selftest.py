@@ -298,6 +298,8 @@ def signed_in(c, tid, ok):
     code, heard = admin.rpc("heard_problems", p_tenant=str(tid))
     r = admin.rpc("decide_heard_problem", p_problem=heard[0]["id"], p_choice="reject", p_text="self-test") if code == 200 and heard else (0, "none")
     ok("signed in", "the admin rejects a heard problem", r[0] == 200, r)
+    if r[0] == 200:                                     # put it back, so a second run on the same data still has one to reject
+        admin.rpc("decide_heard_problem", p_problem=heard[0]["id"], p_choice="reset")
     code, fl = admin.rpc("forum_list", p_tenant=str(tid))
     ok("signed in", "the admin reads the forum list", code == 200 and len(fl) >= 3, (code, fl if code != 200 else len(fl)))
     if code == 200 and fl:
@@ -415,9 +417,14 @@ def screens(sess, ok):
         pg.goto(base + "#access_token=%s&refresh_token=%s&expires_in=3600" % (sess["access_token"], sess["refresh_token"]))
         pg.wait_for_selector(".side-nav .nav-item", timeout=30000)
         ok("screens", "the test admin lands in its own company", "Testwell" in pg.locator(".co").inner_text(), pg.locator(".co").inner_text())
-        n = pg.locator(".side-nav .nav-item").count()
+        home = pg.locator(".pane").inner_text()
+        ok("screens", "the first page is Home, with things to do and where things stand", "Things to do" in home and "Where things stand" in home, home[:80])
+        head = pg.locator(".side-nav .nav-item.head").first; subs = pg.locator(".side-nav .nav-item.sub:visible").count()
+        head.click(); shut = pg.locator(".side-nav .nav-item.sub:visible").count(); head.click()
+        ok("screens", "a heading in the left menu folds its pages away and brings them back", shut < subs and pg.locator(".side-nav .nav-item.sub:visible").count() == subs, "%d then %d" % (subs, shut))
+        n = pg.locator(".side-nav .nav-item:not(.head)").count()
         for i in range(n):
-            item = pg.locator(".side-nav .nav-item").nth(i); name = " ".join(item.inner_text().split())[:40]
+            item = pg.locator(".side-nav .nav-item:not(.head)").nth(i); name = " ".join(item.inner_text().split())[:40]
             item.click(); pg.wait_for_timeout(1800)
             tabs = pg.locator(".pane .subtabs .subtab").count()
             for t in range(max(tabs, 1)):
@@ -433,7 +440,10 @@ def screens(sess, ok):
             if len(pg.locator(".pane").inner_text().strip()) < 40:
                 empty.append(extra)
         pg.set_viewport_size({"width": 390, "height": 800}); wide = []
-        for route in ("#/", "#/forum-list", "#/product-pages", "#/pain-points-and-benefits/heard", "#/ai-answers"):
+        pg.goto(base + "#/home"); pg.wait_for_timeout(1200); folded = pg.locator(".side-nav .nav-item:visible").count()
+        pg.locator(".nav-toggle").click(); pg.wait_for_timeout(300)
+        ok("screens", "on a phone the menu is one button, and opens", folded == 0 and pg.locator(".side-nav .nav-item:visible").count() > 5, "%d shown before the button" % folded)
+        for route in ("#/", "#/forum-list", "#/product-pages", "#/pain-points-and-benefits/heard", "#/prompt-tracking", "#/prompt-coverage", "#/prompt-sources", "#/who-is-named"):
             pg.goto(base + route); pg.wait_for_timeout(1500)
             if pg.evaluate("document.documentElement.scrollWidth > innerWidth + 1"):
                 wide.append(route)
