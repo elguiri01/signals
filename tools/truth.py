@@ -39,16 +39,20 @@ ATTRS = ["safe_working_load", "max_user_weight", "min_user_weight", "user_height
          "side_rail_height", "clearance_under", "lift_range", "turning_circle", "warranty", "lifespan", "standard",
          "ip_rating", "battery", "charge_time", "wash_temperature", "washing", "drying", "inspection_interval",
          "service_interval", "sizes", "material", "attachment", "compatibility", "variant", "included", "accessory",
+         "capacity", "power", "noise_level", "energy_use", "speed", "price", "lead_time", "coverage_area", "accreditation",
+         "deliverable", "sector", "method",
          "intended_user", "not_for", "setting", "instruction", "feature", "other"]
-NOT_COMPARED = {"feature", "other", "instruction", "sizes", "variant", "included", "accessory", "compatibility",
+ANY_TRADE = True                                              # the attribute list serves a physical product and a service alike; nothing below names a trade
+NOT_COMPARED = {"feature", "other", "instruction", "sizes", "variant", "included", "accessory", "compatibility", "deliverable", "sector", "method", "coverage_area", "accreditation",
                 "material", "intended_user", "not_for", "setting", "attachment"}
 
-READ_SYSTEM = """You read part of one company document and list the facts it states about the company's products.
+READ_SYSTEM = """You read part of one company document and list the facts it states about what the company sells: its products,
+or its services where it sells services. A service is listed and treated exactly as a product is.
 Reply with a JSON array and nothing else. Each item:
 {"entity": ..., "statement": ..., "attribute": ..., "value": ..., "unit": ..., "quote": ..., "where": ...}
 
 entity     a slug from the PRODUCTS list. Use "company" only for a fact about the company as a business
-           (its service, delivery, guarantees on everything). A fact about a brand or range is never "company". Use "new:<name>" for a product, range or accessory the document names that is not
+           (its service, delivery, guarantees on everything). A fact about a brand or range is never "company". Use "new:<name>" for a product, service, range or accessory the document names that is not
            in the list. Leave out facts about anything else.
 statement  one sentence that stands on its own: name the product, and the variant, model, size or condition the
            figure applies to. It must say nothing the quote does not support.
@@ -60,9 +64,11 @@ where      a page number, heading or table label if you can see one, otherwise "
 Rules.
 - Only what this text states. No inference, no general knowledge, no tidying of a figure.
 - If a figure applies to a whole range and the text does not say which products, use "new:<range name>".
-- Keep what a customer, carer or therapist would check or ask about: capacities, dimensions, weights, variants,
-  what is included, compatibility, standards, warranties, lifespans, washing and cleaning, sizes, who it is for
-  and who it is not for, and instructions that are particular to this product.
+- Keep what someone buying, specifying or using it would check or ask about. For a product: capacities,
+  dimensions, weights, performance figures, variants, what is included, compatibility, standards, warranties,
+  lifespans, care and cleaning, sizes, prices where stated. For a service: what is delivered, the method, the
+  sectors and sizes of job it is for, where it is offered, accreditations and qualifications, how long it takes,
+  prices where stated. For both: who it is for, who it is not for, and instructions particular to it.
 - Leave out warnings that would be true of any such product, contact details, contents lists, and sales talk
   ("highest standards", "innovative", "closely monitored"): a fact is something that could be checked.
 - English text only. At most 45 facts; if there are more, keep the most specific.""" % ", ".join(ATTRS)
@@ -619,7 +625,8 @@ HEADINGS = [("What it is and who it is for", ("intended_user", "not_for", "setti
             ("Weights and limits", ("safe_working_load", "max_user_weight", "min_user_weight", "user_height", "product_weight", "heaviest_part_weight")),
             ("Dimensions", ("length_overall", "width_overall", "height_min", "height_max", "platform_length", "platform_width", "side_rail_height", "clearance_under", "lift_range", "turning_circle")),
             ("Standards, warranty and lifespan", ("standard", "warranty", "lifespan", "ip_rating", "inspection_interval", "service_interval")),
-            ("Power", ("battery", "charge_time")),
+            ("Power and performance", ("battery", "charge_time", "capacity", "power", "noise_level", "energy_use", "speed")),
+            ("Scope, delivery and credentials", ("deliverable", "method", "sector", "coverage_area", "accreditation", "lead_time", "price")),
             ("Washing and care", ("wash_temperature", "washing", "drying")),
             ("Materials and fittings", ("material", "attachment", "compatibility", "included", "accessory")),
             ("Using it", ("instruction",)),

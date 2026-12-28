@@ -512,7 +512,7 @@ For each thread return one JSON object with exactly these keys:
   answered    "yes", "partly", "no" or "unknown": do the replies shown already answer it correctly and fully
   has_error   true if a reply shown states something factually wrong about the products, else false
   question    what the person is asking, one plain sentence of at most 25 words. "" if off_topic
-  pain_point  the difficulty behind the question, at most 12 words, e.g. "carer cannot fit the sling alone".
+  pain_point  the difficulty behind the question, at most 12 words, e.g. "cannot fit it alone" or "dryer too loud for the room next door".
               "" if none is stated
   theme       exactly one id from the list below; "new" if the thread is on topic and none fits; "none" if
               off_topic

@@ -1324,7 +1324,7 @@
           var p3 = S.searches, k3 = card(3, "The searches", p3);
           if (!d.pain_points) k3.appendChild(el("p", "hint", "Written once you follow at least one pain point."));
           else if (p3 && p3.state === "working") k3.appendChild(el("p", "hint", "Being written. This takes about a minute."));
-          else { var q = (p3 && p3.proposal) || {}; k3.appendChild(el("p", null, d.searches + " searches are kept. They are what a carer, patient or professional would type when they have one of your pain points. No brand or product name goes into them."));
+          else { var q = (p3 && p3.proposal) || {}; k3.appendChild(el("p", null, d.searches + " searches are kept. They are what one of your customers would type when they have one of your pain points. No brand or product name goes into them."));
             if ((q.sample || []).length) { var ul = el("ul", "slist"); q.sample.forEach(function (x) { ul.appendChild(el("li", null, x)); }); k3.appendChild(ul); k3.appendChild(el("p", "hint", "A sample of " + q.sample.length + ". The full list is under How the list is made.")); }
             var a3 = el("div", "docacts"); k3.appendChild(a3); if (done1) btn(a3, d.searches ? "Write them again" : "Write the searches", function (b) { go("start_setup", { p_tenant: c.id, p_step: "searches" }, b); }, "btn small ghost"); }
           // 4 places
