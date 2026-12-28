@@ -300,6 +300,16 @@ def signed_in(c, tid, ok):
     ok("signed in", "the admin rejects a heard problem", r[0] == 200, r)
     if r[0] == 200:                                     # put it back, so a second run on the same data still has one to reject
         admin.rpc("decide_heard_problem", p_problem=heard[0]["id"], p_choice="reset")
+    code, aq = admin.get("answer_question?select=id&%s&limit=1" % T)
+    if code == 200 and aq:
+        qid = aq[0]["id"]
+        ok("signed in", "the admin writes a note on a tracked question", admin.rpc("prompt_decide", p_question=qid, p_choice="note", p_text="self-test note")[0] == 200)
+        ok("signed in", "a question cannot be dropped without a reason", said(admin.rpc("prompt_decide", p_question=qid, p_choice="cut", p_text=""), "say why"))
+        r = admin.rpc("prompt_decide", p_question=qid, p_choice="cut", p_text="self-test: not a question a buyer asks")
+        code2, pt = admin.rpc("prompt_tracking", t=str(tid))
+        cutq = [q for q in (pt.get("questions") or []) if q["id"] == qid] if code2 == 200 else []
+        ok("signed in", "a dropped question is kept with its reason", r[0] == 200 and cutq and cutq[0].get("retired_why", "").startswith("self-test"), (r, code2))
+        ok("signed in", "a dropped question can be asked again", admin.rpc("prompt_decide", p_question=qid, p_choice="restore")[0] == 200)
     code, fl = admin.rpc("forum_list", p_tenant=str(tid))
     ok("signed in", "the admin reads the forum list", code == 200 and len(fl) >= 3, (code, fl if code != 200 else len(fl)))
     if code == 200 and fl:
@@ -443,7 +453,7 @@ def screens(sess, ok):
         pg.goto(base + "#/home"); pg.wait_for_timeout(1200); folded = pg.locator(".side-nav .nav-item:visible").count()
         pg.locator(".nav-toggle").click(); pg.wait_for_timeout(300)
         ok("screens", "on a phone the menu is one button, and opens", folded == 0 and pg.locator(".side-nav .nav-item:visible").count() > 5, "%d shown before the button" % folded)
-        for route in ("#/", "#/forum-list", "#/product-pages", "#/pain-points-and-benefits/heard", "#/prompt-tracking", "#/prompt-coverage", "#/prompt-sources", "#/who-is-named"):
+        for route in ("#/", "#/forum-list", "#/product-pages", "#/pain-points-and-benefits/heard", "#/prompt-tracking", "#/prompt-coverage", "#/prompt-sources", "#/who-is-named", "#/what-is-said"):
             pg.goto(base + route); pg.wait_for_timeout(1500)
             if pg.evaluate("document.documentElement.scrollWidth > innerWidth + 1"):
                 wide.append(route)

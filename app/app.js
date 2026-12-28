@@ -235,6 +235,7 @@
                 { label: "Coverage", title: "Prompt coverage", group: PT, open: promptCoverage },
                 { label: "Sources", title: "Prompt sources", group: PT, open: promptSources },
                 { label: "Who is named", group: PT, open: promptBrands },
+                { label: "What is said", group: PT, open: promptSaid },
                 { label: "Forum list", group: "Forum tracking", open: forumList, count: "/rest/v1/thread?select=id&" + T + "&listed=is.true&or=(verdict.is.null,verdict.eq.keep)&closed=is.false&limit=1", countTitle: "Open conversations on the list" },
                 { label: "How the list is made", group: "Forum tracking", open: trackerStory },
                 { label: "Set-up", group: "Forum tracking", open: setupPage },
@@ -811,7 +812,7 @@
     }
 
     // ---- Prompt tracking: a fixed set of questions put to AI assistants again and again. Four pages read one result.
-    var EN = { chatgpt: "ChatGPT", gemini: "Gemini", perplexity: "Perplexity", google_aim: "Google AI Mode" }, ECOL = { chatgpt: "#102941", gemini: "#B4691F", perplexity: "#2F7F86", google_aim: "#7A4E9A" };
+    var EN = { chatgpt: "ChatGPT", gemini: "Gemini", perplexity: "Perplexity", google_aim: "Google AI Mode", claude_off: "Claude, search off" }, ECOL = { chatgpt: "#102941", gemini: "#B4691F", perplexity: "#2F7F86", google_aim: "#7A4E9A", claude_off: "#7B8794" };
     function prompts(lead, draw) {
       pane.appendChild(el("p", "lead", lead));
       var wrap = el("div"); pane.appendChild(wrap); wrap.appendChild(el("p", "empty", "Loading\u2026"));
@@ -820,6 +821,8 @@
         var d = r.ok && r.data;
         if (!d || !(d.questions || []).length) { wrap.appendChild(el("p", "empty", r.ok ? "No questions have been chosen yet." : fail(r, "This could not be loaded."))); return; }
         d.engs = Object.keys(EN).filter(function (e) { return (d.series || []).some(function (s) { return s.engine === e; }); });
+        d.cut = d.questions.filter(function (q) { return q.retired_at; }); d.questions = d.questions.filter(function (q) { return !q.retired_at; });
+        d.live = d.engs.filter(function (e) { return e !== "claude_off"; });
         d.facts = d.questions.filter(function (q) { return q.kind === "fact"; }); d.cats = d.questions.filter(function (q) { return q.kind === "category"; });
         var days = d.days || 0;
         wrap.appendChild(el("p", days < 5 ? "ckflag bad" : "hint", !days ? "The questions are chosen. No answers have been collected yet." : days < 5 ? "Day " + days + " of 5. An assistant gives a different answer each time it is asked, so one day is a draw, not a reading. Treat everything here as a first look until five days are in." : "Asked on " + days + " different days, most recently " + day(d.last_run, true) + "."));
@@ -829,7 +832,7 @@
     function panel(wrap, title, hint) { var p = el("div", "panel"); wrap.appendChild(p); p.appendChild(el("h2", null, title)); if (hint) p.appendChild(el("p", "hint", hint)); return p; }
     function table(p, heads) { var tb = el("table", "spec"), hr = el("tr"); heads.forEach(function (h) { hr.appendChild(el("th", null, h)); }); tb.appendChild(hr); p.appendChild(tb); return tb; }
     function row(tb, cells, bad) { var tr = el("tr"); cells.forEach(function (v, i) { var td = el("td"); if (v && v.nodeType) td.appendChild(v); else td.textContent = v; if (bad && bad[i]) td.className = "bad"; tr.appendChild(td); }); tb.appendChild(tr); return tr; }
-    function of(a, n) { return n ? a + " of " + n : "not asked"; }
+    function of(a, n) { return n ? a + " of " + n : "\u2013"; }
     function promptOverview() {
       prompts("What AI assistants say when someone asks about your products. The questions are fixed and come from your own facts. They are asked again and again, so you can see whether the answers change once your pages are on your website.", function (wrap, d) {
         var S = d.series, M = { wrong: ["Wrong answers", "n", "wrong"], right: ["Right answers", "n", "right"], named: ["Named you, no brand in the question", "cat_n", "cat_named"], cited: ["Your website among the sources", "with_sources", "cited"] };
@@ -838,6 +841,7 @@
         var tb = table(p1, ["Assistant", "Wrong", "No specific answer", "Right", "Named you when no brand was in the question", "Your website among its sources"]);
         d.engs.forEach(function (e) { var n = sum(e, "n"); row(tb, [EN[e], of(sum(e, "wrong"), n), of(sum(e, "absent"), n), of(sum(e, "right"), n), of(sum(e, "cat_named"), sum(e, "cat_n")), of(sum(e, "cited"), sum(e, "with_sources"))], [0, sum(e, "wrong") > 0]); });
         var failed = d.engs.reduce(function (a, e) { return a + sum(e, "failed"); }, 0);
+        if (d.engs.indexOf("claude_off") >= 0) p1.appendChild(el("p", "hint", "Claude, search off answers from what the model already holds, with no web search and so no sources. It shows what is known about you before anyone looks you up. It moves slowly, through coverage on other websites, where the live assistants can move within weeks of a change to your own site."));
         if (failed) p1.appendChild(el("p", "hint", failed + " question" + (failed === 1 ? "" : "s") + " got no answer because of a fault at the provider. Those are left out of every count, not counted as wrong."));
         var p2 = panel(wrap, "Day by day", "One point for each day the questions were asked. A move smaller than about 15 points between two days is the assistants varying, not a change.");
         var seg = el("div", "seg"), holder = el("div"), cur = "wrong"; p2.appendChild(seg); p2.appendChild(holder);
@@ -883,7 +887,8 @@
       prompts("Every question, and how each assistant answered it each time. Questions with the most gaps come first.", function (wrap, d) {
         var seg = el("div", "seg"), holder = el("div"), kind = "fact"; wrap.appendChild(seg); wrap.appendChild(holder);
         function gap(q, e) { var x = (q.cells || {})[e]; if (!x) return 0; return q.kind === "fact" ? (x.wrong > 0 || (x.right === 0 && x.n > x.failed) ? 1 : 0) : (x.named === 0 && x.n > x.failed ? 1 : 0); }
-        function gaps(q) { return d.engs.reduce(function (a, e) { return a + gap(q, e); }, 0); }
+        function gaps(q) { return d.live.reduce(function (a, e) { return a + gap(q, e); }, 0); }
+        var may = manage || canAnswer();
         var WORD = { right: "right", wrong: "wrong", absent: "no specific answer", named: "named you", not_named: "did not name you" }, CLS = { right: "r", wrong: "w", absent: "a", named: "r", not_named: "a" };
         function paint() {
           holder.textContent = ""; var list = (kind === "fact" ? d.facts : d.cats).slice().sort(function (a, b) { return gaps(b) - gaps(a) || b.score - a.score; });
@@ -894,7 +899,7 @@
             var qc = el("div"); qc.appendChild(el("b", null, q.question)); if (q.product) qc.appendChild(el("span", "hint", q.product));
             var cells = [qc].concat(d.engs.map(function (e) { var x = (q.cells || {})[e], s = el("span", "dots"); if (!x) { s.textContent = "not asked"; return s; }
               var said = []; x.runs.forEach(function (r) { if (!r.answer) { said.push("no answer"); return; } s.appendChild(el("i", "dot " + CLS[r.v])); said.push(WORD[r.v]); }); s.setAttribute("aria-label", said.join(", ")); s.title = said.join(", "); return s; }));
-            var g = gaps(q), tr = row(tb, cells.concat([g + " of " + d.engs.length]), cells.map(function () { return 0; }).concat([g > 0])); tr.className = "rowlink"; tr.tabIndex = 0; tr.setAttribute("role", "button"); tr.setAttribute("aria-expanded", "false");
+            var g = gaps(q), tr = row(tb, cells.concat([g + " of " + d.live.length + (q.note ? " \u270e" : "")]), cells.map(function () { return 0; }).concat([g > 0])); tr.className = "rowlink"; tr.tabIndex = 0; tr.setAttribute("role", "button"); tr.setAttribute("aria-expanded", "false");
             var more = null;
             function toggle() {
               if (more) { more.remove(); more = null; tr.setAttribute("aria-expanded", "false"); return; }
@@ -910,10 +915,28 @@
                 x.runs.slice().reverse().forEach(function (r, i) { if (!r.answer) return; var w = el("details", "more"), su = el("summary"); su.appendChild(el("b", null, EN[e] + ", " + day(r.d) + ": ")); su.appendChild(document.createTextNode(WORD[r.v] + (r.note ? ". " + r.note : "") + (q.kind === "category" && r.first ? ". First named: " + r.first : "")));
                   w.appendChild(su); w.appendChild(el("p", "hint", r.answer + (r.answer.length >= 900 ? "\u2026" : ""))); if ((r.sources || []).length) w.appendChild(el("p", "hint", "Sources it gave: " + r.sources.map(function (u) { return u.replace(/^https?:\/\/(www\.)?/, "").slice(0, 70); }).join(", ")));
                   if (!i && r.v === "wrong") w.open = true; td.appendChild(w); }); });
+              var nb = el("div", "qnote"), lab = el("label", null, "Your note on this question"), ta = document.createElement("textarea"), acts = el("div", "pacts"), msg = el("span", "note");
+              ta.rows = 2; ta.maxLength = 600; ta.value = q.note || ""; ta.id = "n" + q.id; lab.htmlFor = ta.id; ta.disabled = !may; nb.appendChild(lab); nb.appendChild(ta);
+              if (q.note_at) nb.appendChild(el("span", "hint", "Last changed " + day(q.note_at, true) + "."));
+              if (may) {
+                var sv = el("button", "btn ghost", "Save note"), cut = el("button", "linkish", "Stop asking this question"); sv.type = cut.type = "button";
+                function send(choice, text, after) { authed(function (tk) { return call("/rest/v1/rpc/prompt_decide", { method: "POST", body: { p_question: q.id, p_choice: choice, p_text: text } }, tk); }).then(function (x) { if (x.ok) after(); else msg.textContent = fail(x, "That could not be saved."); }); }
+                sv.addEventListener("click", function () { send("note", ta.value, function () { q.note = ta.value.trim(); msg.textContent = "Saved."; }); });
+                cut.addEventListener("click", function () {
+                  if (cut.dataset.armed) { if (ta.value.trim().length < 5) { msg.textContent = "Say why in the box above first."; ta.focus(); return; } send("cut", ta.value, function () { pane.textContent = ""; promptCoverage(); }); return; }
+                  cut.dataset.armed = "1"; cut.textContent = "Confirm: stop asking it"; msg.textContent = "Write the reason in the box above. The question and its answers are kept, and it can be brought back."; ta.value = ""; ta.focus(); });
+                acts.appendChild(sv); acts.appendChild(cut); acts.appendChild(msg); nb.appendChild(acts);
+              }
+              td.appendChild(nb);
               tr.parentNode.insertBefore(more, tr.nextSibling);
             }
             tr.addEventListener("click", toggle); tr.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); toggle(); } });
           });
+          var gone = d.cut.filter(function (q) { return q.kind === kind; });
+          if (gone.length) { var pc = panel(holder, "Questions no longer asked", "Kept with the reason, so the record shows what was dropped and why. Their answers are left out of every count.");
+            gone.forEach(function (q) { var k = el("div", "todo"), tx = el("div"); tx.appendChild(el("b", null, q.question)); tx.appendChild(el("span", "hint", "Stopped " + day(q.retired_at, true) + ": " + q.retired_why)); k.appendChild(tx);
+              if (may) { var rb = el("button", "btn ghost", "Ask it again"); rb.type = "button"; rb.addEventListener("click", function () { authed(function (tk) { return call("/rest/v1/rpc/prompt_decide", { method: "POST", body: { p_question: q.id, p_choice: "restore", p_text: "" } }, tk); }).then(function (x) { if (x.ok) { pane.textContent = ""; promptCoverage(); } }); }); k.appendChild(rb); }
+              pc.appendChild(k); }); }
         }
         [["fact", "About your facts (" + d.facts.length + ")"], ["category", "No brand in the question (" + d.cats.length + ")"]].forEach(function (k) { var b = el("button", "segb", k[1]); b.type = "button"; b.setAttribute("aria-pressed", k[0] === kind ? "true" : "false"); b.addEventListener("click", function () { kind = k[0]; Array.prototype.forEach.call(seg.children, function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); }); paint(); }); seg.appendChild(b); });
         paint();
@@ -924,23 +947,48 @@
         var n = d.answers_with_sources || 0, mine = (d.sources || []).filter(function (s) { return d.domain && (s.host === d.domain || s.host.slice(-d.domain.length - 1) === "." + d.domain); });
         var p = panel(wrap, "Most used sources", "Counted over the " + num(n) + " answers that gave any source. A website counts once for each answer it appears in, however many of its pages were used.");
         if (d.domain && !mine.length) p.appendChild(el("p", "ckflag bad", d.domain + " is not among the 40 most used sources."));
-        var tb = table(p, ["Website", "Answers that used it", "Share of answers with sources", "Assistants"]);
+        var KIND = { own: "Yours", competitor: "Another maker or brand", shop: "Shop, hire firm, directory or review site", official: "Official body or charity", news: "News, blog or publisher", social: "Social or video", other: "Other", "not sorted": "Not sorted yet" };
+        if ((d.source_kinds || []).length) { var pk = el("div", "panel"); wrap.insertBefore(pk, p); pk.appendChild(el("h2", null, "What kind of websites the answers lean on")); pk.appendChild(el("p", "hint", "The share of the " + num(n) + " answers with sources that used at least one website of each kind. An answer can use several kinds, so the shares add up to more than 100%."));
+          var tk2 = table(pk, ["Kind of website", "Answers that used one", "Share"]); d.source_kinds.forEach(function (s) { row(tk2, [KIND[s.kind] || s.kind, num(s.answers), n ? Math.round(100 * s.answers / n) + "%" : ""]); });
+          pk.appendChild(el("p", "hint", "Each website is sorted by a model from its name alone, and not checked by a person. Read the shares as rough.")); }
+        var tb = table(p, ["Website", "Kind", "Answers that used it", "Share of answers with sources", "Assistants"]);
         (d.sources || []).forEach(function (s) { var me2 = mine.indexOf(s) >= 0, nm = el("span"); nm.appendChild(el(me2 ? "b" : "span", null, s.host)); if (me2) nm.appendChild(el("span", "sig", "You"));
-          row(tb, [nm, num(s.answers), n ? Math.round(100 * s.answers / n) + "%" : "", s.engines + " of " + d.engs.length]); });
+          row(tb, [nm, KIND[s.kind || "not sorted"] || s.kind, num(s.answers), n ? Math.round(100 * s.answers / n) + "%" : "", s.engines + " of " + d.live.length]); });
         p.appendChild(el("p", "hint", "Being a source is not the same as being recommended. An assistant can read your page and still name someone else. See Who is named."));
+      });
+    }
+    function promptSaid() {
+      prompts("How the assistants speak of you when they name you: whether you are the recommendation or only a mention, in what tone, and what they claim about you.", function (wrap, d) {
+        var A = d.cat_answers || [], S = d.series || [];
+        var p1 = panel(wrap, "How you are recommended", "From the " + num(A.length) + " answers to questions with no brand in them. Each assistant is its own row.");
+        var tb = table(p1, ["Assistant", "Answers", "Named you", "Recommended you (one of several, or first)", "First or clearest recommendation"]);
+        d.engs.forEach(function (e) { var set = A.filter(function (x) { return x.e === e; }), nm = set.filter(function (x) { return x.y; }).length;
+          row(tb, [EN[e], String(set.length), of(nm, set.length), of(set.filter(function (x) { return x.y && (x.s === "top" || x.s === "shortlist"); }).length, set.length), of(set.filter(function (x) { return x.y && x.s === "top"; }).length, set.length)], [0, 0, set.length > 0 && nm === 0]); });
+        var p2 = panel(wrap, "Tone, when you are named", "From every answer that named you or one of your products, including answers to questions about a product by name.");
+        var tb2 = table(p2, ["Assistant", "Answers naming you", "Positive", "Mixed or negative", "Plain description"]);
+        d.engs.forEach(function (e) { function sum(k) { return S.reduce(function (a, s) { return a + (s.engine === e ? s[k] || 0 : 0); }, 0); } var rd = sum("read");
+          row(tb2, [EN[e], String(sum("named_all")), of(sum("pos"), rd), of(sum("mixed"), rd), of(rd - sum("pos") - sum("mixed"), rd)], [0, 0, 0, sum("mixed") > 0]); });
+        var said = d.said || {};
+        [["drawbacks", "Reservations given", "Why an answer that named you held back. These come first because they are what to answer on your own pages."], ["claims", "Claims to check", "What the answers state about you as fact. Check each against your facts before repeating it. A wrong one is worth a correction on your site."], ["praise", "Praised for", "What the answers give as reasons to choose you."]].forEach(function (k) {
+          var list = said[k[0]] || [], p = panel(wrap, k[1], k[2]);
+          if (!list.length) { p.appendChild(el("p", "hint", "Nothing of this kind was found in the answers so far.")); return; }
+          var t3 = table(p, ["What was said", "Answers that said it"]); list.forEach(function (x) { row(t3, [x.text.charAt(0).toUpperCase() + x.text.slice(1), String(x.n)]); }); });
+        wrap.appendChild(el("p", "hint", "Read by a model, one reading for each answer. This reader has not been measured against a person's reading, so treat the figures as a direction, not a count. Phrases are grouped by wording, so one point made two ways can show as two rows."));
       });
     }
     function promptBrands() {
       prompts("Who the assistants recommend when the question has no brand in it. These questions are written from what people are seen asking in public.", function (wrap, d) {
         var n = d.category_answers || 0, mine = 0; d.cats.forEach(function (q) { d.engs.forEach(function (e) { mine += (((q.cells || {})[e] || {}).named || 0); }); });
         var p = panel(wrap, "Names recommended", "Counted over the " + num(n) + " answers to the " + d.cats.length + " questions with no brand in them.");
-        var tb = table(p, ["Name", "Answers that named it", "Named first"]);
-        var you = el("span"); you.appendChild(el("b", null, c.name)); you.appendChild(el("span", "sig", "You")); row(tb, [you, mine + " of " + n, ""], [0, mine === 0]);
-        (d.brands || []).forEach(function (b) { row(tb, [b.name, b.answers + " of " + n, b.first ? String(b.first) : ""]); });
+        var KB = { maker: "Maker or brand", seller: "Shop or supplier" };
+        var tb = table(p, ["Name", "Kind", "Answers that named it", "Named first"]);
+        var you = el("span"); you.appendChild(el("b", null, c.name)); you.appendChild(el("span", "sig", "You")); row(tb, [you, "", mine + " of " + n, ""], [0, 0, mine === 0]);
+        (d.brands || []).forEach(function (b) { row(tb, [b.name, KB[b.kind] || "", b.answers + " of " + n, b.first ? String(b.first) : ""]); });
         if (!(d.brands || []).length) p.appendChild(el("p", "hint", "No names have been read from these answers yet."));
         p.appendChild(el("p", "hint", "The names are read from each answer by a model, then spellings of one company are brought together and product ranges put under their maker where that is certain. With few questions, one answer moves a row a long way."));
-        var A = d.cat_answers || [], rivals = (d.brands || []).filter(function (b) { return b.name.toLowerCase().indexOf(c.name.toLowerCase().split(" ")[0]) < 0; }).slice(0, 6).map(function (b) { return b.name; });
-        if (!A.length || !rivals.length) return;
+        var A = d.cat_answers || [], who = "", rivals = [];
+        function pick() { rivals = (d.brands || []).filter(function (b) { return b.name.toLowerCase().indexOf(c.name.toLowerCase().split(" ")[0]) < 0 && (!who || b.kind === who); }).slice(0, 6).map(function (b) { return b.name; }); }
+        pick(); if (!A.length || !rivals.length) return;
         var p2 = panel(wrap, "Who is named, by topic", "Each row is a group of questions. Each cell is how many of that row's answers named the company. The six most named are shown beside you.");
         var seg = el("div", "seg"), holder = el("div"), by = "t"; p2.appendChild(seg); p2.appendChild(holder);
         function paint() {
@@ -953,6 +1001,8 @@
             r.c.forEach(function (v, i) { if (v && v === best) tr.children[i + 3].className = "lead-cell"; }); });
           p2.appendChild(holder);
         }
+        var seg2 = el("div", "seg"); p2.insertBefore(seg2, holder);
+        [["", "Everyone"], ["maker", "Makers and brands"], ["seller", "Shops and suppliers"]].forEach(function (k) { var b = el("button", "segb", k[1]); b.type = "button"; b.setAttribute("aria-pressed", k[0] === who ? "true" : "false"); b.addEventListener("click", function () { who = k[0]; pick(); Array.prototype.forEach.call(seg2.children, function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); }); paint(); }); seg2.appendChild(b); });
         [["t", "By topic"], ["e", "By assistant"]].forEach(function (k) { var b = el("button", "segb", k[1]); b.type = "button"; b.setAttribute("aria-pressed", k[0] === by ? "true" : "false"); b.addEventListener("click", function () { by = k[0]; Array.prototype.forEach.call(seg.children, function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); }); paint(); }); seg.appendChild(b); });
         paint();
         p2.appendChild(el("p", "hint", "The most named company in a row is in bold. A topic with few answers is a thin reading: with 8 answers, one answer is 12 points. Counts are of answers, so a company named twice in one answer counts once."));
@@ -1640,6 +1690,7 @@
       "steps": [
        "Read the note at the top. Until five days are in, the figures are a first look.",
        "In The reading so far, each assistant has its own row. Wrong comes before right.",
+       "The row Claude, search off is different from the others. It answers from what the model already holds, with no web search. It shows what is known about you before anyone looks you up.",
        "Under Day by day, choose what to follow: wrong answers, right answers, being named, or your website being a source.",
        "Before and after your pages compares answers from before a product's page went on your website with answers since.",
        "What was asked, and how shows which model answered. If a provider changes its model, it is marked."
@@ -1668,11 +1719,14 @@
        "Questions with the most gaps come first.",
        "Select a question to read the answers, the sources given, and why the question was chosen.",
        "If the assistant is wrong, put the product's page on your website and mark it under Product pages.",
-       "If the assistant is right and our fact is wrong, correct the fact under Fact checks."
+       "If the assistant is right and our fact is wrong, correct the fact under Fact checks.",
+       "Write a note on any question and select Save note. Use it to say what you want changed, or what you know that explains the answers.",
+       "To drop a question, select Stop asking this question, give the reason, and confirm. It moves to Questions no longer asked with its reason, and can be brought back."
       ],
       "notes": [
        "Answers are scored by a model. A wrong score is worth checking by eye.",
-       "Some product names are shared with other makers' products. An assistant may be answering about a different product."
+       "Some product names are shared with other makers' products. An assistant may be answering about a different product.",
+       "Gaps are counted over the assistants that search the web. The search-off model is shown beside them and not counted."
       ]
      },
      {
@@ -1688,12 +1742,14 @@
       "intro": "The websites assistants gave as sources, most used first.",
       "steps": [
        "Find your own website in the list. It is marked You.",
+       "The first table groups the websites by kind: yours, other makers, shops and directories, official bodies, news, social.",
        "Look at who is above and around you. These are the pages an assistant reads before it answers.",
        "A website that is wrong about your products is worth following up under External contradictions."
       ],
       "notes": [
        "A website counts once for each answer it appears in.",
-       "Being a source is not the same as being recommended."
+       "Being a source is not the same as being recommended.",
+       "The kind of each website is judged by a model from its name and has not been checked by a person."
       ]
      },
      {
@@ -1712,11 +1768,36 @@
        "The rows below are the names that were recommended, most often first.",
        "Named first counts the answers where that name came before any other.",
        "Who is named, by topic groups the questions by the kind of product that answers them. Read along a row to see who the assistants recommend for that topic, and whether you are among them.",
-       "Choose By assistant to see the same counts for each assistant instead."
+       "Choose By assistant to see the same counts for each assistant instead.",
+       "Choose Makers and brands or Shops and suppliers to compare yourself with one kind of company at a time."
       ],
       "notes": [
        "Names are read from the answers by a model, as written. One company can appear under two spellings.",
        "With few questions, a single answer moves a row a long way."
+      ]
+     },
+     {
+      "slug": "what-is-said",
+      "group": "Prompt tracking",
+      "title": "What is said",
+      "go": "what-is-said",
+      "goLabel": "Open What is said",
+      "why": [
+       "You can see whether the assistants recommend you or only mention you.",
+       "You can see what they claim about you, so a wrong claim can be corrected at its source.",
+       "You can see the reservations they give, which are the points your own pages should answer."
+      ],
+      "intro": "How the assistants speak of you when they name you.",
+      "steps": [
+       "How you are recommended counts, for questions with no brand in them, how often you were named, recommended, and put first.",
+       "Tone, when you are named counts positive, mixed or negative, and plain description.",
+       "Read Reservations given first. Each is a reason an answer held back from recommending you.",
+       "Under Claims to check, compare each claim with your facts. If it is wrong, find where it comes from under Prompt sources.",
+       "Praised for shows what the answers give as reasons to choose you."
+      ],
+      "notes": [
+       "All of this is read from the answers by a model, once for each answer. It has not been measured against a person's reading.",
+       "Phrases are grouped by wording. One point made two ways can show as two rows."
       ]
      },
      {

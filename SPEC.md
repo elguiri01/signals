@@ -729,3 +729,35 @@ day is cut short.
 
 Other areas for Lisclare, all time: forum tracker $5.35 over 13 days (about $12 a month); context pages $4.81 and
 facts $1.68 over two build days, steady state not yet known.
+
+## Prompt tracking: what is said, kinds of source, a search-off model, notes and dropped questions (28 December 2026)
+
+Next from the Lindahl tracker.
+
+- **What is said** (page). `answer_run.stance` (top, shortlist, mention, against), `sentiment`, `said` (praise,
+  drawbacks, claims), read by Sonnet for every answer that names the company (`answers.read_said`, eight at a time,
+  given the phrases already in use so wording is reused). Stance is shown for no-brand questions only: on a question
+  that names the product, "recommended first" means nothing. Reservations come before praise.
+- **Kinds of source.** `answer_host`: own (by rule), competitor, shop, official, news, social, other, judged by
+  Sonnet from the host name alone (`answers.sort_hosts`). Sources page: share of answers using each kind, and a kind
+  beside each website.
+- **Claude, search off** as a fifth row (`claude_off`): Sonnet with no web search, so no sources. Shown beside the
+  live assistants, never counted in gaps. It is Lindahl's Memory against Live: live moves in weeks with the site,
+  memory moves slowly through other people's coverage.
+- **A note on a question** and **questions no longer asked**: `prompt_decide(question, note|cut|restore, text)`, for
+  a member of the company or its agency. A cut needs a reason, keeps the question and its answers, removes them from
+  every count and from future runs, and can be undone.
+- **Makers and sellers apart** on Who is named.
+
+Lisclare, day 1. Search off: 39 of 40 fact questions got no specific answer, 1 wrong, 0 right; named in 0 of 30.
+Websites cited: 153 shops and directories, 102 other makers, 78 official, 55 other, 15 news, 5 social. 159 answers
+read for what they say. The most repeated claim, in 39 answers: "manufactured by Lisclare", about products Lisclare
+distributes for other makers.
+
+A run is now about $9.90 for 70 questions (engines $8.40, reading $1.50); engine spend alone counts to the $10 limit.
+
+**Not built, on purpose:** several samples in one day. One run a day keeps the draws independent, which is what the
+five-day reading rests on.
+**Weak.** The reader of stance and phrases is one model, unmeasured. Phrases group by wording only. Host kinds are
+judged from the name. One search-off model, and it is Claude, not the model behind ChatGPT. Not seen signed in as a
+Lisclare user; the note and cut buttons were exercised by the self-test through the database, not by a click.
