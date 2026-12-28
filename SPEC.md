@@ -711,3 +711,21 @@ equipment 4. Lisclare named in none. 68 names agreed into 57 companies (28 maker
 accumulate, and a serious matrix wants 5 or more questions a topic, which means a new set. The name merging is a
 model's and unchecked: "Return" and "Harvest Woburn Ultra-Low" are product names left standing as companies. Makers
 and sellers share the columns. ChatGPT names a company in only 2 of its 10 answers, so its row is nearly empty.
+
+## The no-brand set enlarged, and what prompt tracking costs (28 December 2026)
+
+`answers.extend` adds no-brand questions to the current set until each topic has enough; nothing in the set is
+changed, and `answers.run {"only_new": true, "force": true}` asks the additions the same day. Lisclare: 20 added on
+day 1, so set 1 is 40 fact and 30 no-brand questions: transfer lifting aids 9, care beds 8, pressure relief
+mattresses 8, hoist slings 4 (new topic), home care equipment 1 (not filled). Day 1, 120 no-brand answers: Lisclare
+named in 10, six of them on slings.
+
+**Measured unit costs (spend log, 28 December).** One answer: ChatGPT $0.077, Gemini $0.026, Perplexity $0.006,
+Google AI Mode $0.004. Reading the answers (scoring, names): about $0.003 an answer. One question on four assistants,
+one run: about $0.11 for a fact question, $0.15 for a no-brand one. ChatGPT is two thirds of it.
+Lisclare's 70 questions: about $8.90 a run. First month (5 daily runs, then weekly): about $70. After that about
+$39 a month. Choosing a set: about $1.50. The run limit is $10, so a larger set needs the limit raised first or a
+day is cut short.
+
+Other areas for Lisclare, all time: forum tracker $5.35 over 13 days (about $12 a month); context pages $4.81 and
+facts $1.68 over two build days, steady state not yet known.
