@@ -46,6 +46,13 @@ def manifest_for(c, tid, slug):
     return str(d / "manifest.json")
 
 
+def bare(s):
+    """Letters and digits only. A scan may lay a table out differently from the last one (cells split by bars, or by
+    spaces, or by lines), and that is not the page changing: on 28 December 2026 a stricter comparison sent back 60
+    facts of which 46 were still on their pages."""
+    return re.sub(r"[^a-z0-9]+", "", (s or "").lower())
+
+
 def apply_scan(c, tid, scan, own, finished=True, dry=False):
     """Compare a scan with the documents held. Returns what was found; changes the database unless dry."""
     import truth
@@ -57,8 +64,10 @@ def apply_scan(c, tid, scan, own, finished=True, dry=False):
     missing = [u for u in ours if u not in pages]
     res = {"scanned": scan.get("scanned"), "pages": len(pages), "n_held": len(held), "new": len(new), "changed": len(changed), "missing": len(missing), "gone": 0, "facts_sent_back": 0}
     pdfs_held = {r[0] for r in c.execute("select url from document where tenant_id=%s and url is not null", (tid,)).fetchall()}
-    names = {re.sub(r"\.pdf$", "", (u or "").rsplit("/", 1)[-1], flags=re.I).lower() for u in pdfs_held} | {r[0].lower() for r in c.execute("select title from document where tenant_id=%s and kind::text in ('pdf','upload')", (tid,)).fetchall()}
-    res["new_pdfs"] = [u for u in scan.get("pdfs", []) if u not in pdfs_held and re.sub(r"\.pdf$", "", u.rsplit("/", 1)[-1].split("?")[0], flags=re.I).lower() not in names][:40]
+    stem = lambda n: re.sub(r"(-\d{1,2})+$", "", re.sub(r"\.pdf$", "", n, flags=re.I).lower())      # WordPress adds -1, -2 when the same file is uploaded again
+    names = {stem((u or "").rsplit("/", 1)[-1]) for u in pdfs_held} | {stem(r[0]) for r in c.execute("select title from document where tenant_id=%s and kind::text in ('pdf','upload')", (tid,)).fetchall()}
+    noted = set((c.execute("select config->'pdf_notes' from source where tenant_id=%s and kind='website'", (tid,)).fetchone() or [None])[0] or {})   # links a person already knows cannot be fetched
+    res["new_pdfs"] = [u for u in scan.get("pdfs", []) if u not in pdfs_held and u not in noted and stem(u.rsplit("/", 1)[-1].split("?")[0]) not in names][:40]
     if held and len(changed) > MAX_CHANGED * len(held) and not scan.get("force"):
         res["held"] = ("%d of the %d pages we hold look changed. That is more than a quarter, which usually means the site's shared text (menu, footer) changed, not the pages. "
                        "Nothing was applied. Run it again with {\"force\": true} if the change is real." % (len(changed), len(held)))
@@ -67,12 +76,12 @@ def apply_scan(c, tid, scan, own, finished=True, dry=False):
         return dict(res, applied=False, read=[], examples={"new": new[:5], "changed": changed[:5], "missing": missing[:5]})
     for u in changed:
         body = pages[u]["body"].replace("\x00", ""); did = held[u][0]
-        flat = truth.squash(body); tight = re.sub(r"\s+", "", flat)
+        tight = bare(body)
         c.execute("update document set body=%s, content_hash=%s, title=%s, analysed_at=null, changed_at=now(), missing_scans=0 where id=%s", (body, hashlib.sha256(body.encode()).hexdigest(), pages[u]["title"][:200], did))
         for fid, in c.execute("""select distinct f.id from fact f join fact_source s on s.fact_id=f.id where s.document_id=%s and f.status in ('accepted','draft')
                                  and not exists (select 1 from fact_source o where o.fact_id=f.id and o.document_id is distinct from %s)""", (did, did)).fetchall():
-            quotes = [truth.squash(q[0] or "") for q in c.execute("select quote from fact_source where fact_id=%s and document_id=%s", (fid, did)).fetchall()]
-            if quotes and not any(q in flat or re.sub(r"\s+", "", q) in tight for q in quotes):
+            quotes = [bare(q[0]) for q in c.execute("select quote from fact_source where fact_id=%s and document_id=%s", (fid, did)).fetchall()]
+            if quotes and not any(q and q in tight for q in quotes):
                 c.execute("update fact set check_result='not_stated', check_note=%s, checked_at=now() where id=%s",
                           ("The page changed and no longer says this (seen %s). Confirm it from another source, or retire it." % (scan.get("scanned") or "at the last scan"), fid))
                 res["facts_sent_back"] += 1
