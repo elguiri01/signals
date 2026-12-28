@@ -613,3 +613,46 @@ Lisclare, 10 products, 272 written sentences, 189 planted faults:
 by hand yet: 0 of 272. The figures above are a guide until the tab has rulings in it. A third model tried as a reader
 (Gemini Flash) returned nothing usable; newer Claude models cannot be used until `call_claude` handles their thinking
 blocks. Cost: about 3 to 4 cents a page for both readers, against about 2 cents for one.
+
+## AI answers: what assistants say about a company's facts (28 December 2026)
+
+`tools/answers.py` (jobs `answers.select`, `answers.run`), tables `answer_question` and `answer_run`,
+`answer_summary(t)`, page "AI answers" under Context Layer with its Help entry.
+
+**Choosing the questions** (Adrian: run the selection against the facts; weigh which facts matter most and which are
+searched for most). Per product, Sonnet picks up to six facts where a wrong answer does harm or sells the wrong thing,
+importance 1 to 5, and writes the question, the Google search for it, the same search with no product named (the
+topic) and the product by name and kind. Demand is three counts: monthly searches (Google Ads volume, the company's
+country) for the question or failing that its topic; searches for the product by name and kind; conversations on the
+forum list where the problem was heard. Score = importance x (1 + log10(1+searches) + half log10(1+product searches)
++ half log10(1+conversations)). At most three a product, one a measure, six a topic. Ten category questions with no
+brand are written from the most-heard problems and kept apart. The set is frozen as a cohort; selecting again makes
+a new cohort.
+
+A product's bare name is never used for demand: "devon" reports 110,000 searches a month, "zenith" 27,100, and the
+first selection was ranked by that noise before the rule was added.
+
+**Asking.** ChatGPT (gpt-5.5), Gemini (3.8 flash), Perplexity (sonar), through DataForSEO, web search on, signed out.
+One run a day at most. First reading: five different days. Then weekly. Own limit of $10 a run
+(`answers_cap_usd`), outside the daily cap. Each answer is scored right, wrong or absent by Sonnet against the fact
+as frozen, with the product's other stated values for that measure. Also recorded: whether the company or product is
+named, and whether the company's site is among the sources.
+
+**Before and after.** `article.placed_at` is the day the company marked a product's page as on its website. Answers
+after that day are counted apart, per question. Products whose page is not up are the comparison.
+
+**Lisclare, day 1 of 5 (one draw each, not yet a reading).** 40 fact questions across 25 products, 20 at importance 5;
+30 have searches reported for the question or topic. 120 fact answers: 19 wrong, 9 absent, 92 right. By assistant,
+wrong of 40: ChatGPT 10, Perplexity 5, Gemini 4. Category questions: named in 0 of 30. lisclare.com among the sources
+in 76 of 150. Selection $1.36; one day's run $5.27, of which ChatGPT is about $4.
+
+**Weak.**
+- Demand is thin. No product-specific question has a search count of its own. Topic counts are low (10 to 590) and
+  some are generic ("mattress dimensions" is mostly people buying an ordinary mattress). Importance carries the order.
+- The API is not the app. A person signed in on a phone can get a different answer.
+- The scorer is a model, unmeasured. Where every assistant agrees against us (Haven Bed: all three say 165 kg, our
+  fact says 95 kg) the fact may be the one that is wrong.
+- Names collide: "Junior Bed" and "Haven Bed" are also other makers' products.
+- 40 questions at 5 runs is 200 answers an assistant. That shows a move of roughly 15 points, not 5.
+- Nothing is published yet, so there is no after. No test asks a real engine nightly; the self-test opens the page
+  with a fixture.

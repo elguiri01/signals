@@ -433,7 +433,7 @@ def screens(sess, ok):
             if len(pg.locator(".pane").inner_text().strip()) < 40:
                 empty.append(extra)
         pg.set_viewport_size({"width": 390, "height": 800}); wide = []
-        for route in ("#/", "#/forum-list", "#/product-pages", "#/pain-points-and-benefits/heard"):
+        for route in ("#/", "#/forum-list", "#/product-pages", "#/pain-points-and-benefits/heard", "#/ai-answers"):
             pg.goto(base + route); pg.wait_for_timeout(1500)
             if pg.evaluate("document.documentElement.scrollWidth > innerWidth + 1"):
                 wide.append(route)
@@ -462,6 +462,18 @@ def run(ctx):
             raise
         ctx.c.rollback()
         ok("chain", "the chain ran to the end", False, "%s: %s" % (type(e).__name__, db.scrub(str(e))[:180]))
+    try:                                                    # a fixed handful of AI answers, so the AI answers page is opened with something in it. No engine is asked.
+        ctx.c.execute("delete from answer_question where tenant_id=%s", (ctx.tid,))
+        for kind, q, exp in (("fact", "What is the safe working load of the Testwell T200 Mobile Hoist?", "The Testwell T200 has a safe working load of 200 kg."), ("category", "Which hoist suits a small bedroom? I am in the UK.", "")):
+            qid = ctx.c.execute("""insert into answer_question (tenant_id, kind, question, expected, importance, importance_why, search_query, search_volume, heard, score,
+                                   entity_id) values (%s,%s,%s,%s,5,'a fixture, not a real reading','hoist weight limit',20,2,9,
+                                   (select id from entity where tenant_id=%s and slug='testwell-t200')) returning id""", (ctx.tid, kind, q, exp, ctx.tid)).fetchone()[0]
+            for eng, v, txt in (("chatgpt", "wrong", "It can lift 250 kg."), ("perplexity", "right", "200 kg.")):
+                ctx.c.execute("""insert into answer_run (tenant_id, question_id, engine, model, locale, answer, verdict, verdict_note, named, cited)
+                                 values (%s,%s,%s,'fixture','GB',%s,%s,'a fixture',true,false)""", (ctx.tid, qid, eng, txt, v if kind == "fact" else None))
+        ctx.c.commit()
+    except Exception as e:
+        ctx.c.rollback(); ok("data", "the AI answers fixture could be written", False, db.scrub(str(e))[:160])
     n_screens = 0
     for name, fn in (("data", lambda: data_checks(ctx.c, ctx.tid, ok)), ("signed in", lambda: screens(signed_in(ctx.c, ctx.tid, ok), ok))):
         try:

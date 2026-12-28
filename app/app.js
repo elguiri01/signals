@@ -226,6 +226,7 @@
                 { label: "llm-info", group: CL, open: function () { contextDoc("ctx-llm-info", "llm-info", "One page about your company for AI assistants and for anyone who wants the facts in one place: what you do, who you serve, and your products. Publish it as a page on your site, usually at /llm-info/."); } },
                 { label: "Pain points and benefits", group: CL, open: painPoints, count: "/rest/v1/product_point?select=id&" + T + "&limit=1", countTitle: "Pain points matched to a product" },
                 { label: "Product pages", group: CL, open: productPages, count: "/rest/v1/article?select=id&" + T + "&slug=like.ctx-product-*&limit=1", countTitle: "Product fact pages" },
+                { label: "AI answers", group: CL, open: aiAnswers, count: "/rest/v1/answer_question?select=id&" + T + "&limit=1", countTitle: "Questions put to AI assistants" },
                 { label: "Forum list", group: "Forum tracking", open: forumList, count: "/rest/v1/thread?select=id&" + T + "&listed=is.true&or=(verdict.is.null,verdict.eq.keep)&closed=is.false&limit=1", countTitle: "Open conversations on the list" },
                 { label: "How the list is made", group: "Forum tracking", open: trackerStory },
                 { label: "Set-up", group: "Forum tracking", open: setupPage },
@@ -756,6 +757,58 @@
         if (!wrap.isConnected) return; rows = r.ok && Array.isArray(r.data) ? r.data : [];
         if (!rows.length) { wrap.textContent = ""; wrap.appendChild(el("p", "empty", "No product pages yet. A page is written for each product with ten or more facts that stand.")); return; }
         refresh(function () { var want = "ctx-product-" + route().sub, first = rows.filter(function (a) { return a.slug === want; })[0] || rows[0]; open(first, true); });
+      });
+    }
+
+    // ---- AI answers: what ChatGPT, Gemini and Perplexity say when asked about this company's most important facts.
+    function aiAnswers() {
+      pane.appendChild(el("p", "lead", "What AI assistants say when someone asks about your products. We chose the questions from your own facts: the ones where a wrong answer does most harm, weighed by how often people search for that kind of question and how often the problem comes up in public conversations. The same questions are asked again and again, so you can see whether the answers change once your pages are on your website."));
+      var wrap = el("div"); pane.appendChild(wrap); wrap.appendChild(el("p", "empty", "Loading\u2026"));
+      authed(function (tk) { return call("/rest/v1/rpc/answer_summary", { method: "POST", body: { t: c.id } }, tk); }).then(function (r) {
+        if (!wrap.isConnected) return; wrap.textContent = "";
+        var d = r.ok && r.data, qs = d && d.questions || [];
+        if (!qs.length) { wrap.appendChild(el("p", "empty", r.ok ? "No questions have been chosen yet." : fail(r, "This could not be loaded."))); return; }
+        var EN = { chatgpt: "ChatGPT", gemini: "Gemini", perplexity: "Perplexity" }, facts = qs.filter(function (q) { return q.kind === "fact"; }), cats = qs.filter(function (q) { return q.kind === "category"; });
+        function tot(list, eng, k) { return list.reduce(function (a, q) { return a + (((q.engines || {})[eng] || {})[k] || 0); }, 0); }
+        var engs = Object.keys(EN).filter(function (e) { return tot(qs, e, "n") > 0; });
+        var p1 = el("div", "panel"); wrap.appendChild(p1);
+        p1.appendChild(el("h2", null, "The reading so far"));
+        if (!engs.length) p1.appendChild(el("p", "hint", "The questions are chosen. No answers have been collected yet."));
+        else {
+          var days = d.days || 0;
+          p1.appendChild(el("p", days < 5 ? "ckflag bad" : "hint", days < 5 ? "Day " + days + " of 5. An assistant gives a different answer each time it is asked, so one day is a draw, not a reading. Treat these figures as a first look until five days are in." : "Asked on " + days + " different days, most recently " + new Date(d.last_run).toLocaleDateString("en-GB", { day: "numeric", month: "long" }) + "."));
+          var tb = el("table", "spec"), hr = el("tr"); ["Assistant", "Wrong", "No specific answer", "Right", "Your website among its sources", "Named you when no brand was in the question"].forEach(function (h) { hr.appendChild(el("th", null, h)); }); tb.appendChild(hr);
+          engs.forEach(function (e) { var n = tot(facts, e, "n"), tr = el("tr"), cn = tot(cats, e, "n");
+            [EN[e], tot(facts, e, "wrong") + " of " + n, tot(facts, e, "absent") + " of " + n, tot(facts, e, "right") + " of " + n, tot(qs, e, "cited") + " of " + (n + cn), cn ? tot(cats, e, "named") + " of " + cn : "not asked"].forEach(function (v, i) { var td = el("td", null, v); if (i === 1 && tot(facts, e, "wrong")) td.className = "bad"; tr.appendChild(td); }); tb.appendChild(tr); });
+          p1.appendChild(tb);
+          var af = engs.reduce(function (a, e) { return a + tot(facts, e, "n_after"); }, 0);
+          if (af) { var ra = engs.reduce(function (a, e) { return a + tot(facts, e, "right_after"); }, 0), nb = engs.reduce(function (a, e) { return a + tot(facts, e, "n"); }, 0) - af, rb = engs.reduce(function (a, e) { return a + tot(facts, e, "right"); }, 0) - ra;
+            p1.appendChild(el("p", "hint", "For products whose page you have put on your website: right in " + rb + " of " + nb + " answers before, and " + ra + " of " + af + " since. Other things change over the same weeks, so read this beside the products whose pages are not up yet.")); }
+          else p1.appendChild(el("p", "hint", "None of these products has its page on your website yet, so everything here is the before. When you mark a page as on your website, answers from that day on are counted apart."));
+          p1.appendChild(el("p", "hint", "How to read it. The assistants are asked through their programming interface, signed out, with web search on. That is close to, but not the same as, what a person sees in the app. Answers are scored by a model against your fact as it stood when the question was fixed; a wrong score is worth checking by eye, and sometimes it is our fact that needs correcting."));
+        }
+        function block(title, list, hint) {
+          if (!list.length) return; var pn = el("div", "panel"); wrap.appendChild(pn); pn.appendChild(el("h2", null, title)); pn.appendChild(el("p", "hint", hint));
+          list.forEach(function (q) {
+            var k = el("div", "conflict"), sig = el("div", "sigs"); k.appendChild(el("h3", null, q.question));
+            if (q.kind === "fact") { k.appendChild(el("p", "hint", "Your fact: " + q.expected));
+              sig.appendChild(el("span", "sig", "Importance " + q.importance + " of 5" + (q.why ? ": " + q.why : "")));
+              sig.appendChild(el("span", "sig", q.search_volume ? q.search_volume + " searches a month for \u201c" + q.search_query + "\u201d" : "No searches reported for \u201c" + q.search_query + "\u201d")); }
+            else if (q.why) sig.appendChild(el("span", "sig", q.why));
+            if (q.heard) sig.appendChild(el("span", "sig", "Heard in " + q.heard + " conversation" + (q.heard === 1 ? "" : "s")));
+            if (q.placed_at) sig.appendChild(el("span", "sig", "Page on your website since " + new Date(q.placed_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })));
+            k.appendChild(sig);
+            engs.forEach(function (e) { var x = (q.engines || {})[e]; if (!x) return;
+              var line = el("p", "hint"); line.appendChild(el("b", null, EN[e] + ": "));
+              line.appendChild(document.createTextNode(q.kind === "fact" ? x.wrong + " wrong, " + x.absent + " no specific answer, " + x.right + " right, of " + x.n + "." : "named you in " + x.named + " of " + x.n + "."));
+              if (x.cited) line.appendChild(document.createTextNode(" Your website was a source in " + x.cited + "."));
+              k.appendChild(line);
+              if (x.last_wrong) { var w = el("details", "more"), su = el("summary", null, "What it said: " + x.last_wrong.note); w.appendChild(su); w.appendChild(el("p", "hint", x.last_wrong.answer)); k.appendChild(w); } });
+            pn.appendChild(k); });
+        }
+        var wrongFirst = facts.slice().sort(function (a, b) { function w(q) { return engs.reduce(function (s2, e) { return s2 + (((q.engines || {})[e] || {}).wrong || 0); }, 0); } return w(b) - w(a) || b.score - a.score; });
+        block("Questions about your facts", wrongFirst, "Those answered wrongly come first. Each question names a product and has one right answer, taken from your documents.");
+        block("Questions with no brand in them", cats, "Written from what people are seen asking in public. Here the measure is whether an assistant names you at all.");
       });
     }
 
@@ -1401,6 +1454,35 @@
        "A page cannot be approved while it is waiting to be rebuilt.",
        "If a fact behind your approved copy is later withdrawn, the page says so in red. The approved copy is not changed for you: approve the newer version.",
        "We never put a page on your website or anywhere public. Every approval is kept, with who approved it and when."
+      ]
+     },
+     {
+      "slug": "ai-answers",
+      "group": "Context Layer",
+      "title": "AI answers",
+      "go": "ai-answers",
+      "goLabel": "Open AI answers",
+      "why": [
+       "You can see what ChatGPT, Gemini and Perplexity tell people about your products today, and where they get it wrong.",
+       "The questions come from your own facts, so every answer can be marked right or wrong against your documents.",
+       "The same questions are asked again over time, so you can see whether the answers change after your pages go on your website."
+      ],
+      "intro": "A fixed set of questions put to three AI assistants, with each answer scored against your facts.",
+      "steps": [
+       "Read the table at the top first. Wrong comes before right: it counts answers that gave a figure or statement that disagrees with your documents.",
+       "Under Questions about your facts, the questions answered wrongly are listed first. Open What it said to read the answer.",
+       "If the assistant is wrong, the fix is to put the product's page on your website and mark it under Product pages. Answers from that day on are counted apart.",
+       "If the assistant is right and our fact is wrong, correct the fact under Fact checks.",
+       "Under Questions with no brand in them, see whether an assistant names you when someone asks about a problem you solve."
+      ],
+      "notes": [
+       "How questions are chosen: for each product we pick the facts where a wrong answer could cause harm or a wrong purchase, such as a weight limit or who it is not for. Each gets an importance from 1 to 5.",
+       "Importance is then weighed by demand: monthly Google searches in your country for that kind of question, and how many public conversations raised the problem. Most product questions are too specific for Google to report a figure, so the search count is for the topic, such as sling weight limit.",
+       "The list is fixed once chosen. If questions are added later they form a new set, and the first set keeps its own history, so an easier set of questions can never pass for an improvement.",
+       "One answer is a draw. The first reading is five runs on five different days, then one run a week.",
+       "The assistants are asked through their programming interface, signed out, with web search on. A person using the app on their phone can get a different answer.",
+       "Answers are scored by an AI model against your fact. Check a wrong score by eye before acting on it.",
+       "We cannot promise that an assistant's answers will change. This page is how you find out whether they do."
       ]
      },
      {

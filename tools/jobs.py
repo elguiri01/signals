@@ -82,7 +82,7 @@ class Ctx:
 
     def check_cap(self, about_to=0.0):
         cap = float(self.cfg.get("daily_cap_usd", DAILY_CAP))
-        today = float(self.side.execute("select coalesce(sum(usd), 0) from spend where tenant_id is not distinct from %s and at >= date_trunc('day', now())", (self.tid,)).fetchone()[0])
+        today = float(self.side.execute("select coalesce(sum(usd), 0) from spend where tenant_id is not distinct from %s and at >= date_trunc('day', now()) and coalesce(step, '') not like 'answers.%%'", (self.tid,)).fetchone()[0])
         if today + about_to > cap:
             raise Refuse("the day's spending cap of $%.2f would be passed ($%.2f spent today, about $%.2f more wanted); nothing spent" % (cap, today, about_to))
 
@@ -108,7 +108,7 @@ class Ctx:
 
 
 def load_handlers():
-    import forum, forum_rules, forum_reddit, balances, problems, context_jobs, selftest, onboard, company, watch, rescan, variants      # noqa: F401  (each registers its kinds)
+    import forum, forum_rules, forum_reddit, balances, problems, context_jobs, selftest, onboard, company, watch, rescan, variants, answers      # noqa: F401  (each registers its kinds)
 
     def script(kind, argv):
         def run(ctx):
