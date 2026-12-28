@@ -18,7 +18,7 @@ SERVICES = {   # service: (label, what stops without it, tell the operator below
     "dataforseo": ("DataForSEO", "Every search: finding forum conversations and external sources. The balance is shared with the other Galena Hall sites.", 15.0, "app.dataforseo.com, Billing"),
     "anthropic": ("Anthropic (Claude)", "Reading documents, the fact check, sorting and reading conversations, support answers.", None, "console.anthropic.com, Billing. Turn on auto-reload there."),
     "deepseek": ("DeepSeek", "Writing every context page. Reached through the local model proxy, which holds the key.", None, "platform.deepseek.com, Top up"),
-    "openrouter": ("OpenRouter", "Screening conversations for relevance.", 5.0, "openrouter.ai, Credits"),
+    "openrouter": ("OpenRouter", "The second reader of every sentence on a context page, and screening conversations for relevance. If it is down, pages are checked by one reader and say so.", 10.0, "openrouter.ai, Credits"),
     "redditapis": ("Reddit data service", "The daily Reddit scan and subreddit rules.", 3.0, "redditapis.com account"),
     "sendgrid": ("SendGrid (email)", "Sign-in links and support alerts.", None, "app.sendgrid.com"),
 }

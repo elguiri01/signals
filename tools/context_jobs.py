@@ -51,5 +51,6 @@ def rebuild(ctx):
     c.commit()
     wait = c.execute("select count(*) from article where tenant_id=%s and slug like 'ctx-%%' and approved_md is not null and approved_md is distinct from body_md", (tid,)).fetchone()[0]
     why = sorted({w for _, w in waiting if w})
-    return r["made"], "%d pages rebuilt (%d product pages%s)%s; %d approved pages now have a newer version waiting; spent $%.2f" % (
-        r["made"], len(r["built"]), ", %d of them new" % len(fresh & set(r["built"])) if fresh else "", ", because " + ", ".join(why) if why else "", wait, ctx.spent), faults
+    return r["made"], "%d pages rebuilt (%d product pages%s)%s; the two readers refused %d sentences, %d were rewritten and then passed, %d were dropped; %d approved pages now have a newer version waiting; spent $%.2f" % (
+        r["made"], len(r["built"]), ", %d of them new" % len(fresh & set(r["built"])) if fresh else "", ", because " + ", ".join(why) if why else "",
+        r.get("refused", 0) + r.get("repaired", 0), r.get("repaired", 0), r.get("refused", 0), wait, ctx.spent), faults

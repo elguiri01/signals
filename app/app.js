@@ -1393,7 +1393,8 @@
       ],
       "notes": [
        "A product needs ten or more facts that stand before a page is written for it.",
-       "The specification lists what your documents state, row by row. Where two documents give different figures for different versions, both rows appear.",
+       "Every sentence is read by two AI models that did not write it, from two different makers. A sentence stays only if both agree your facts state it. One that is refused goes back to be rewritten once, and is read again; if it still fails it is left out.",
+       "The specification lists what your documents state. The product as supplied comes first, then a table for each named version, then parts and accessories, so one version's figure is not read as another's.",
        "If something on a page is wrong, correct the fact under Fact checks. Do not edit the download and leave the fact as it is, or the next build will bring the error back.",
        "The dot beside each product: green is approved and up to date, amber is approved with a newer version waiting, grey is not yet approved, red is waiting to be rebuilt.",
        "A page is marked as waiting when a fact about its product is added, corrected or withdrawn, or when you rule on one of its customer problems. Waiting pages are rebuilt once a day; Rebuild now asks for it sooner.",
@@ -1613,12 +1614,49 @@
       var dt = function (t) { return t ? new Date(t).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""; };
       function rpc(fn, args) { return authed(function (tk) { return call("/rest/v1/rpc/" + fn, { method: "POST", body: args }, tk); }); }
       $("page-title").textContent = "System"; pane.appendChild(el("p", "lead", "For the people who run VeroContext: support tickets from every company, the background work with what it cost, and what is left with each service the product depends on."));
-      var subs = el("div", "subtabs"), list = el("div"), tabs3 = {}, cur = ({ answered: "answered", resolved: "resolved", closed: "closed", jobs: "jobs", services: "services", watch: "watch" })[route().sub] || "open";
-      [["open", "Open tickets"], ["answered", "Answered automatically"], ["resolved", "Settled by the asker"], ["closed", "Closed"], ["jobs", "Jobs and spend"], ["services", "Services and balances"], ["watch", "Watch"]].forEach(function (t) { var b = el("button", "subtab", t[1]), n = el("span", "count", ""); b.type = "button"; b.appendChild(n); b.addEventListener("click", function () { show(t[0]); }); tabs3[t[0]] = { b: b, n: n }; subs.appendChild(b); });
+      var subs = el("div", "subtabs"), list = el("div"), tabs3 = {}, cur = ({ answered: "answered", resolved: "resolved", closed: "closed", jobs: "jobs", services: "services", watch: "watch", check: "check" })[route().sub] || "open";
+      [["open", "Open tickets"], ["answered", "Answered automatically"], ["resolved", "Settled by the asker"], ["closed", "Closed"], ["jobs", "Jobs and spend"], ["services", "Services and balances"], ["watch", "Watch"], ["check", "Statement check"]].forEach(function (t) { var b = el("button", "subtab", t[1]), n = el("span", "count", ""); b.type = "button"; b.appendChild(n); b.addEventListener("click", function () { show(t[0]); }); tabs3[t[0]] = { b: b, n: n }; subs.appendChild(b); });
       pane.appendChild(subs); pane.appendChild(list);
-      function counts3() { rpc("support_counts", {}).then(function (r) { var d = r.ok && r.data || {}; Object.keys(tabs3).forEach(function (k) { if (k !== "jobs" && k !== "services" && k !== "watch") tabs3[k].n.textContent = Number(d[k]) ? d[k] : ""; }); });
+      function counts3() { rpc("support_counts", {}).then(function (r) { var d = r.ok && r.data || {}; Object.keys(tabs3).forEach(function (k) { if (k !== "jobs" && k !== "services" && k !== "watch" && k !== "check") tabs3[k].n.textContent = Number(d[k]) ? d[k] : ""; }); });
         if (cur !== "jobs" && cur !== "services") rpc("system_status", {}).then(function (r) { if (r.ok && r.data) badges(r.data); });
         if (cur !== "watch") rpc("system_watch", {}).then(function (r) { if (r.ok && r.data) tabs3.watch.n.textContent = (r.data.open || []).length || ""; }); }
+      function checkTab() {
+        var mine = cur; counts3(); list.textContent = ""; list.appendChild(el("p", "empty", "Loading\u2026"));
+        rpc("judge_next", {}).then(function (r) {
+          if (mine !== cur || !list.isConnected) return; list.textContent = "";
+          if (!r.ok || !r.data) { list.appendChild(el("p", "empty", fail(r, "The measurements could not be loaded."))); return; }
+          var d = r.data, rows = d.rows || [], names = {};
+          rows.forEach(function (x) { Object.keys(x.verdicts || {}).forEach(function (m) { names[m] = 1; }); }); names = Object.keys(names).sort();
+          list.appendChild(el("p", "hint", "Every sentence on a fact page is read by two models that did not write it. A sentence stands only if both say its facts state it. One that is refused goes back to the writer once, with the reason, and the rewrite is read again. This page measures how good those two readers are. Your rulings are the only measure that settles it: a model's reading of a model is a guide."));
+          var p1 = el("div", "panel"); p1.appendChild(el("h2", null, "How the readers did")); list.appendChild(p1);
+          function score(label, okOf) {
+            var out = [];
+            [["label", "you"], ["reading", "a third model's reading"]].forEach(function (t) {
+              var w = rows.filter(function (x) { return x[t[0]] !== null && x[t[0]] !== undefined && okOf(x.verdicts || {}) !== null; }); if (!w.length) return;
+              var bad = w.filter(function (x) { return !x[t[0]]; }), good = w.filter(function (x) { return x[t[0]]; });
+              out.push("Against " + t[1] + ", on " + w.length + " sentences: let through " + bad.filter(function (x) { return okOf(x.verdicts); }).length + " of " + bad.length + " unsupported; refused " + good.filter(function (x) { return !okOf(x.verdicts); }).length + " of " + good.length + " sound.");
+            });
+            var pl = (d.planted_rows || []).filter(function (v) { return okOf(v) !== null; });
+            if (pl.length) out.push("Caught " + pl.filter(function (v) { return !okOf(v); }).length + " of " + pl.length + " faults we planted.");
+            var row = el("div", "svc"), a = el("div"); a.appendChild(el("b", null, label)); out.forEach(function (t) { a.appendChild(el("p", "hint", t)); }); if (!out.length) a.appendChild(el("p", "hint", "Nothing to measure against yet.")); row.appendChild(a); p1.appendChild(row);
+          }
+          if (names.length > 1) score("Both together (what the pages use)", function (v) { for (var i = 0; i < names.length; i++) { if (!v[names[i]]) return null; if (!v[names[i]].ok) return false; } return true; });
+          names.forEach(function (m) { score(m + " alone", function (v) { return v[m] ? v[m].ok : null; }); });
+          p1.appendChild(el("p", "hint", "The sentences the third model read are not a fair sample: every sentence the two readers disagreed on was read, and under half of the rest. Planted faults are easy ones."));
+          var p2 = el("div", "panel"); p2.appendChild(el("h2", null, "Your ruling: " + (d.ruled || 0) + " of " + (d.written || 0) + " sentences")); list.appendChild(p2);
+          var n = d.next;
+          if (!n) { p2.appendChild(el("p", "hint", d.written ? "You have ruled on every sentence." : "No sentences have been collected yet.")); return; }
+          p2.appendChild(el("p", "hint", "Do the facts below state everything this sentence says? A plain rewording counts. Saying less than the facts is fine. Anything added does not: a benefit, a purpose, an audience, a setting, a fact about a different product or version."));
+          p2.appendChild(el("p", "hint", n.company + ": " + n.product + (n.section ? ". Part of the page: " + n.section : "")));
+          var b = el("p", "judged"); b.appendChild(el("b", null, n.kind === "PROBLEM" ? "Problem and answer: " : "")); b.appendChild(document.createTextNode(n.body)); p2.appendChild(b);
+          var ul = el("ul", "facts"); (n.facts || []).forEach(function (f) { ul.appendChild(el("li", null, f)); }); p2.appendChild(ul);
+          var bar = el("p", "svcnow"), said = el("span", "hint", "");
+          [["The facts state it", true], ["Not stated", false]].forEach(function (t) { var bt = el("button", "btn small", t[0]); bt.type = "button"; bar.appendChild(bt); bar.appendChild(document.createTextNode(" "));
+            bt.addEventListener("click", function () { bar.querySelectorAll("button").forEach(function (x) { x.disabled = true; });
+              rpc("judge_rule", { item: n.id, stated: t[1] }).then(function (r2) { if (!r2.ok) { said.textContent = " " + fail(r2, "That could not be saved."); bar.querySelectorAll("button").forEach(function (x) { x.disabled = false; }); return; } checkTab(); }); }); });
+          bar.appendChild(said); p2.appendChild(bar);
+        });
+      }
       function watchTab() {
         var mine = cur; counts3(); list.textContent = ""; list.appendChild(el("p", "empty", "Loading\u2026"));
         rpc("system_watch", {}).then(function (r) {
@@ -1703,7 +1741,7 @@
           table("The last 60 jobs", ["Job", "Company", "What", "State", "Result", "Cost", "Finished"], (d.recent || []).map(function (j) { var st = el("span", "jstate " + j.state, { queued: "Waiting", running: "Running", done: "Done", failed: "Failed", cancelled: "Cancelled" }[j.state] || j.state); return [j.id, j.company || "", j.kind, st, (j.error || j.summary || "") + ((j.problems || []).length ? " (" + j.problems.length + " problem" + (j.problems.length > 1 ? "s" : "") + ": " + j.problems[0] + ")" : ""), Number(j.usd) ? "$" + Number(j.usd).toFixed(3) : "", dt(j.finished_at) || (j.state === "queued" ? "due " + dt(j.run_after) : "")]; }), "No jobs yet.");
         }).catch(function () {});
       }
-      function show(k, quiet) { cur = k; Object.keys(tabs3).forEach(function (x) { tabs3[x].b.classList.toggle("on", x === k); }); if (!quiet) setRoute("system", k === "open" ? "" : k); if (k === "jobs") jobs(); else if (k === "services") services(); else if (k === "watch") watchTab(); else load(); }
+      function show(k, quiet) { cur = k; Object.keys(tabs3).forEach(function (x) { tabs3[x].b.classList.toggle("on", x === k); }); if (!quiet) setRoute("system", k === "open" ? "" : k); if (k === "jobs") jobs(); else if (k === "services") services(); else if (k === "watch") watchTab(); else if (k === "check") checkTab(); else load(); }
       function load() {
         var mine = cur; counts3(); rpc("support_tickets", { p_status: cur }).then(function (r) {
           if (mine !== cur || !list.isConnected) return; var rows = Array.isArray(r.data) ? r.data : []; list.textContent = "";

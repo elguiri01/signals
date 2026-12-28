@@ -580,3 +580,36 @@ Weak. Sizes are treated as versions (a sling's XXL), which is right for slings a
 175, large) are not matched by the free rule. Variants do not get pages of their own. 23 products still mix figures
 for the standard product: some are real contradictions, some are ranges read as two figures. Nobody has checked a
 sample of the 837 by hand.
+
+## The statement check, measured (28 December 2026)
+
+Before: one judge (Sonnet), no measured accuracy, and a refused sentence was dropped.
+
+**Now.** Two readers from different makers read every cited sentence (`context.JUDGE`, Claude Sonnet; `context.JUDGE_B`,
+an OpenAI model through OpenRouter). A sentence stands only if both pass it (`POLICY = "both"`). Both are told what
+the page is about and which part of the page the sentence sits in, and that saying less than the facts is not a
+fault. A refused sentence goes back to the writer once with the reason (`REPAIR_SYSTEM`); the rewrite may only cite
+the facts the original cited, must be one sentence, and is read by both again. What still fails is dropped. If the
+second reader cannot be reached the first decides alone and the build reports it. Rebuild summaries give refused,
+rewritten and dropped.
+
+**The measurement.** `tools/judge_eval.py` (collect, plant, judge, report), table `judge_item`, System page tab
+"Statement check" (`judge_next`, `judge_rule`). Three kinds of truth, kept apart: faults we planted (certain, easy),
+a third reading by a stronger model (not a person), and a person's ruling (the only one that settles it).
+
+Lisclare, 10 products, 272 written sentences, 189 planted faults:
+
+- Planted faults: Sonnet caught 188 of 189, the second reader 189 of 189. This says little; they are easy.
+- The two disagreed on 23 of 272 written sentences. Before the readers were told the page's subject and part, 38 of 277.
+- Third reading of 132 sentences (all 23 disagreements, all 9 both refused, 100 of the 240 both passed): 15 unsupported,
+  117 sound. Sonnet alone let through 7 of the 15 and refused 3 of 117 sound. The second reader alone let through 1
+  and refused 16. Both together let through 1 and refused 18.
+- Scaled to all 272 (the 100 stand for 240): about 16 unsupported sentences in 272, roughly 6%. One reader, as it ran
+  until today, lets through about half of them. Two let through about 2. The price is about 7% of sound sentences
+  refused, which is what the rewrite step is for.
+- First real build with the rewrite (2 pages): 6 refused, 3 rewritten and passed, 3 dropped.
+
+**What this is not.** The reading is a model's, on one company, 132 sentences, not a random sample. Nobody has ruled
+by hand yet: 0 of 272. The figures above are a guide until the tab has rulings in it. A third model tried as a reader
+(Gemini Flash) returned nothing usable; newer Claude models cannot be used until `call_claude` handles their thinking
+blocks. Cost: about 3 to 4 cents a page for both readers, against about 2 cents for one.

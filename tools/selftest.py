@@ -193,6 +193,7 @@ def chain(ctx, ok):
     for prov, usd in r["by"].items():
         ctx.spend(prov, usd, "self-test pages")
     ok("chain", "the pages were built", r["made"] >= 3 and not r["problems"], r)
+    ok("chain", "two readers from different makers checked the sentences", r["by"].get("anthropic", 0) > 0 and r["by"].get("openrouter", 0) > 0, r["by"])
     n, summary, problems = jobs.HANDLERS["context.match_problems"](ctx); c.commit()
     ok("chain", "context.match_problems ran", not problems, problems)
     for step, usd in c.execute("select step, sum(spent_usd) from job_run where tenant_id=%s and ran_at > now() - interval '50 minutes' and step like 'truth.%%' group by 1", (tid,)).fetchall():
