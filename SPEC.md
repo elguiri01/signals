@@ -807,3 +807,68 @@ aside as a consumer term.
   nothing yet. The writer (facts tables with sources, heard questions as headings, DeepSeek prose behind the two
   judges, internal links up) is the next piece, and the product-page gate in `context.py` is shaped for product
   pages only.
+
+## Any trade, a wider plan, and the writer (28 December 2026)
+
+Adrian: go for it; offer more pages than might be used; everything we build must be client agnostic, as valid for a
+maker of hand dryers or an engineering consultancy as for Lisclare.
+
+**Any trade.** `tools/patches/20261228_any_trade.py` and `20261228_guidelines_any_trade.py`.
+- Prompts named the first client's audience ("carer, clinician, patient") and used only its examples. They now say
+  "whoever buys, specifies or uses it", with examples from three unlike trades. Files: truth, context, problems,
+  answers, onboard, forum, and one line of set-up copy.
+- A service is read and held exactly as a product (entity kind `product`). The reader keeps what a buyer of a service
+  checks: what is delivered, method, sectors, area, accreditation, lead time, price. Twelve attributes were added
+  (capacity, power, noise_level, energy_use, speed, price, lead_time, coverage_area, accreditation, deliverable,
+  sector, method), with headings on the product page.
+- Two hard-coded lists went: maker names stripped from a supplied product's name (now the company's own brand
+  records) and product nouns treated as generic in set-up.
+- The general posting guidelines were one text for everyone with "NHS", "carer" and "therapist, nurse or doctor" in
+  it. They are trade-neutral now. A company may hold its own wording (`tracker_state.config.guidelines`), which
+  wins; Lisclare keeps its text word for word.
+- Proof: `tools/fixture_trades.py` makes two invented companies under no agency (a hand dryer maker with 8 products
+  and 45 facts; an engineering consultancy with 8 services and 37 facts), accepted through the verification policy
+  like any company's. `plan.build` and `plan.write` ran on both. `tools/test_any_trade.py` runs the grouping and
+  proposal logic on the same two and fails if a word from the first client's trade appears.
+- Not yet any-trade: the config key is still called `care_terms`; `truth.py`'s older attributes are physical-product
+  measures; the reader, forum tracker and set-up have not been run end to end on a services firm, only the planner
+  and writer have.
+
+**A wider plan that grows.** `tools/planner.py`, migration `20270102090000_planner_writer.sql`.
+- The company's own guidance pages are read first (`SITE_SYSTEM`) and are part of the plan as "already on your
+  website". A site page's address is its identity, so a second reading cannot add it twice.
+- Four more kinds are offered where somebody is seen asking: for a sector or setting, a problem solved, an explainer,
+  cost and ways to buy. Caps for one category over all builds: comparison 6, setting 6, problem 8, explainer 4,
+  safety 4, fitment 8, cost 2. The page says plainly that more are offered than will be wanted.
+- A build adds and never removes. Proposals already made are shown to the model so it adds only what is new.
+- The category phrase is chosen from two to four candidates by monthly searches, checked against live results at
+  500 or more; a candidate that is one type within the category is set aside. The tested phrases are shown.
+- By-rule titles use the category's own name ("Hand Dryers: how to choose"), so they read right in any trade.
+
+**The writer.** `plan.write`, queued by accepting a page (`plan_decide`), or by "Write it again".
+- Facts for the page are spread across its items. A table is assembled by rule from the figures. Prose is by
+  DeepSeek to a shape for each kind of page, then every sentence goes through the same two judges and figure rule
+  as a product page. A sentence about the brief ("the facts do not state") is dropped by rule.
+- Saved as `ctx-guide-<category>-<page>` and shown under a new page, Guidance pages, with the same reading,
+  approval and download as Product pages. Fewer than 10 facts, or fewer than two sections standing, and it is not
+  written; the reason is shown on the planner card.
+- Each answer says which heard question it answers. A heard question with no answer is listed on the card as
+  "Questions your documents could not answer": the company's content gap, not papered over.
+- A guidance page is not rebuilt when a fact changes. It is written again on request.
+
+**Measured.**
+- Lisclare: 209 pages across 5 categories, 38 already on the site, 171 proposed. All 28 hand-built guidance pages
+  under /slings and /beds are found (15 of 28 before). A first build cost $0.59, a second $0.28 and added 18.
+- Dryer maker: 1 category, 23 pages, $0.22. Consultancy: 3 categories, 42 pages, $0.26.
+- Writing a page: 1 to 5 cents. Three dryer pages written for real, 8 trial pages across both companies.
+- Lisclare's own pages have not been written: its $6 daily limit was reached, $2.70 of it by repeated plan builds.
+
+**Weak.**
+- The writer has not run on Lisclare's facts, so its output is not yet compared with the hand-written hoists and
+  mattresses drafts.
+- Many proposed pages cannot be written from the facts held (a consultancy cost page had 5). The card shows the
+  count, but a page with too few facts is still offered.
+- Pages do not link to each other yet (up to the category, across to types). The hand-built pages do.
+- No Search Console, so pages competing with each other are not counted.
+- A category of one product gets no plan (Lisclare's stand aid).
+- The category phrase for a service can be odd where every candidate has few searches.

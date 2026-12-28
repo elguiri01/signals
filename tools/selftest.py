@@ -435,6 +435,10 @@ def screens(sess, ok):
         pg.goto(base + "#access_token=%s&refresh_token=%s&expires_in=3600" % (sess["access_token"], sess["refresh_token"]))
         pg.wait_for_selector(".side-nav .nav-item", timeout=30000)
         ok("screens", "the test admin lands in its own company", "Testwell" in pg.locator(".co").inner_text(), pg.locator(".co").inner_text())
+        try:
+            pg.wait_for_function("document.querySelector('.pane') && /Things to do/.test(document.querySelector('.pane').innerText)", timeout=20000)   # the page fills in after its figures arrive
+        except Exception:
+            pass
         home = pg.locator(".pane").inner_text()
         ok("screens", "the first page is Home, with things to do and where things stand", "Things to do" in home and "Where things stand" in home, home[:80])
         head = pg.locator(".side-nav .nav-item.head").first; subs = pg.locator(".side-nav .nav-item.sub:visible").count()
@@ -461,7 +465,7 @@ def screens(sess, ok):
         pg.goto(base + "#/home"); pg.wait_for_timeout(1200); folded = pg.locator(".side-nav .nav-item:visible").count()
         pg.locator(".nav-toggle").click(); pg.wait_for_timeout(300)
         ok("screens", "on a phone the menu is one button, and opens", folded == 0 and pg.locator(".side-nav .nav-item:visible").count() > 5, "%d shown before the button" % folded)
-        for route in ("#/", "#/forum-list", "#/product-pages", "#/pain-points-and-benefits/heard", "#/prompt-tracking", "#/prompt-coverage", "#/prompt-sources", "#/who-is-named", "#/what-is-said", "#/content-planner"):
+        for route in ("#/", "#/forum-list", "#/product-pages", "#/pain-points-and-benefits/heard", "#/prompt-tracking", "#/prompt-coverage", "#/prompt-sources", "#/who-is-named", "#/what-is-said", "#/content-planner", "#/guidance-pages"):
             pg.goto(base + route); pg.wait_for_timeout(1500)
             if pg.evaluate("document.documentElement.scrollWidth > innerWidth + 1"):
                 wide.append(route)
@@ -509,6 +513,11 @@ def run(ctx):
         for kind, title, owns, st, url in (("howto", "How to choose a mobile hoist", "how to choose a mobile hoist", "proposed", None), ("pillar", "Mobile hoists", "mobile hoist", "exists", "https://example.test/hoists/")):
             ctx.c.execute("""insert into content_plan (tenant_id, cluster_id, kind, slug, title, owns, volume, questions, heard, facts, exists_url, why, score, status)
                              values (%s,%s,%s,%s,%s,%s,20,'[{"q": "which hoist fits a small room", "n": 2}]',2,30,%s,'a fixture, not a real proposal',4,%s)""", (ctx.tid, kid, kind, kind + "-fixture", title, owns, url, st))
+        # a short run uses up one proposed customer problem each time it confirms one; when none is left, one is put back so the check has a row
+        if not ctx.c.execute("select 1 from product_point where tenant_id=%s and status='proposed' limit 1", (ctx.tid,)).fetchone():
+            ctx.c.execute("""update product_point set status='proposed', reason='', on_word_of='', decided_by=null, decided_at=null
+                             where id=(select id from product_point where tenant_id=%s and status='confirmed' order by decided_at limit 1)""", (ctx.tid,))
+            ctx.c.execute("update article set dirty_at=null, dirty_why='' where tenant_id=%s", (ctx.tid,))
         ctx.c.commit()
     except Exception as e:
         ctx.c.rollback(); ok("data", "the Content Planner fixture could be written", False, db.scrub(str(e))[:160])

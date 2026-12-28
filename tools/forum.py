@@ -979,7 +979,7 @@ def story(ctx, rows, th):
     found_by = dict(c.execute("select route, count(distinct thread_id) from thread_hit where tenant_id=%s group by 1", (tid,)).fetchall())
     words = [re.sub(r"\\b|\\|[()?]", "", w).replace("  ", " ").strip() for w in re.split(r"\|(?![^(]*\))", cfg.get("care_terms", ""))]
     src, rd = sources(c, tid), cfg.get("reddit") or {}
-    g = c.execute("select summary from forum_rules where key='_guidelines'").fetchone()
+    g = (cfg["guidelines"],) if isinstance(cfg.get("guidelines"), dict) else c.execute("select summary from forum_rules where key='_guidelines'").fetchone()   # a company's own wording wins over the general text
     last_scan = c.execute("select max(finished_at) from job where tenant_id=%s and kind like 'tracker.%%' and state='done'", (tid,)).fetchone()[0]
     return {
         "as_of": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "list_url": None,
