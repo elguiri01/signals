@@ -694,3 +694,20 @@ Lisclare day 1: 49 of 50 answered; of 39 fact answers 7 wrong, 2 absent, 30 righ
 Who is named are not merged ("Invacare" and a product range of theirs are two rows). The 15-point noise line is
 arithmetic on 40 questions, not measured. Home counts every draft fact as a to-do (927 for Lisclare), which is a
 number nobody clears by hand; it needs the bulk route named beside it.
+
+## Competitor by topic (28 December 2026)
+
+On "Who is named". `answer_question.topic`: each no-brand question is sorted by Sonnet into 3 to 6 topics by the kind
+of product that answers it (a label added to the frozen set; the questions are not changed). `answer_brand`: each
+name as written maps to one company and a kind (maker, seller, other); "other" (public bodies, charities, product
+types) is left out. `answers.tidy_names` runs after every `answers.run` and in `answers.brands`.
+The table: a row a topic (or an assistant), the company first, then the six most named; cells are answers naming it
+of the row's answers, the leader in bold. Counts, not percentages, because rows are small.
+
+Lisclare, day 1, 40 answers: transfer lifting aids 16, pressure relief mattresses 12, care beds 8, home care
+equipment 4. Lisclare named in none. 68 names agreed into 57 companies (28 makers, 29 sellers), 5 set aside.
+
+**Weak.** Ten questions make four topics of 1 to 4 questions each; a row of 4 answers says almost nothing until days
+accumulate, and a serious matrix wants 5 or more questions a topic, which means a new set. The name merging is a
+model's and unchecked: "Return" and "Harvest Woburn Ultra-Low" are product names left standing as companies. Makers
+and sellers share the columns. ChatGPT names a company in only 2 of its 10 answers, so its row is nearly empty.

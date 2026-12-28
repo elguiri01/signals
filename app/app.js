@@ -938,7 +938,24 @@
         var you = el("span"); you.appendChild(el("b", null, c.name)); you.appendChild(el("span", "sig", "You")); row(tb, [you, mine + " of " + n, ""], [0, mine === 0]);
         (d.brands || []).forEach(function (b) { row(tb, [b.name, b.answers + " of " + n, b.first ? String(b.first) : ""]); });
         if (!(d.brands || []).length) p.appendChild(el("p", "hint", "No names have been read from these answers yet."));
-        p.appendChild(el("p", "hint", "The names are read from each answer by a model, as written. The same company under two spellings shows as two rows, and a product range can appear beside its maker. With few questions, one answer moves a row a long way."));
+        p.appendChild(el("p", "hint", "The names are read from each answer by a model, then spellings of one company are brought together and product ranges put under their maker where that is certain. With few questions, one answer moves a row a long way."));
+        var A = d.cat_answers || [], rivals = (d.brands || []).filter(function (b) { return b.name.toLowerCase().indexOf(c.name.toLowerCase().split(" ")[0]) < 0; }).slice(0, 6).map(function (b) { return b.name; });
+        if (!A.length || !rivals.length) return;
+        var p2 = panel(wrap, "Who is named, by topic", "Each row is a group of questions. Each cell is how many of that row's answers named the company. The six most named are shown beside you.");
+        var seg = el("div", "seg"), holder = el("div"), by = "t"; p2.appendChild(seg); p2.appendChild(holder);
+        function paint() {
+          holder.textContent = ""; var keys = []; A.forEach(function (x) { var k = by === "t" ? (x.t || "not sorted yet") : x.e; if (keys.indexOf(k) < 0) keys.push(k); });
+          if (by === "e") keys = d.engs.filter(function (e) { return keys.indexOf(e) >= 0; });
+          var rows = keys.map(function (k) { var set = A.filter(function (x) { return (by === "t" ? (x.t || "not sorted yet") : x.e) === k; }); return { k: k, n: set.length, you: set.filter(function (x) { return x.y; }).length, c: rivals.map(function (nm) { return set.filter(function (x) { return (x.b || []).indexOf(nm) >= 0; }).length; }) }; });
+          if (by === "t") rows.sort(function (a, b) { return b.n - a.n; });
+          var tb = table(holder, [by === "t" ? "Topic" : "Assistant", "Answers", "You"].concat(rivals));
+          rows.forEach(function (r) { var best = Math.max.apply(null, r.c), tr = row(tb, [by === "t" ? r.k.charAt(0).toUpperCase() + r.k.slice(1) : EN[r.k], String(r.n), r.you + " of " + r.n].concat(r.c.map(function (v) { return v ? v + " of " + r.n : "\u2013"; })), [0, 0, r.you === 0]);
+            r.c.forEach(function (v, i) { if (v && v === best) tr.children[i + 3].className = "lead-cell"; }); });
+          p2.appendChild(holder);
+        }
+        [["t", "By topic"], ["e", "By assistant"]].forEach(function (k) { var b = el("button", "segb", k[1]); b.type = "button"; b.setAttribute("aria-pressed", k[0] === by ? "true" : "false"); b.addEventListener("click", function () { by = k[0]; Array.prototype.forEach.call(seg.children, function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); }); paint(); }); seg.appendChild(b); });
+        paint();
+        p2.appendChild(el("p", "hint", "The most named company in a row is in bold. A topic with few answers is a thin reading: with 8 answers, one answer is 12 points. Counts are of answers, so a company named twice in one answer counts once."));
       });
     }
 
@@ -1693,7 +1710,9 @@
       "steps": [
        "Your company is the first row, whether or not you were named.",
        "The rows below are the names that were recommended, most often first.",
-       "Named first counts the answers where that name came before any other."
+       "Named first counts the answers where that name came before any other.",
+       "Who is named, by topic groups the questions by the kind of product that answers them. Read along a row to see who the assistants recommend for that topic, and whether you are among them.",
+       "Choose By assistant to see the same counts for each assistant instead."
       ],
       "notes": [
        "Names are read from the answers by a model, as written. One company can appear under two spellings.",
