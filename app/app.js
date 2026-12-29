@@ -1327,10 +1327,75 @@
     }
     // ---- How the forum list is made: every input and every filter, in the order they are applied, with the counts.
     // ---- Set-up: the tracker's settings, proposed from the company's own documents and accepted by a person.
+    function linePicker(host) {
+      var rpcL = function (fn, args) { return authed(function (tk) { return call("/rest/v1/rpc/" + fn, { method: "POST", body: args }, tk); }); };
+      var own = function (path, body) { return authed(function (tk) { return call(path, { method: "POST", body: body, own: true }, tk); }); };
+      var name = function (k) { var s = String(k).replace(/_/g, " "); return s.charAt(0).toUpperCase() + s.slice(1); };
+      var money = function (cents, cur) { return (String(cur).toLowerCase() === "usd" ? "$" : String(cur).toUpperCase() + " ") + (cents / 100).toFixed(2); };
+      var day = function (t) { return new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "long" }); };
+      var p = el("div", "panel"); p.id = "vc-line-picker"; host.appendChild(p);
+      function draw(d, said) {
+        p.textContent = ""; p.appendChild(el("h2", null, "Lines followed in depth"));
+        var lines = d.lines || [], msg = el("p", "note", said || ""), offer = el("div");
+        p.appendChild(el("p", "hint", "Every company gets the weekly check of what AI assistants say about it. A line followed in depth gets its own, much larger set of questions" + (d.answers_month ? ", about " + d.answers_month + " answers a month," : "") + " so you can see how that line is described over time and who is named beside it."));
+        if (!lines.length) { p.appendChild(el("p", "empty", "Your lines appear here once the first step of set-up, what you sell, has been accepted.")); return; }
+        p.appendChild(el("p", null, d.limit ? "Your plan follows " + d.limit + " line" + (d.limit === 1 ? "" : "s") + " in depth. " + d.used + " chosen." : "Your plan does not yet include a line followed in depth."));
+        var list = el("div", "people");
+        lines.forEach(function (l) {
+          var row = el("label", "sfield"), cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!l.deep; cb.disabled = !d.may; cb.setAttribute("data-line", l.key);
+          row.style.display = "block"; row.appendChild(cb); row.appendChild(document.createTextNode(" " + name(l.key)));
+          if (l.deep && l.starts_on && new Date(l.starts_on) > new Date()) row.appendChild(el("span", "hint", " Starts at the monthly run on " + day(l.starts_on) + "."));
+          else if (!l.deep && l.was) row.appendChild(el("span", "hint", " Followed until " + day(l.was) + ". Its history is kept."));
+          cb.addEventListener("change", function () {
+            msg.textContent = ""; offer.textContent = "";
+            if (cb.checked && d.used >= d.limit) { cb.checked = false; more(l); return; }
+            cb.disabled = true;
+            rpcL("set_deep_line", { p_tenant: c.id, p_line: l.key, p_on: cb.checked }).then(function (r) {
+              if (!r.ok || !r.data) { cb.disabled = false; cb.checked = !cb.checked; msg.textContent = fail(r, "That could not be saved."); return; }
+              draw(r.data, cb.checked ? "" : name(l.key) + " is no longer followed in depth. What was gathered is kept. A line you tick in its place starts at the next monthly run, because a trend needs the same questions asked over time."); });
+          });
+          list.appendChild(row);
+        });
+        p.appendChild(list); p.appendChild(offer); p.appendChild(msg);
+        if (!d.may) p.appendChild(el("p", "hint", "An admin of " + c.name + " chooses the lines."));
+        function more(l) {
+          if (d.billed_to === "nobody") { msg.textContent = "Your plan follows " + d.limit + " line" + (d.limit === 1 ? "" : "s") + " in depth. Untick one first, or ask us to add another."; return; }
+          if (!d.pays) { msg.textContent = "Your plan follows " + d.limit + " line" + (d.limit === 1 ? "" : "s") + " in depth. Untick one first, or ask " + (d.billed_to === "agency" ? "your agency" : "an admin of " + c.name) + " to add another."; return; }
+          if (!d.can_buy) { msg.textContent = "Your plan follows " + d.limit + " line" + (d.limit === 1 ? "" : "s") + " in depth. It cannot be added to just now: the subscription must be active, paid up and not set to end. See Billing."; return; }
+          offer.appendChild(el("p", null, "Your plan follows " + d.limit + " line" + (d.limit === 1 ? "" : "s") + " in depth. To follow " + name(l.key) + " as well, add deep answer tracking for one more line. Nothing is charged until you have seen the price and confirmed."));
+          var see = el("button", "btn small", "See the price"); see.type = "button"; see.id = "vc-upgrade-see"; offer.appendChild(see);
+          see.addEventListener("click", function () {
+            see.disabled = true;
+            own("/api/billing/upgrade", { tenant_id: c.id, key: "vc_deep_line", add: 1 }).then(function (x) {
+              if (!x.ok || !x.data || !x.data.op) { see.disabled = false; msg.textContent = (x.data && x.data.message) || "The price could not be fetched. Nothing was charged."; return; }
+              var q = x.data; offer.textContent = "";
+              offer.appendChild(el("p", null, "Deep answer tracking for " + name(l.key) + ": " + money(q.monthly, q.currency) + " a month, added to your subscription. Charged to your card today for the rest of this period: " + money(q.due_today, q.currency) + ". The first full run starts today and its results arrive over the following days."));
+              var yes = el("button", "btn", "Confirm and pay " + money(q.due_today, q.currency)), no = el("button", "btn ghost", "Cancel"); yes.type = no.type = "button"; yes.id = "vc-upgrade-confirm";
+              no.addEventListener("click", function () { offer.textContent = ""; });
+              yes.addEventListener("click", function () {
+                yes.disabled = no.disabled = true;
+                own("/api/billing/upgrade/confirm", { op: q.op }).then(function (y) {
+                  if (y.ok && y.data && y.data.ok) {
+                    rpcL("set_deep_line", { p_tenant: c.id, p_line: l.key, p_on: true }).then(function (r) {
+                      if (r.ok && r.data) draw(r.data, "Added and paid. " + name(l.key) + " is now followed in depth.");
+                      else rpcL("line_picker", { p_tenant: c.id }).then(function (r2) { if (r2.ok && r2.data) draw(r2.data, "Paid. Stripe's confirmation is still on its way: tick " + name(l.key) + " again in a moment."); }); });
+                    return; }
+                  offer.textContent = ""; msg.textContent = (y.data && y.data.message) || "Nothing was added and nothing was charged.";
+                  if (y.data && y.data.pay_url) { var a = el("a", "btn small", "Open Stripe's invoice page"); a.href = y.data.pay_url; a.rel = "noopener"; a.target = "_blank"; offer.appendChild(a); }
+                });
+              });
+              offer.appendChild(yes); offer.appendChild(no);
+            });
+          });
+        }
+      }
+      rpcL("line_picker", { p_tenant: c.id }).then(function (r) { if (!p.isConnected) return; if (!r.ok || !r.data) { p.appendChild(el("p", "empty", fail(r, "The lines could not be loaded."))); return; } draw(r.data); });
+    }
     function setupPage() {
       pane.appendChild(el("p", "lead", "What the forum tracker listens for: what you sell, the words that mark a conversation as yours, the problems your customers have, the searches, and the places to look. We write each one from your own documents. You correct it and accept it. Nothing we propose is used until you accept it."));
       wordBar();
       var box = el("div"); pane.appendChild(box); box.appendChild(el("p", "empty", "Loading\u2026")); var timer = null;
+      var deepHost = el("div"); pane.appendChild(deepHost); linePicker(deepHost);
       var rpc = function (fn, args) { return authed(function (tk) { return call("/rest/v1/rpc/" + fn, { method: "POST", body: args }, tk); }); };
       var CN = { GB: "United Kingdom", IE: "Ireland", US: "United States", CA: "Canada", AU: "Australia", NZ: "New Zealand" };
       var when = function (t) { return t ? new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : ""; };
@@ -2155,7 +2220,10 @@
        "A place is proposed only where two or more on-topic conversations were actually found (three for a subreddit). Following a place does not mean posting is allowed there: its rules are read next, and shown beside each conversation.",
        "You can come back and change any list later. Save changes on step 1 takes effect at the next daily run.",
        "Only an admin can change set-up. Your agency can do it for you if you have allowed that, and must record whose word it acted on.",
-       "English only for now, in six countries: the United Kingdom, Ireland, the United States, Canada, Australia and New Zealand."
+       "English only for now, in six countries: the United Kingdom, Ireland, the United States, Canada, Australia and New Zealand.",
+       "At the foot of the page, Lines followed in depth lists every line. Tick the ones to follow in depth, up to the number your plan holds.",
+       "Ticking one more than your plan holds offers to add it. You see the monthly price and what is charged today, as Stripe works them out, before anything is charged.",
+       "Unticking a line stops it and keeps what was gathered. A line ticked in its place starts at the next monthly run."
       ]
      }
     ];

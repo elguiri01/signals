@@ -182,6 +182,58 @@ try:
     _x, err = as_person(ADMIN, "select company_standing(%s)", (T,))
     check("and nobody signed in can read a standing, which holds the cost", bool(err) or _x is None, (_x, err))
 
+    print("the line picker")
+    sub(who="nobody"); c.execute("update entitlement set deep_lines=1, deep_answers_month=800, lines=null, product_pages=null, questions_week=null where tenant_id=%s", (T,)); c.commit()
+    USER = c.execute("select user_id from member where tenant_id=%s and not is_admin limit 1", (T,)).fetchone()[0]
+
+    def acting(u):
+        c.execute("select set_config('request.jwt.claims', %s, true), set_config('request.jwt.claim.sub', %s, true)", (json.dumps({"sub": str(u), "role": "authenticated"}), str(u))); c.execute("set local role authenticated")
+
+    def tick(line, on):
+        c.execute("savepoint t")
+        try:
+            return c.execute("select set_deep_line(%s,%s,%s)", (T, line, on)).fetchone()[0], ""
+        except Exception as e:
+            c.execute("rollback to savepoint t"); return None, str(e).splitlines()[0]
+    try:
+        acting(ADMIN)
+        pk = c.execute("select line_picker(%s)", (T,)).fetchone()[0]
+        check("the picker lists the company's own lines, and not 'other' or 'none'", [l["key"] for l in pk["lines"]] == [f for f in before_cfg["families"] if f not in ("other", "none")] and pk["limit"] == 1 and pk["used"] == 0 and pk["may"], pk)
+        check("and carries no cost figure of ours", not any(k in json.dumps(pk) for k in ("month_cost", "ceiling", "cost_level")))
+        one, two = pk["lines"][0]["key"], pk["lines"][1]["key"]
+        d, err = tick(one, True)
+        check("an admin ticks a line and it starts today", d and d["used"] == 1 and d["lines"][0]["deep"] and d["lines"][0]["starts_on"] == str(dt.date.today()), err or d)
+        d, err = tick(two, True)
+        check("one more than the plan holds is refused in plain words", d is None and "Your plan follows 1 line in depth" in err, err or d)
+        d, err = tick("other", True)
+        check("something that is not a line cannot be ticked", d is None and "not one of this company's lines" in err, err)
+        d, err = tick(one, False)
+        check("unticking stops the line", d and d["used"] == 0 and d["lines"][0]["was"], err or d)
+        d, err = tick(two, True)
+        nxt = (dt.date.today().replace(day=1) + dt.timedelta(days=32)).replace(day=1)
+        check("a line ticked in its place starts at the next monthly run", d and d["used"] == 1 and d["lines"][1]["starts_on"] == str(nxt), err or d)
+        c.execute("reset role")
+        check("and the stopped line's record is kept", c.execute("select count(*) from deep_line where tenant_id=%s and line=%s and stopped_at is not null", (T, one)).fetchone()[0] == 1)
+        acting(USER)
+        d, err = tick(one, True)
+        check("a user who is not an admin can look but not tick", d is None and "only an admin" in err and c.execute("select (line_picker(%s)->>'may')::boolean", (T,)).fetchone()[0] is False, err)
+        c.execute("savepoint u")
+        try:
+            c.execute("select billing_upgrade_begin(%s,'vc_deep_line',1)", (T,)); err = ""
+        except Exception as e:
+            err = str(e).splitlines()[0]; c.execute("rollback to savepoint u")
+        check("nor start an upgrade", "not yours to change" in err, err)
+    finally:
+        c.rollback()
+    for label, kw in (("a failed payment is being retried", dict(status="past_due", first_failed_at=ago(1))), ("the subscription is set to end", dict(status="active", cancel_at=dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=5)))):
+        sub(kw.pop("status"), **kw)
+        _x, err = as_person(ADMIN, "select billing_upgrade_begin(%s,'vc_deep_line',1)", (T,))
+        check("the plan cannot be added to while " + label, err and "cannot be added to just now" in err, (_x, err))
+    sub("active")
+    _x, err = as_person(ADMIN, "select billing_upgrade_begin(%s,'vc_deep_line',1)", (T,))
+    check("an active, paid-up plan can be", _x is not None and not err, err)
+    check("no deep line outlived the test", c.execute("select count(*) from deep_line where tenant_id=%s", (T,)).fetchone()[0] == 0)
+
     print("the catalogue and the nightly re-read, with a stand-in for Stripe")
     import stripe_api
     real_call, S = stripe_api.call, {"prices": [], "posts": [], "confs": [], "acct": stripe_api.SANDBOX_ACCOUNT, "sub": None, "up": True}

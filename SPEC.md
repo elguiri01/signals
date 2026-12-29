@@ -1021,5 +1021,21 @@ a stand-in for Stripe) and `tools/test_billing_routes.py` (the routes as the wor
 database on the test company, with a stand-in for Stripe). The nightly self-test has a billing group that needs
 no network and rolls back everything it sets.
 
-**Not built yet.** Upgrades and Stripe's preview of the charge, the picker on Set-up, deep answer tracking for a
-line, a second market. Nothing has been made in Stripe and no sandbox call has been sent.
+**The line picker and adding to the plan (29 December, later).** At the foot of the Set-up page, "Lines followed
+in depth" lists every line with a tick box. `deep_line` holds each choice with its history: unticking sets
+`stopped_at` and keeps the row. A trigger refuses one more open choice than `entitlement.deep_lines`. A line ticked
+in a month in which another was stopped starts on the first of the next month. An admin of the company or its
+agency may tick (`setup_role`); anyone in the company may look.
+
+Ticking one more than the plan holds offers the add-on, to the payer only and only while the plan is active, paid
+up and not set to end. `POST /api/billing/upgrade` opens an operation as the caller and returns Stripe's own
+preview: the monthly price and the amount due today. `POST /api/billing/upgrade/confirm` changes the subscription
+with `proration_behavior=always_invoice` and `payment_behavior=pending_if_incomplete`, so Stripe does not apply
+the change if the card fails; the page is then given Stripe's hosted invoice page. Both steps read the operation
+back as the caller, so nobody else can see or confirm it. On success our copy and the limits are updated at once
+and the line is ticked. A company billed to nobody is told to ask us; its limit is set with `billing.py limits`.
+
+**Not built yet.** Deep answer tracking itself: a ticked line is recorded and counted, but no larger question set
+is made or run for it yet. A second market. Reducing the plan from our own page (cancelling is in Stripe's portal).
+Nothing has been made in Stripe and no sandbox call has been sent, so the upgrade's behaviour with the flexible
+billing mode is unproven.

@@ -132,6 +132,62 @@ async function portal(env, cfg, op) {
   return go(s.data.url);
 }
 
+// Adding to the plan. Two steps, both read back from the database AS THE CALLER, so only the person who started
+// an upgrade, and only while they are still the payer of a plan that can be added to, can see its price or confirm it.
+async function upgradeItem(env, t) {
+  const s = await stripe(env, "GET", "/v1/subscriptions/" + t.subscription);
+  const pr = await stripe(env, "GET", "/v1/prices?active=true&lookup_keys[]=" + encodeURIComponent(t.key));
+  const price = ((pr.data || {}).data || [])[0];
+  if (!s.ok || !s.data || s.data.id !== t.subscription || s.data.livemode || !pr.ok || !price) return null;
+  const have = ((s.data.items || {}).data || []).find((i) => (i.price || {}).id === price.id);
+  const item = { price: price.id, quantity: (have ? Number(have.quantity) || 0 : 0) + t.add };
+  if (have) item.id = have.id;
+  return { item, price };
+}
+async function callerOp(req, env, cfg) {
+  if ((req.headers.get("origin") || "") !== cfg.ORIGIN) return { no: json({ ok: false }, 403) };
+  if (!sandbox(env)) return { no: json({ ok: false, message: "Billing is not switched on yet." }, 503) };
+  const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!token) return { no: json({ ok: false, message: "Please sign in again." }, 401) };
+  let b;
+  try { b = await req.json(); } catch { return { no: json({ ok: false, message: "Bad request." }, 400) }; }
+  return { token, b };
+}
+async function upgradePreview(req, env, cfg) {
+  const c = await callerOp(req, env, cfg); if (c.no) return c.no;
+  if (!/^[0-9a-f-]{36}$/.test(String(c.b.tenant_id || "")) || typeof c.b.key !== "string") return json({ ok: false, message: "Bad request." }, 400);
+  const r = await rpc(cfg, c.token, cfg.KEY, "billing_upgrade_begin", { p_tenant: c.b.tenant_id, p_key: c.b.key, p_add: Number(c.b.add) || 1 });
+  if (!r.ok || typeof r.data !== "string") {
+    const m = String((r.data || {}).message || "");
+    return json({ ok: false, message: /cannot be added to just now/.test(m) ? "The plan cannot be added to just now. The subscription must be active, paid up and not set to end." : "Adding to this company's plan is not yours to do." }, /just now/.test(m) ? 409 : 403);
+  }
+  const t = (await rpc(cfg, c.token, cfg.KEY, "billing_upgrade_mine", { p_op: r.data })).data;
+  if (!t || !t.subscription) return json({ ok: false, message: "The plan cannot be added to just now." }, 409);
+  const u = await upgradeItem(env, t);
+  if (!u) return json({ ok: false, message: "Stripe could not be reached. Nothing was charged." }, 502);
+  const pv = await stripe(env, "POST", "/v1/invoices/create_preview", { subscription: t.subscription, subscription_details: { items: [u.item], proration_behavior: "always_invoice", proration_date: t.proration_date } });
+  if (!pv.ok || !pv.data || typeof pv.data.amount_due !== "number") return json({ ok: false, message: "Stripe could not work out the charge. Nothing was charged." }, 502);
+  return json({ ok: true, op: t.op, currency: pv.data.currency || u.price.currency, due_today: pv.data.amount_due, monthly: (u.price.unit_amount || 0) * t.add });   // every amount here is Stripe's
+}
+async function upgradeConfirm(req, env, cfg) {
+  const c = await callerOp(req, env, cfg); if (c.no) return c.no;
+  if (!/^[0-9a-f-]{36}$/.test(String(c.b.op || ""))) return json({ ok: false, message: "Bad request." }, 400);
+  const t = (await rpc(cfg, c.token, cfg.KEY, "billing_upgrade_mine", { p_op: c.b.op })).data;
+  if (!t || !t.subscription) return json({ ok: false, message: "That offer has expired. Nothing was charged. Please start again." }, 410);
+  const u = await upgradeItem(env, t);
+  if (!u) return json({ ok: false, message: "Stripe could not be reached. Nothing was charged." }, 502);
+  const s = await stripe(env, "POST", "/v1/subscriptions/" + t.subscription, { items: [u.item], proration_behavior: "always_invoice", payment_behavior: "pending_if_incomplete", proration_date: t.proration_date, expand: ["latest_invoice"] }, "vc-upgrade-" + t.op);
+  if (!s.ok || !s.data || s.data.id !== t.subscription) return json({ ok: false, message: "Stripe did not make the change. Nothing was charged." }, 502);
+  if (s.data.pending_update) {                       // the card failed or the bank wants a confirmation: the change is NOT applied
+    await svc(env, cfg, "billing_upgrade_done", { p_op: t.op, p_state: "failed", p_note: "payment not completed" });
+    const inv = s.data.latest_invoice && typeof s.data.latest_invoice === "object" ? s.data.latest_invoice.hosted_invoice_url : null;
+    return json({ ok: false, unpaid: true, pay_url: typeof inv === "string" && inv.startsWith("https://") ? inv : null, message: "The payment did not go through, so nothing has been added. You can complete it on Stripe's invoice page." }, 402);
+  }
+  const a = await svc(env, cfg, "billing_apply", { p_event: null, p_type: "upgrade", p_sub: s.data });
+  await svc(env, cfg, "billing_upgrade_done", { p_op: t.op, p_state: "done", p_note: a.ok ? String(a.data) : "paid at Stripe; our copy will follow from the webhook" });
+  return json({ ok: true, applied: a.ok && a.data === "applied" });
+}
+
 // 3. Hearing from Stripe. The signature is checked on the raw body before anything else is looked at.
 const hex = (s) => { if (!/^([0-9a-f]{2})+$/i.test(s)) return null; const a = new Uint8Array(s.length / 2); for (let i = 0; i < a.length; i++) a[i] = parseInt(s.substr(2 * i, 2), 16); return a; };
 export async function signed(raw, header, secret, now = Date.now() / 1000) {
@@ -167,6 +223,8 @@ export async function billingRoute(req, env, url, cfg) {
   if (p === "/api/billing/checkout" && req.method === "POST") return begin(req, env, cfg);
   if (p === "/api/billing/webhook" && req.method === "POST") return webhook(req, env, cfg);
   if (p === "/api/billing/portal" && req.method === "POST") return portalBegin(req, env, cfg);
+  if (p === "/api/billing/upgrade" && req.method === "POST") return upgradePreview(req, env, cfg);
+  if (p === "/api/billing/upgrade/confirm" && req.method === "POST") return upgradeConfirm(req, env, cfg);
   let m;
   if (req.method === "GET" && (m = /^\/billing\/go\/([0-9a-f-]{36})$/.exec(p))) return checkout(env, cfg, m[1]);
   if (req.method === "GET" && (m = /^\/billing\/portal\/([0-9a-f-]{36})$/.exec(p))) return portal(env, cfg, m[1]);

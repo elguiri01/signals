@@ -23,7 +23,13 @@ globalThis.fetch = async (u, o = {}) => {
   if (key && S.idem[key]) return out(S.idem[key]);
   let j;
   if (method === "POST" && path === "/v1/customers") j = { id: "cus_test_" + (++S.n), livemode: false };
-  else if (method === "GET" && path.startsWith("/v1/prices")) j = { data: [{ id: "price_monthly", lookup_key: "vc_company_monthly" }, { id: "price_setup", lookup_key: "vc_setup" }] };
+  else if (method === "GET" && path.startsWith("/v1/prices")) { const all = [{ id: "price_monthly", lookup_key: "vc_company_monthly", unit_amount: 19700, currency: "usd" }, { id: "price_setup", lookup_key: "vc_setup", unit_amount: 29700, currency: "usd" }, { id: "price_deep", lookup_key: "vc_deep_line", unit_amount: 7900, currency: "usd" }]; j = { data: all.filter((x) => decodeURIComponent(path).includes("lookup_keys[]=" + x.lookup_key)) }; }
+  else if (method === "POST" && path === "/v1/invoices/create_preview") j = { amount_due: 4100, currency: "usd", livemode: false };
+  else if (method === "POST" && path.startsWith("/v1/subscriptions/")) {
+    const id = path.split("/").pop(), cur = S.subs[id];
+    if (S.cardFails) j = { ...cur, pending_update: { expires_at: 1 }, latest_invoice: { id: "in_p", hosted_invoice_url: "https://invoice.stripe.com/i/test_unpaid" } };
+    else { S.subs[id] = { ...cur, items: { data: cur.items.data.map((i) => (i.id === body["items[0][id]"] ? { ...i, quantity: Number(body["items[0][quantity]"]) } : i)) } }; j = S.subs[id]; }
+  }
   else if (method === "POST" && path === "/v1/checkout/sessions") { const id = "cs_test_" + (++S.n); j = { id, url: "https://checkout.stripe.com/c/pay/" + id, expires_at: Math.floor(Date.now() / 1000) + 86400, livemode: false }; }
   else if (method === "POST" && path === "/v1/billing_portal/sessions") j = { id: "bps_test_" + (++S.n), url: "https://billing.stripe.com/p/session/test_" + S.n, livemode: false };
   else if (method === "GET" && path.startsWith("/v1/subscriptions/")) { const s = S.subs[path.split("/").pop()]; return s ? out(s) : out({ error: { message: "no such subscription" } }, 404); }
@@ -38,6 +44,7 @@ const db = async (path) => (await real(SUPA + "/rest/v1/" + path, { headers: { a
 const route = (req, e = env) => billingRoute(req, e, new URL(req.url), cfg);
 const begin = (who, tenant = T, extra = {}, e = env) => route(new Request(ORIGIN + "/api/billing/checkout", { method: "POST", headers: { origin: ORIGIN, "content-type": "application/json", ...(who ? { authorization: "Bearer " + TOK[who] } : {}), ...extra }, body: JSON.stringify({ tenant_id: tenant }) }), e);
 const portal = (who, tenant = T) => route(new Request(ORIGIN + "/api/billing/portal", { method: "POST", headers: { origin: ORIGIN, "content-type": "application/json", authorization: "Bearer " + TOK[who] }, body: JSON.stringify({ tenant_id: tenant }) }));
+const post = (path, who, body) => route(new Request(ORIGIN + path, { method: "POST", headers: { origin: ORIGIN, "content-type": "application/json", authorization: "Bearer " + TOK[who] }, body: JSON.stringify(body) }));
 const get = (path, e = env) => route(new Request(ORIGIN + path), e);
 const hook = (ev, { secret = WH, at = Math.floor(Date.now() / 1000), e = env, tamper = false } = {}) => {
   const raw = JSON.stringify(ev), sig = createHmac("sha256", secret).update(at + "." + raw).digest("hex");
@@ -153,6 +160,33 @@ r = await get(j.go); const pc = stripeCalls("POST", "/v1/billing_portal/sessions
 check("which redirects to Stripe's portal, for this payer's own Stripe customer", r.status === 303 && (r.headers.get("location") || "").startsWith("https://billing.stripe.com/") && pc.body.customer === payer.stripe_customer_id && pc.body.return_url === ORIGIN + "/#/billing", [r.status, pc.body]);
 r = await get(j.go);
 check("the ticket works once", r.status === 410 && stripeCalls("POST", "/v1/billing_portal/sessions").length === 1);
+
+console.log("adding to the plan");
+const UP = { tenant_id: T, key: "vc_deep_line", add: 1 };
+r = await post("/api/billing/upgrade", "user", UP);
+check("a user who is not an admin cannot ask what an add-on would cost", r.status === 403);
+r = await post("/api/billing/upgrade", "admin", { ...UP, tenant_id: OTHER });
+check("nor can a company admin for another payer", r.status === 403);
+r = await post("/api/billing/upgrade", "admin", { ...UP, key: "vc_company_monthly" });
+check("only an add-on can be added", r.status === 403 && stripeCalls("POST", "/v1/invoices").length === 0);
+r = await post("/api/billing/upgrade", "admin", UP); j = await r.json();
+const pvw = stripeCalls("POST", "/v1/invoices/create_preview")[0] || { body: {} };
+check("the payer is shown the monthly price and today's charge, both as Stripe gives them", r.status === 200 && j.monthly === 7900 && j.due_today === 4100 && j.currency === "usd" && !!j.op, j);
+check("Stripe was asked to preview the existing item at one more, invoiced at once", pvw.body.subscription === "sub_vctest1" && pvw.body["subscription_details[items][0][id]"] === "si_2" && pvw.body["subscription_details[items][0][quantity]"] === "3" && pvw.body["subscription_details[proration_behavior]"] === "always_invoice" && !!pvw.body["subscription_details[proration_date]"], pvw.body);
+check("a preview changes nothing", stripeCalls("POST", "/v1/subscriptions/").length === 0 && (await db("entitlement?select=deep_lines&tenant_id=eq." + T))[0].deep_lines === 2);
+r = await post("/api/billing/upgrade/confirm", "agency", { op: j.op });
+check("somebody else cannot confirm the payer's upgrade", r.status === 410 && stripeCalls("POST", "/v1/subscriptions/").length === 0);
+S.cardFails = true; r = await post("/api/billing/upgrade/confirm", "admin", { op: j.op }); let k = await r.json(); S.cardFails = false;
+const upd = stripeCalls("POST", "/v1/subscriptions/")[0] || { body: {} };
+check("if the card fails the change is not applied, and the page is given Stripe's invoice page", r.status === 402 && k.unpaid && k.pay_url === "https://invoice.stripe.com/i/test_unpaid" && (await db("entitlement?select=deep_lines&tenant_id=eq." + T))[0].deep_lines === 2, k);
+check("the change was sent so that Stripe holds it back unless paid, with its own stable key", upd.body.payment_behavior === "pending_if_incomplete" && upd.body.proration_behavior === "always_invoice" && upd.body["items[0][quantity]"] === "3" && /^vc-upgrade-/.test(upd.key || ""), upd.body);
+r = await post("/api/billing/upgrade/confirm", "admin", { op: j.op });
+check("that offer cannot be confirmed a second time", r.status === 410);
+r = await post("/api/billing/upgrade", "admin", UP); j = await r.json();
+r = await post("/api/billing/upgrade/confirm", "admin", { op: j.op }); k = await r.json();
+check("paid: the plan now holds one more deep line", r.status === 200 && k.ok && k.applied && (await db("entitlement?select=deep_lines&tenant_id=eq." + T))[0].deep_lines === 3, k);
+const n1 = stripeCalls("POST", "/v1/subscriptions/").length; r = await post("/api/billing/upgrade/confirm", "admin", { op: j.op });
+check("the same confirmation sent twice does not charge twice", r.status === 410 && stripeCalls("POST", "/v1/subscriptions/").length === n1);
 
 console.log("after it has finished");
 r = await begin("admin");
