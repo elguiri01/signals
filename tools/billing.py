@@ -7,6 +7,10 @@
                                               (markets, lines, product_pages, questions_week, deep_lines,
                                               deep_answers_month, cost_ceiling_usd; "none" for no limit)
     billing.py costs                          this month's direct cost against each ceiling; tells the operator once
+    billing.py catalogue [--confirm]          make the products, prices and portal configuration in Stripe (sandbox).
+                                              Safe to run twice. Without --confirm it only says what it would make.
+    billing.py reread                         read every open subscription from Stripe and correct our copy
+    billing.py link COMPANY                   the address to send a payer, which opens that company's checkout
 
 The gate. `standing(c, tenant)` reads our own records through the database function company_standing and never
 asks Stripe. `gate(c, tenant)` raises Stopped when the company's paid work may not run. The job runner calls it
@@ -80,6 +84,100 @@ def costs_job(ctx):
     return n, summary, []
 
 
+# What we sell. Found again by lookup key, never by name. Amounts are in cents, in US dollars.
+CATALOGUE = [   # lookup key, product name, cents, recurring
+    ("vc_company_monthly", "VeroContext", 19700, True),
+    ("vc_setup", "VeroContext set-up", 29700, False),
+    ("vc_deep_line", "Deep answer tracking, one line", 7900, True),
+    ("vc_deep_line_3", "Deep answer tracking, three lines", 19900, True),
+    ("vc_market", "One more market", 14900, True),
+]
+TAX_CODE = "txcd_10103001"        # Software as a service (SaaS) - business use. Checked against Stripe's list 2026-12-29.
+PORTAL = {"features": {"payment_method_update": {"enabled": True}, "invoice_history": {"enabled": True},
+                       "subscription_cancel": {"enabled": True, "mode": "at_period_end"}, "subscription_update": {"enabled": False}},
+          "business_profile": {"headline": "VeroContext: your payment details, invoices and subscription"},
+          "default_return_url": "https://app.verocontext.com/#/billing", "metadata": {"vc": "portal"}}
+
+
+def catalogue(c, confirm=False):
+    """Products, prices and the one portal configuration. Each is looked for first and made only if missing."""
+    import stripe_api as S
+    out, K = [], "catalogue_key"
+    ok, acct = S.call("GET", "/v1/account", which=K)
+    if ok and acct.get("id") != S.SANDBOX_ACCOUNT:
+        sys.exit("ABORT: this key belongs to %s, not the sandbox %s. Nothing was made." % (acct.get("id"), S.SANDBOX_ACCOUNT))
+    out.append("account: %s" % ("the sandbox, confirmed" if ok else "could not be read with this key (%s); going on because the key is a test key" % S.why(acct)))
+    ok, have = S.call("GET", "/v1/prices", {"lookup_keys": [k for k, *_ in CATALOGUE], "limit": 20}, which=K)
+    if not ok:
+        sys.exit("ABORT: prices could not be listed: " + S.why(have))
+    by = {p["lookup_key"]: p for p in have.get("data", [])}
+    for key, name, cents, recurring in CATALOGUE:
+        p = by.get(key)
+        if p:
+            same = p.get("unit_amount") == cents and p.get("currency") == "usd" and bool(p.get("recurring")) == recurring
+            out.append("%-20s there%s" % (key, "" if same else ". DIFFERENT from the brief: Stripe has %s %s, the brief says %d usd. Left alone: a price is never changed in place." % (p.get("unit_amount"), p.get("currency"), cents)))
+            continue
+        if not confirm:
+            out.append("%-20s would be made: %s, $%.2f%s" % (key, name, cents / 100, " a month" if recurring else " once")); continue
+        ok, prod = S.call("POST", "/v1/products", {"name": name, "tax_code": TAX_CODE, "metadata": {"vc": key}}, idem="vc-catalogue-product-" + key, which=K)
+        if not ok:
+            sys.exit("ABORT at %s: the product could not be made: %s" % (key, S.why(prod)))
+        body = {"product": prod["id"], "currency": "usd", "unit_amount": cents, "lookup_key": key, "metadata": {"vc": key}}
+        if recurring:
+            body["recurring"] = {"interval": "month"}
+        ok, price = S.call("POST", "/v1/prices", body, idem="vc-catalogue-price-%s-%d" % (key, cents), which=K)
+        if not ok:
+            sys.exit("ABORT at %s: the price could not be made: %s" % (key, S.why(price)))
+        out.append("%-20s made: %s, $%.2f%s" % (key, name, cents / 100, " a month" if recurring else " once"))
+    ok, confs = S.call("GET", "/v1/billing_portal/configurations", {"limit": 100}, which=K)
+    if not ok:
+        sys.exit("ABORT: portal configurations could not be listed: " + S.why(confs))
+    mine = [x for x in confs.get("data", []) if (x.get("metadata") or {}).get("vc") == "portal" and x.get("active")]
+    if mine:
+        pid = mine[0]["id"]; out.append("%-20s there" % "portal")
+    elif confirm:
+        ok, made = S.call("POST", "/v1/billing_portal/configurations", PORTAL, idem="vc-catalogue-portal-v1", which=K)
+        if not ok:
+            sys.exit("ABORT: the portal configuration could not be made: " + S.why(made))
+        pid = made["id"]; out.append("%-20s made: card update, invoices, cancel at the end of the period; plan changes off" % "portal")
+    else:
+        pid = None; out.append("%-20s would be made" % "portal")
+    if pid:
+        c.execute("update billing_settings set portal_configuration=%s where portal_configuration is distinct from %s", (pid, pid)); c.commit()
+    return out
+
+
+def reread(c):
+    """Every open subscription, read from Stripe by id, corrects our copy. A read that fails changes nothing: the
+    copy goes stale, the operator is told, and the company keeps running."""
+    import stripe_api as S
+    rows = c.execute("select s.id, s.stripe_subscription_id, t.name from billing_subscription s join tenant t on t.id=s.tenant_id where s.stripe_subscription_id is not null and s.status not in ('canceled', 'incomplete_expired')").fetchall()
+    if not rows:
+        return 0, "no open subscription to read", []
+    n, problems = 0, []
+    for _rid, sid, name in rows:
+        try:
+            ok, sub = S.call("GET", "/v1/subscriptions/" + sid)
+        except S.NotSet:
+            return 0, "no Stripe key has been placed, so %d subscription%s could not be read" % (len(rows), "" if len(rows) == 1 else "s"), ["no Stripe key in the key file"]
+        if not ok or sub.get("id") != sid:
+            problems.append("%s: Stripe could not be read (%s)" % (name, S.why(sub))); continue
+        try:
+            res = c.execute("select billing_apply(null, 'reread', %s::jsonb)", (json.dumps(sub),)).fetchone()[0]; c.commit()
+        except Exception as e:
+            c.rollback(); problems.append("%s: not applied (%s)" % (name, str(e).splitlines()[0][:120])); continue
+        if res == "applied":
+            n += 1
+        else:
+            problems.append("%s: %s" % (name, res))
+    return n, "%d of %d subscriptions read from Stripe and our copy corrected" % (n, len(rows)), problems
+
+
+def reread_job(ctx):
+    """The nightly job, kind system.billing. Registered by the job runner."""
+    return reread(ctx.c)
+
+
 def main():
     a = sys.argv[1:]
     if not a:
@@ -109,6 +207,18 @@ def main():
         c.execute("insert into entitlement (tenant_id) values (%s) on conflict do nothing", (tid,))
         c.execute("update entitlement set " + ", ".join("%s=%%s" % k for k in sets) + ", source='operator', set_at=now() where tenant_id=%s", list(sets.values()) + [tid])
         c.commit(); print("set:", json.dumps(sets))
+    elif a[0] == "catalogue":
+        import stripe_api as S
+        try:
+            lines = catalogue(c, "--confirm" in a)
+        except S.NotSet:
+            sys.exit("No Stripe key has been placed in the key file yet. Nothing was sent.")
+        print("\n".join(lines)); print("CATALOGUE SUMMARY: %s" % ("made or found, as above" if "--confirm" in a else "nothing was made; run again with --confirm"))
+    elif a[0] == "reread":
+        n, summary, problems = reread(c); print("REREAD SUMMARY: " + summary + ("; " + "; ".join(problems) if problems else ""))
+    elif a[0] == "link" and len(a) == 2:
+        tok = c.execute("select billing_link_token(%s)", (one(a[1]),)).fetchone()[0]; c.commit()
+        print("https://app.verocontext.com/pay/" + tok)
     elif a[0] == "costs":
         print("COSTS SUMMARY: " + costs(c)[1])
     else:

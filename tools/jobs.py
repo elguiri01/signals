@@ -124,6 +124,7 @@ def load_handlers():
     for k, v in SCRIPTS.items():
         script(k, v)
     HANDLERS["system.costs"] = billing.costs_job
+    HANDLERS["system.billing"] = billing.reread_job
 
 
 def enqueue(c, tenant_id, kind, args=None, chain=None, schedule_id=None, max_attempts=3):
@@ -162,6 +163,8 @@ def tick(c):
         enqueue(c, None, "system.watch", max_attempts=1); n += 1                 # and a look for anything that has quietly stopped
     if not c.execute("select 1 from job where kind='system.costs' and (state in ('queued','running') or created_at > now() - interval '60 minutes')").fetchone():
         enqueue(c, None, "system.costs", max_attempts=1); n += 1                 # each company's cost this month against its ceiling
+    if now.hour == 3 and not c.execute("select 1 from job where kind='system.billing' and (state in ('queued','running') or created_at > now() - interval '20 hours')").fetchone():
+        enqueue(c, None, "system.billing", max_attempts=2); n += 1               # nightly: every open subscription read again from Stripe
     c.commit()
     return n
 

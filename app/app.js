@@ -2561,6 +2561,34 @@
             ended: "The subscription has ended, so scheduled work has stopped. You can still sign in and read everything. Nothing has been deleted.",
             not_started: "Not started. Set-up begins when the first payment is completed." }[d.state] || "";
           var st = el("p", d.runs ? null : "note", says); p.appendChild(st);
+          if (d.state === "not_started") {
+            if (route().sub === "waiting") {
+              st.textContent = "Waiting for confirmation from Stripe. This usually takes a few seconds, and this page updates by itself. Nothing starts until Stripe confirms the payment.";
+              var tries = (billingPage.tries = (billingPage.tries || 0) + 1);
+              if (tries < 40) setTimeout(function () { if (p.isConnected && route().page === "billing" && route().sub === "waiting") { pane.textContent = ""; billingPage(); } }, 4000);
+              else st.textContent = "Stripe has not confirmed a payment yet. If you paid, this page will show it once the confirmation arrives; you do not need to pay again. If you left the checkout before paying, start again below.";
+              if (tries < 40) return;
+            }
+            p.appendChild(el("p", null, "VeroContext is $197 a month for one company in one market" + (d.setup_fee ? ", with a one-off set-up charge of $297" : "") + ". Payment is taken on Stripe's own page. You can cancel at any time and keep what you have paid for until the end of the month."));
+            var start = el("button", "btn", d.checkout_sent ? "Open the checkout again" : "Start the subscription"), sm = el("p", "note"); start.type = "button"; start.id = "vc-billing-start";
+            start.addEventListener("click", function () {
+              start.disabled = true; sm.textContent = "";
+              authed(function (t) { return call("/api/billing/checkout", { method: "POST", body: { tenant_id: c.id }, own: true }, t); }).then(function (x) {
+                if (x.ok && x.data && x.data.go) { location.href = x.data.go; return; }
+                start.disabled = false; sm.textContent = (x.data && x.data.message) || "The checkout could not be started. Nothing was charged."; });
+            });
+            p.appendChild(start); p.appendChild(sm);
+          } else if (route().sub === "waiting") { billingPage.tries = 0; setRoute("billing", "", true); }
+          if (d.state !== "not_started") {
+            var mg = el("button", "btn", "Payment details, invoices and cancelling"), mm = el("p", "note"); mg.type = "button"; mg.id = "vc-billing-portal";
+            mg.addEventListener("click", function () {
+              mg.disabled = true; mm.textContent = "";
+              authed(function (t) { return call("/api/billing/portal", { method: "POST", body: { tenant_id: c.id }, own: true }, t); }).then(function (x) {
+                if (x.ok && x.data && x.data.go) { location.href = x.data.go; return; }
+                mg.disabled = false; mm.textContent = (x.data && x.data.message) || "Stripe's page could not be opened."; });
+            });
+            p.appendChild(mg); p.appendChild(mm); p.appendChild(el("p", "hint", "This opens Stripe's own page, where you can change the card, download invoices, or cancel. Cancelling takes effect at the end of the month you have paid for."));
+          }
           var it = d.items || {}, extra = [];
           if (it.vc_market) extra.push(it.vc_market + " extra market" + (it.vc_market > 1 ? "s" : ""));
           var deep = (Number(it.vc_deep_line) || 0) + 3 * (Number(it.vc_deep_line_3) || 0);

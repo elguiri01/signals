@@ -259,7 +259,7 @@ right (People, Verification settings, Sign out; billing will go here).
 
 - Payment provider and prices.
 - Whether a company may leave or change its agency itself (today only the service can change it).
-- Whether an agency person may see a company's billing when the company pays.
+- Whether an agency person may see a company's billing when the company pays. As built on 29 December: no. They see that the company pays for itself and nothing else. Say if that should change.
 - A "do not publish" flag on facts a company wants kept internal.
 
 ## Context layer
@@ -934,3 +934,92 @@ folder and will not run as it stands.
 Checked: all six services answer through the new modules; a page was written (DeepSeek and both judges); the app
 was deployed through `cfapi`; every suite passes. An alert has not been sent through `alert` since the change.
 The two invented companies are clients of Galena Hall, so its people can switch to them.
+
+## Billing through Stripe (29 December 2026)
+
+The brief is `billing/README.md`. This section records what is built and where it differs from the brief.
+
+**Who pays.** `tenant.billed_to` is `company`, `agency` or `nobody`. Only the service can change it: a trigger
+refuses a change made by a signed-in person, because a company admin can update their own company's row. Every
+company that existed on 29 December is billed to nobody. A new company starts as nobody until the operator says
+otherwise (`tools/billing.py who COMPANY company|agency|nobody`).
+
+**Records.** `billing_payer` holds the Stripe customer, one for a company that pays for itself or one for an
+agency. `billing_subscription` holds one subscription for each company, as Stripe last reported it. `entitlement`
+holds what a company may hold; a null limit means no limit. `billing_settings` is one row holding every number:
+days of grace (7), days until our copy is stale (2), the base limits (1 market, 12 lines, 150 product pages, 75
+questions a week), answers a month for a deep line (800), and the cost ceilings ($110 base, $40 a deep line, $90 a
+market). None of these is a constant in code. No signed-in person can read or write these tables. People read
+through `my_billing(company)`, which never carries a cost figure, and the operator through `billing_overview()`.
+
+**The one place.** `company_standing(company)` says whether a company's paid work may run and why not. It reads
+our own records and never asks Stripe. `tools/billing.py gate()` wraps it. The job runner calls the gate where a
+job starts and again before each paid call, beside the day's spending cap; `tick` does not queue a stopped
+company's schedules; the two older workers (`uploads.py`, `external.py`) ask the same gate. A job stopped for
+payment fails without spending, is not retried, says why, and does not alert the operator. Support answers and
+`system.*` and `selftest.*` jobs are never gated.
+
+| Stripe says | Paid work |
+| --- | --- |
+| billed to nobody | runs, as before billing existed |
+| no subscription, or first payment incomplete | does not run |
+| active or trialing | runs; ends on the date if set to cancel |
+| past due | runs for the days of grace from the first failure, then stops |
+| unpaid, cancelled, paused, expired | stops; sign-in and reading remain; nothing is deleted |
+
+**A stale copy never stops a company.** If our copy of a subscription has not been read from Stripe for the stale
+period, every rule above that would stop the company is ignored, and the operator is told once a month.
+
+**Count limits** are database triggers, so they hold whoever makes the thing: a line added to
+`tracker_state.config.families`, a product page approved, a question added to the current set. Only an increase
+is refused. A company that holds more than it pays for keeps everything, and its other changes still save.
+
+**The cost ceiling stops nothing.** `system.costs` runs hourly. At the warning share (80%) and again past the
+ceiling the operator is told once for the month, and the company shows in red on System, Billing. The month is
+the calendar month, from `cost_line`.
+
+**Stripe.** Sandbox only. `tools/stripe_api.py` and `app/billing.js` both refuse a key that is not a test key,
+the database refuses a live object, and the worker refuses a live event. The secrets live under `stripe` in the
+key file (`key`, `webhook_secret`, optionally `catalogue_key`), placed by Adrian, read by scripts at run time.
+The API version is pinned in both files.
+
+- `tools/billing.py catalogue [--confirm]` makes the products, prices and the portal configuration. Found again
+  by lookup key. Run twice it makes nothing. A price that differs from the brief is reported and left alone.
+- Checkout: the page asks `POST /api/billing/checkout` with the person's token. The database, called as that
+  person, decides whether they may pay for the company and returns a ticket. The page then goes to
+  `/billing/go/TICKET`, which redirects to Stripe. A ticket lasts 30 minutes. Asked twice, the same Checkout is
+  returned and Stripe is not called again. `/pay/TOKEN` is the link we send: `tools/billing.py link COMPANY`.
+- The webhook, `POST /api/billing/webhook`: signature checked on the raw body first; the subscription is fetched
+  from Stripe by id; `billing_apply` records the event id and applies the subscription in one transaction. A
+  second copy does nothing. A subscription that is not the one on record, or not this payer's, is recorded as
+  refused. If our record is not there the route answers 500 and Stripe sends the event again.
+- `system.billing` runs nightly at 03:00 UTC and re-reads every open subscription.
+- The portal: `POST /api/billing/portal`, then `/billing/portal/TICKET`, good once for five minutes.
+- `balances.SERVICES` has a Stripe entry: the key answers, the plan is there, the webhook endpoint is enabled.
+  With no key placed and no company billed it reads "not switched on" and is not a fault.
+
+**Where this differs from the brief.**
+
+1. The brief says both "one billing record per payer" with a quantity, and "one subscription per company". The
+   second is built: a payer record, and a subscription record for each company.
+2. There is no `demo` company. The four that exist (lisclare, vc-test and the two invented companies) are billed
+   to nobody.
+3. The brief says the billing record is written by the service only "like `tenant` and `member`". Those two can
+   be written by signed-in people under their policies, so who-pays is guarded by its own trigger.
+4. A line is not a record. It is an entry in `tracker_state.config.families`, leaving out `other` and `none`. A
+   market is the company's one country; a second market cannot be made yet.
+5. Five products, one for each price, where the brief says one product. An invoice line shows the product's
+   name, and two lines both called "VeroContext" could not be told apart. Nothing exists in Stripe yet, so this
+   costs nothing to change.
+6. The page asks for a ticket and then follows a link to our route, in place of a form post. This page sends no
+   referrer, and a browser then sends a form post with no origin, so the route could not check where it came from.
+7. The webhook endpoint check needs read access to webhook endpoints, which the brief's key permissions do not
+   list. Without it the check says the endpoint could not be checked and is not a fault.
+
+**Tests.** `tools/test_billing.py` (limits, payment states, who may see what, the catalogue and the re-read with
+a stand-in for Stripe) and `tools/test_billing_routes.py` (the routes as the worker calls them, against the real
+database on the test company, with a stand-in for Stripe). The nightly self-test has a billing group that needs
+no network and rolls back everything it sets.
+
+**Not built yet.** Upgrades and Stripe's preview of the charge, the picker on Set-up, deep answer tracking for a
+line, a second market. Nothing has been made in Stripe and no sandbox call has been sent.

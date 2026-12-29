@@ -3,6 +3,7 @@
 import page from "./index.html";
 import script from "./app.js.txt";
 import { SVG, ICO } from "./icons.js";
+import { billingRoute } from "./billing.js";
 
 const SUPA = "__SUPABASE_URL__", KEY = "__SUPABASE_KEY__";
 const SECURITY = {
@@ -47,6 +48,8 @@ export default {
       if ((req.headers.get("origin") || "") !== "https://app.verocontext.com") return json({ ok: false }, 403);
       return invite(req, env);
     }
+    const billed = await billingRoute(req, env, url, { SUPA, KEY, ORIGIN: "https://app.verocontext.com" });
+    if (billed) return billed;
     if (req.method !== "GET" && req.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
     if (url.pathname === "/") return send(page, "text/html; charset=utf-8");
     if (url.pathname === "/app.js") return send(script, "application/javascript; charset=utf-8");

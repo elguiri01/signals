@@ -181,6 +181,71 @@ try:
     check("the operator's view is for operators only", err and "operators only" in err, (_x, err))
     _x, err = as_person(ADMIN, "select company_standing(%s)", (T,))
     check("and nobody signed in can read a standing, which holds the cost", bool(err) or _x is None, (_x, err))
+
+    print("the catalogue and the nightly re-read, with a stand-in for Stripe")
+    import stripe_api
+    real_call, S = stripe_api.call, {"prices": [], "posts": [], "confs": [], "acct": stripe_api.SANDBOX_ACCOUNT, "sub": None, "up": True}
+
+    def stand_in(method, path, data=None, idem=None, which="key"):
+        if method == "POST":
+            S["posts"].append((path, idem))
+        if path == "/v1/account":
+            return True, {"id": S["acct"]}
+        if path == "/v1/prices" and method == "GET":
+            return True, {"data": list(S["prices"])}
+        if path == "/v1/products":
+            return True, {"id": "prod_%d" % len(S["posts"])}
+        if path == "/v1/prices":
+            S["prices"].append({"id": "price_%d" % len(S["prices"]), "lookup_key": data["lookup_key"], "unit_amount": data["unit_amount"], "currency": "usd", "recurring": data.get("recurring")}); return True, S["prices"][-1]
+        if path == "/v1/billing_portal/configurations":
+            if method == "POST":
+                S["confs"].append({"id": "bpc_standin", "active": True, "metadata": data["metadata"], "features": data["features"]})
+            return True, ({"data": list(S["confs"])} if method == "GET" else S["confs"][-1])
+        if path.startswith("/v1/subscriptions/"):
+            return (True, S["sub"]) if S["up"] else (False, {"error": {"message": "down"}})
+        return False, {"error": {"message": "the stand-in does not know " + path}}
+    stripe_api.call = stand_in
+    portal_before = c.execute("select portal_configuration from billing_settings").fetchone()[0]
+    try:
+        billing.catalogue(c, False)
+        check("the catalogue without --confirm makes nothing", not S["posts"], S["posts"])
+        out = billing.catalogue(c, True)
+        check("with --confirm it makes five products, five prices and one portal configuration", len(S["posts"]) == 11 and len(S["prices"]) == 5 and len(S["confs"]) == 1, S["posts"])
+        got = {p["lookup_key"]: (p["unit_amount"], bool(p["recurring"])) for p in S["prices"]}
+        check("at the agreed prices: $197, $79, $199 and $149 a month, and $297 once", got == {"vc_company_monthly": (19700, True), "vc_setup": (29700, False), "vc_deep_line": (7900, True), "vc_deep_line_3": (19900, True), "vc_market": (14900, True)}, got)
+        f = S["confs"][0]["features"]
+        check("the portal allows a card change, invoices and cancelling at the end of the period, and no plan changes", f["subscription_cancel"]["mode"] == "at_period_end" and f["subscription_update"]["enabled"] is False and f["payment_method_update"]["enabled"] and f["invoice_history"]["enabled"], f)
+        check("every call that makes something carries its own stable key", len({k for _p, k in S["posts"]}) == 11 and all(k for _p, k in S["posts"]))
+        n = len(S["posts"]); billing.catalogue(c, True)
+        check("run a second time it makes nothing", len(S["posts"]) == n, S["posts"][n:])
+        S["prices"][0]["unit_amount"] = 100
+        out = billing.catalogue(c, True)
+        check("a price that differs from the brief is reported and left alone", len(S["posts"]) == n and any("DIFFERENT" in l for l in out), out)
+        S["acct"] = "acct_somewhere_else"
+        try:
+            billing.catalogue(c, True); stopped = False
+        except SystemExit as e:
+            stopped = "not the sandbox" in str(e)
+        check("a key for any account but the sandbox stops it before anything is made", stopped and len(S["posts"]) == n)
+        sub("past_due", first_failed_at=ago(grace + 3), read_at=ago(stale + 5))
+        c.execute("update billing_subscription set stripe_subscription_id='sub_standin' where tenant_id=%s", (T,)); c.execute("update billing_payer set stripe_customer_id='cus_standin' where tenant_id=%s", (T,)); c.commit()
+        S["sub"] = {"id": "sub_standin", "status": "active", "livemode": False, "customer": "cus_standin", "metadata": {}, "items": {"data": [{"quantity": 1, "current_period_end": 1900000000, "price": {"lookup_key": "vc_company_monthly"}}]}}
+        S["up"] = False; n_, summary, probs = billing.reread(c); s = billing.standing(c, T)
+        check("a nightly re-read that cannot reach Stripe changes nothing, says so, and the company keeps running", n_ == 0 and probs and s["runs"] and s["stale"] and s["status"] == "past_due", (summary, probs, s))
+        S["up"] = True; n_, summary, probs = billing.reread(c); s = billing.standing(c, T)
+        check("a missed webhook is put right by the nightly re-read", n_ == 1 and not probs and s["status"] == "active" and not s["stale"] and s["state"] == "active", (summary, probs, s))
+        S["sub"] = dict(S["sub"], livemode=True)
+        n_, summary, probs = billing.reread(c)
+        check("a live subscription is refused: sandbox only", n_ == 0 and probs and "sandbox only" in probs[0], probs)
+
+        def no_key(*a, **k):
+            raise stripe_api.NotSet("no key")
+        stripe_api.call = no_key
+        n_, summary, probs = billing.reread(c)
+        check("with no key placed the re-read says so and stops nothing", n_ == 0 and "no Stripe key" in summary and billing.standing(c, T)["runs"], summary)
+    finally:
+        stripe_api.call = real_call
+        c.rollback(); c.execute("update billing_settings set portal_configuration=%s", (portal_before,)); c.commit()
 finally:
     c.rollback()
     c.execute("delete from billing_subscription where tenant_id=%s", (T,)); c.execute("delete from billing_payer where tenant_id=%s", (T,))

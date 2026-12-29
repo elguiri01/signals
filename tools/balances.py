@@ -21,6 +21,7 @@ SERVICES = {   # service: (label, what stops without it, tell the operator below
     "openrouter": ("OpenRouter", "The second reader of every sentence on a context page, and screening conversations for relevance. If it is down, pages are checked by one reader and say so.", 10.0, "openrouter.ai, Credits"),
     "redditapis": ("Reddit data service", "The daily Reddit scan and subreddit rules.", 3.0, "redditapis.com account"),
     "sendgrid": ("SendGrid (email)", "Sign-in links and support alerts.", None, "app.sendgrid.com"),
+    "stripe": ("Stripe (payments)", "Starting a subscription, and hearing that one was paid, failed or cancelled. Companies already paying keep running without it.", None, "dashboard.stripe.com. There is no balance: check the key and the webhook endpoint."),
 }
 
 
@@ -34,6 +35,35 @@ def dataforseo():
     daily = led.execute("select coalesce(sum(cost_usd), 0) / 14.0 from dfs_spend where ran_at >= datetime('now', '-14 days')").fetchone()[0]
     led.close()
     return float(m["balance"]), "Balance as DataForSEO reports it.", float(daily)
+
+
+def stripe():
+    """The key answers and the webhook endpoint is enabled. Nothing to spend: Stripe's calls are free."""
+    import stripe_api as S, db
+    c = db.connect()
+    try:
+        billed = c.execute("select count(*) from tenant where billed_to <> 'nobody'").fetchone()[0]
+    finally:
+        c.close()
+    try:
+        ok, j = S.call("GET", "/v1/prices", {"lookup_keys": ["vc_company_monthly"], "limit": 1})
+    except S.NotSet:
+        if billed:
+            raise RuntimeError("no Stripe key in the key file, and %d compan%s billed" % (billed, "y is" if billed == 1 else "ies are"))
+        return None, "Not switched on: no Stripe key has been placed and no company is billed.", None
+    if not ok:
+        raise RuntimeError("the key does not answer: " + S.why(j))
+    if not j.get("data"):
+        raise RuntimeError("the key answers but the plan is not in Stripe: run billing.py catalogue")
+    ok, w = S.call("GET", "/v1/webhook_endpoints", {"limit": 100}, which="catalogue_key")
+    if not ok:
+        return None, "The key answers and the plan is there. The webhook endpoint could not be checked with this key (%s)." % S.why(w), None
+    mine = [x for x in w.get("data", []) if str(x.get("url", "")).rstrip("/").endswith("app.verocontext.com/api/billing/webhook")]
+    if not mine:
+        raise RuntimeError("no webhook endpoint points at app.verocontext.com/api/billing/webhook")
+    if not any(x.get("status") == "enabled" for x in mine):
+        raise RuntimeError("the webhook endpoint is switched off in Stripe")
+    return None, "The key answers, the plan is there and the webhook endpoint is enabled. Sandbox.", None
 
 
 def anthropic():
@@ -83,7 +113,7 @@ def sendgrid():
     return None, "Answering, and verocontext.com is authenticated for sending. Sending limits depend on the plan and are not read here.", None
 
 
-CHECKS = {"dataforseo": dataforseo, "anthropic": anthropic, "deepseek": deepseek, "openrouter": openrouter, "redditapis": redditapis, "sendgrid": sendgrid}
+CHECKS = {"dataforseo": dataforseo, "anthropic": anthropic, "deepseek": deepseek, "openrouter": openrouter, "redditapis": redditapis, "sendgrid": sendgrid, "stripe": stripe}
 
 
 def dataforseo_can_afford(usd):

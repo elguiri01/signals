@@ -49,8 +49,15 @@ def main():
     if not secret:
         sys.exit("ABORT: no Supabase secret key in the key file; the invite endpoint needs it")
     meta = {"main_module": "worker.js", "compatibility_date": site.COMPAT, "bindings": [{"type": "secret_text", "name": "SUPABASE_SECRET", "text": secret}]}
+    import stripe_api                           # the Stripe key and webhook secret, if Adrian has placed them: handed to the worker, never printed
+    for name, which in (("STRIPE_KEY", "key"), ("STRIPE_WEBHOOK_SECRET", "webhook_secret")):
+        v = stripe_api.secret(which)            # refuses a live key: sandbox only until Adrian says go
+        if v:
+            meta["bindings"].append({"type": "secret_text", "name": name, "text": v})
+    print("stripe:", "key and webhook secret handed to the worker" if len(meta["bindings"]) == 3 else "not switched on (%d of 2 secrets in the key file)" % (len(meta["bindings"]) - 1))
     files = {"metadata": ("metadata.json", json.dumps(meta), "application/json"),
              "worker.js": ("worker.js", fill((HERE / "worker.js").read_text()), "application/javascript+module"),
+             "billing.js": ("billing.js", (HERE / "billing.js").read_text(), "application/javascript+module"),
              "icons.js": ("icons.js", (HERE.parent / "site" / "icons.js").read_text(), "application/javascript+module"),
              "app.js.txt": ("app.js.txt", fill((HERE / "app.js").read_text()), "text/plain"),
              "index.html": ("index.html", (HERE / "index.html").read_text(), "text/plain")}
