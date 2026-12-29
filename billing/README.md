@@ -120,7 +120,7 @@ by hand for a paying company:
 | Basic tracked questions a week, per market | 75 | none |
 | Deep lines | 0 | 1 per `vc_deep_line`, 3 per `vc_deep_line_3` |
 | Answers a month for each deep line | none | about 800 |
-| Direct cost ceiling for the month [proposed] | $110 | $40 a deep line, $90 a market |
+| Direct cost ceiling for the month (a warning, not a stop) | $110 | $40 a deep line, $90 a market |
 
 A company billed to nobody (Lisclare, `demo`, `vc-test`) has the same record, set by the operator.
 
@@ -128,9 +128,12 @@ A company billed to nobody (Lisclare, `demo`, `vc-test`) has the same record, se
 accepting a thirteenth line at Set-up, approving a 151st product page, adding a 76th question, ticking a deep line
 that is not paid for, starting a second market.
 
-**The cost ceiling** is ours, not the customer's. It exists so a fault or a runaway job cannot cost more than the
-plan earns. At 80% the operator is told. At 100% paid jobs for that company stop for the rest of the month and
-the operator is told at once. The customer is not shown a spending figure and is not blamed.
+**The cost ceiling never stops a customer's service** (Adrian, 29 December). It is a pricing signal for us: a
+company that costs more than its plan allows means the next customer's price goes up. At 80% the operator is
+told. Past 100% the company shows in red on the System page, with the month's cost, the ceiling and the steps
+that spent most, and the operator is told once. Jobs carry on. The customer never sees a spending figure.
+The day's cap (`daily_cap_usd`) stays as it is: that one guards against a fault or a runaway job, and is the
+only spending limit that stops work.
 
 **Payment status.** Read from the billing record, which mirrors Stripe. A job never calls Stripe to decide.
 
@@ -139,7 +142,7 @@ the operator is told at once. The customer is not shown a spending figure and is
 | Active | Everything the entitlements allow. |
 | Active, set to end on a date | Everything, until that date. |
 | First payment not completed | Nothing paid runs. Set-up does not start. |
-| Payment failed, Stripe retrying | Everything for 7 days from the first failure [proposed], with a notice to the payer. No upgrades. After 7 days, paid jobs stop. |
+| Payment failed, Stripe retrying | Everything for 7 days from the first failure, with a notice to the payer. No upgrades. After 7 days, paid jobs stop. |
 | Unpaid, or ended | Paid jobs stop. People can still sign in and read what is there. Nothing is deleted by this build; how long data is kept is the terms' business. |
 
 When payment is put right, jobs start again at their next scheduled time. Runs that were missed are not made up.
@@ -155,7 +158,7 @@ paying company running. Never cut off a customer because our own sync failed.
 excess stops being refreshed. The payer is asked which to keep; until they choose, the ones chosen first stay.
 
 **Shown.** The Billing page shows use against each limit. The System page shows, for every company, its status,
-its limits, this month's direct cost against the ceiling, and anything paused and why.
+its limits, this month's direct cost against the ceiling (red when past it), and anything paused and why.
 
 ### 7. In the app
 
@@ -179,7 +182,7 @@ webhook twice; an older webhook after a newer one; a webhook that arrives before
 signature; a company admin trying to open another payer's checkout or portal. For the limits: a paid job for a
 company whose payment lapsed is refused and spends nothing; the same job runs for a company billed to nobody; a
 thirteenth line and an unpaid deep line are refused; a stale billing record does not stop a paying company; a
-company over its cost ceiling stops and the operator is told. Add a billing group to the nightly
+company over its cost ceiling keeps running, shows in red on the System page, and the operator is told once. Add a billing group to the nightly
 self-test that needs no network.
 
 Then one pass by hand in the sandbox with Stripe's test cards: subscribe, fail a renewal, update the card,
@@ -283,10 +286,9 @@ asks for them.
 
 ## For Adrian to decide
 
-1. The two proposed numbers in section 6: 7 days of grace after a failed payment, and the monthly cost ceilings.
-2. The second plan, for more than 12 lines or 150 pages.
-3. When to register for VAT. An accountant's question; see the note in the session of 29 December.
-4. Go for live mode, once the sandbox pass is clean.
+1. The second plan, for more than 12 lines or 150 pages.
+2. When to register for VAT. An accountant's question; see the note in the session of 29 December.
+3. Go for live mode, once the sandbox pass is clean.
 
 ## Building order
 
