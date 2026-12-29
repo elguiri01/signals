@@ -913,3 +913,10 @@ were read from the page and 75 came from Reddit's data. A UK server would have f
 **Still open.** Feeds by forum platform for new clients. The product imports `sitemap_source` and `dataforseo` from
 `~/orchestrator`, which a product should not depend on. The 575 snippet-only conversations stay that way until a
 person opens them.
+
+**Own reader and search client (29 December 2026).** `tools/reader.py` and `tools/dfs.py` replace the portfolio's
+`sitemap_source` and `dataforseo`. Only what the product used came across. Forums are now read under the product's
+own name (VeroContextBot, with its address), as the site scans already were; the three forums that give us feeds
+still do. Still borrowed from `~/orchestrator`: `orchestrator` itself (model calls), `llm_router`, `notify`, the key
+file and the shared DataForSEO ledger. The "Send to VeroContext" button now sits at the top of the Forum list with
+the logo; a bookmark of this kind always shows the browser's plain icon in the bookmarks bar, which no page can set.

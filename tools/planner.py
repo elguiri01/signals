@@ -143,7 +143,7 @@ def close(a, b, least=0.6):
 
 def demand(ctx, words, loc):
     """Monthly searches and cost per click. {term: (volume, cpc)}."""
-    import dataforseo as D
+    import dfs as D
     words = sorted({w for w in words if w})
     if not words:
         return {}
@@ -156,7 +156,7 @@ def demand(ctx, words, loc):
 
 def means(ctx, co, does, term, loc):
     """What the live results for a term are about: ('ok'|'wrong'|'unchecked', note)."""
-    import dataforseo as D
+    import dfs as D
     res, _err = D.serp_live(D.headers(), term, location=loc, depth=10, resolve_goto=False)
     ctx.spend("dataforseo", float(getattr(D, "LAST_COST", None) or 0.002), "the live results for one term")
     tops = [(it.get("title") or "", it.get("domain") or "") for it in (res or {}).get("items") or [] if it.get("type") == "organic"][:8]

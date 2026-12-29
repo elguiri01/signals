@@ -26,7 +26,7 @@ import requests
 
 sys.path.insert(0, "/home/adrian/orchestrator")
 import db                      # noqa: E402
-import dataforseo as D         # noqa: E402
+import dfs as D         # noqa: E402
 
 CAP = 1.00                     # dollars for one run
 PRODUCTS = 40                  # searches for one run

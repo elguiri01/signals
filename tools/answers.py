@@ -129,7 +129,7 @@ def ask_claude(ctx, prompt, system, max_tokens, what):
 
 def volumes(ctx, words, location):
     """Monthly searches for each keyword. One call whatever the number of keywords. Returns {keyword: volume or None}."""
-    import requests, dataforseo as D
+    import requests, dfs as D
     words = sorted({w for w in words if w and len(w.split()) <= 10})
     out = {}
     for a in range(0, len(words), 700):
@@ -459,7 +459,7 @@ def brands_backfill(ctx):
 
 def ask_engine(engine, question, iso):
     """One answer from one engine, through DataForSEO. Returns (text, urls, model, cost, error)."""
-    import requests, dataforseo as D, ai_consensus as AC, onboard
+    import requests, dfs as D, ai_consensus as AC, onboard
     e = AC.ENGINES.get(engine) or {"model": MODEL}
     e = dict(e, model=MODELS.get(engine, e["model"]))
     if engine == "claude_off":                                   # what a model says from memory alone: no web search, so no sources

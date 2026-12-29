@@ -47,7 +47,7 @@ def save_raw(c, key, place, pages, how):
 
 @handler("tracker.rules_find")
 def find(ctx):
-    import sitemap_source as SS
+    import reader as SS
     c, done, got, missed = ctx.c, set(), [], []
     for place, _n in places(c, ctx.tid):
         key = rules_key(place)

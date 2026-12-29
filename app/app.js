@@ -1271,8 +1271,7 @@
           authed(function (tk) { return call("/rest/v1/rpc/supply_thread_text", { method: "POST", body: { p_thread: r.id, p_text: text.slice(0, 40000), p_dates: sent && Array.isArray(sent.dates) ? sent.dates.filter(function (d) { return typeof d === "string"; }).slice(0, 400) : [] } }, tk); }).then(function (z) {
             ok.disabled = false; if (!z.ok) { note.textContent = fail(z, "That could not be added."); return; }
             r.basis = "page"; r.read_at = new Date().toISOString(); if (z.data && z.data.last_post) r.last_post = z.data.last_post; dlg.close(); draw(); }); });
-        if (!sent) { body.appendChild(el("h3", null, "Faster: a button in your browser")); var bp = el("p"), a = el("a", "btn small ghost", "Send to VeroContext"); a.setAttribute("href", marklet); a.addEventListener("click", function (e) { e.preventDefault(); });
-          bp.appendChild(a); body.appendChild(bp); body.appendChild(el("p", "hint", "Drag this button to your bookmarks bar, once. Then, on any conversation from this list, click it: the page's text comes here and you confirm it. It sends only the page you are looking at, only when you click, and only to VeroContext.")); }
+        if (!sent) { body.appendChild(el("h3", null, "Faster: a button in your browser")); var bp = el("p"); bp.appendChild(sendBtn()); body.appendChild(bp); body.appendChild(el("p", "hint", "Drag this button to your bookmarks bar, once. Then, on any conversation from this list, click it: the page's text comes here and you confirm it. It sends only the page you are looking at, only when you click, and only to VeroContext.")); }
         document.body.appendChild(dlg); dlg.showModal();
       }
       if (window._vcRead) window.removeEventListener("message", window._vcRead);
@@ -1282,6 +1281,11 @@
         var tries = 0, go = function () { if (!rows) { if (++tries < 40) setTimeout(go, 300); return; } var n = normUrl(d.url), hit = rows.filter(function (r) { var m = normUrl(r.url); return m === n || n.indexOf(m + "/") === 0 || m.indexOf(n + "/") === 0; })[0];
           supply(hit || null, { url: d.url, text: d.text.slice(0, 40000), dates: d.dates }); }; go(); };
       window.addEventListener("message", window._vcRead);
+      function sendBtn() { var a = el("a", "vcsend"), im = document.createElement("img"); im.src = "/favicon.svg"; im.alt = ""; im.width = 20; im.height = 20; a.appendChild(im); a.appendChild(document.createTextNode("Send to VeroContext"));
+        a.setAttribute("href", marklet); a.title = "Drag me to your bookmarks bar"; a.addEventListener("click", function (e) { e.preventDefault(); a.classList.add("nudge"); setTimeout(function () { a.classList.remove("nudge"); }, 600); }); return a; }
+      (function () { var lead = pane.querySelector("p.lead"), box = el("div", "vcsendbox"), tx = el("div"); if (!lead) return;
+        box.appendChild(sendBtn()); tx.appendChild(el("b", null, "Read a conversation for us, in one click. ")); tx.appendChild(document.createTextNode("Some forums turn automated readers away, so we only see the search result. Drag this button to your bookmarks bar once. Then, on any conversation from this list, click it and confirm: we sort it again from the full text."));
+        box.appendChild(tx); lead.parentNode.insertBefore(box, lead.nextSibling); })();
       function card(r) {
         var k = el("div", "fthread"), h = el("a", "ftitle", r.title || r.url), meta = el("div", "fmeta"), q = el("button", "qmark", "?"), acts = el("div", "facts"), msg = el("span", "note");
         h.href = r.url; h.target = "_blank"; h.rel = "noopener noreferrer"; k.appendChild(h);

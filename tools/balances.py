@@ -25,7 +25,7 @@ SERVICES = {   # service: (label, what stops without it, tell the operator below
 
 
 def dataforseo():
-    import requests, dataforseo as D
+    import requests, dfs as D
     j = requests.get(D.API + "/appendix/user_data", headers=D.headers(), timeout=60).json()
     m = ((j.get("tasks") or [{}])[0].get("result") or [{}])[0].get("money") or {}
     if m.get("balance") is None:

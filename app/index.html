@@ -35,6 +35,10 @@ footer.wrap { padding:22px 0 28px; border-top:1px solid var(--line); font:400 9p
 .pick { margin-top:26px; font:inherit; font-size:14px; padding:8px 10px; border:1px solid rgba(16,41,65,.35); background:transparent; color:var(--ink); border-radius:2px; }
 .count { background:var(--sky); color:var(--ink); padding:1px 6px; font-size:9.5px; letter-spacing:.4px; } .nav-item.on .count { background:var(--amber); } .count:empty { display:none; }
 .pane { padding-top:6px; } .pane > .panel:first-child { margin-top:18px; }
+.vcsend { display:inline-flex; align-items:center; gap:9px; padding:8px 18px 8px 9px; border-radius:999px; background:var(--amber); color:var(--ink); font-weight:700; font-size:14px; text-decoration:none; cursor:grab; box-shadow:0 2px 0 rgba(16,41,65,.25); white-space:nowrap; transition:transform .15s; }
+.vcsend:hover { transform:translateY(-1px); } .vcsend.nudge { transform:translateY(-6px); } .vcsend img { display:block; border-radius:50%; background:var(--ink); padding:2px; }
+.vcsendbox { display:flex; align-items:center; gap:18px; margin:16px 0 6px; padding:14px 16px; border:1px solid var(--line); background:#fff; font-size:13.5px; line-height:1.5; color:#415D79; } .vcsendbox b { color:var(--ink); }
+@media (max-width:700px) { .vcsendbox { flex-direction:column; align-items:flex-start; } }
 .notice { margin-top:16px; padding:11px 14px; background:rgba(201,225,243,.55); font-size:13px; color:#415D79; }
 table.spec { border-collapse:collapse; width:100%; margin:12px 0; font-size:.92rem; } table.spec th, table.spec td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; } table.spec th { font-weight:600; } table.spec td.bad { color:#a12a1a; font-weight:600; } details.more { margin:4px 0 10px; } details.more summary { cursor:pointer; font-size:.9rem; } .panel { overflow-x:auto; }
 .conflict { margin-top:18px; border:1px solid var(--line); padding:22px 24px; transition:opacity .2s; } .busy { opacity:.5; pointer-events:none; } .done { padding:12px 24px; border-style:dashed; }

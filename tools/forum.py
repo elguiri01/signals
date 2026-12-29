@@ -219,7 +219,7 @@ def collect(ctx, D, h, src, pats):
 
 @handler("tracker.search")
 def search(ctx):
-    import requests, sqlite3, dataforseo as D
+    import requests, sqlite3, dfs as D
     c, tid, cfg = ctx.c, ctx.tid, ctx.cfg
     need(cfg, "community_patterns")
     src, pats, today = sources(c, tid), [re.compile(p, re.I) for p in cfg["community_patterns"]], dt.date.today()
@@ -343,7 +343,7 @@ GIVE_UP_AFTER = 3                                                          # ref
 
 @handler("tracker.read")
 def read(ctx):
-    import sitemap_source as SS
+    import reader as SS
     c, tid, cfg = ctx.c, ctx.tid, ctx.cfg
     need(cfg, "care_terms")
     care, src = re.compile(cfg["care_terms"], re.I), sources(c, tid)
@@ -505,7 +505,7 @@ def label(ctx):
 
 @handler("tracker.feeds")
 def feeds(ctx):
-    import sitemap_source as SS
+    import reader as SS
     c, tid, cfg = ctx.c, ctx.tid, ctx.cfg
     need(cfg, "care_terms")
     care, today = re.compile(cfg["care_terms"], re.I), dt.date.today()
