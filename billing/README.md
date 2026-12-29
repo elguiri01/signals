@@ -13,7 +13,8 @@ Those changes are marked "ours".
 | --- | --- |
 | Seller | Galena Hall Consulting Ltd (UK). Its own Stripe account, separate from Galena Hall Inc. |
 | Stripe account | Sandbox `acct_1UrTNuDWP0yQTraQ`, "Galena Hall Consulting Ltd sandbox". Build and test here only. Live mode is Adrian's go. |
-| Price | $197 a month per company, in USD, for the first tier. Confirmed 29 December. What the tier includes is being defined. |
+| Price | $197 a month per company, in USD, for the first tier. Confirmed 29 December. |
+| First tier | Up to 12 product or service lines, 150 product pages, 75 tracked questions a week, one country, one language. A line is a top-level group in the customer's own product menu or price list, agreed at set-up and shown in the app. Agreed in principle 29 December; the numbers are not yet tested on a second company. At a limit the customer moves up a tier: no overage, no credits. |
 | Cancelling | Takes effect at the end of the paid period. No refunds, in whole or in part. The portal offers cancel at period end only, never cancel now. |
 | Lisclare | Does not pay. Billed to nobody. |
 | Set-up fee | $297, once. Waived for early customers and may never be charged. Build it as a switch that is off. |
@@ -168,7 +169,7 @@ asks for them.
 
 ## For Adrian to decide
 
-1. What the first tier includes: the meaning of a product or service, and the limits beside it.
+1. The second tier, and the price of a further country or language.
 2. When to register for VAT. An accountant's question; see the note in the session of 29 December.
 3. What happens to a company whose payment keeps failing.
 4. Go for live mode, once the sandbox pass is clean.
