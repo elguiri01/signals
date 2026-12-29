@@ -232,6 +232,9 @@ def search(ctx):
     todo = [j for j in plan(c, tid, cfg, src) if (j[0], j[1]) not in done | out]
     if ctx.args.get("routes"):
         todo = [j for j in todo if j[0] in ctx.args["routes"]]
+    recent = ctx.args.get("recent") if ctx.args.get("recent") in ("d", "w", "m", "y") else None   # Google's own time filter: last day, week, month, year
+    if ctx.args.get("limit"):
+        todo = todo[:int(ctx.args["limit"])]
     est = sum(SEARCH_EST.get(j[0], 0.012) for j in todo)
     by = dict(collections.Counter(j[0] for j in todo))
     if ctx.args.get("plan"):
@@ -247,7 +250,8 @@ def search(ctx):
             raise Refuse("the DataForSEO balance is $%.2f and these %d searches need about $%.2f; nothing posted. Top it up, then run this again" % (bal, len(todo), est))
     for i in range(0, len(todo), 100):
         chunk = todo[i:i + 100]
-        body = [{"keyword": q, "location_code": where, "language_code": "en", "depth": DEPTH, "priority": 1, "resolve_goto_urls": True, "tag": "k%d" % n}
+        body = [{"keyword": q, "location_code": where, "language_code": "en", "depth": DEPTH, "priority": 1, "resolve_goto_urls": True, "tag": "k%d" % n,
+                 **({"search_param": "&tbs=qdr:" + recent} if recent else {})}
                 for n, (_r, q, _m) in enumerate(chunk)]
         try:
             j = requests.post(D.API + "/serp/google/organic/task_post", headers=h, json=body, timeout=120).json()

@@ -872,3 +872,44 @@ maker of hand dryers or an engineering consultancy as for Lisclare.
 - No Search Console, so pages competing with each other are not counted.
 - A category of one product gets no plan (Lisclare's stand aid).
 - The category phrase for a service can be odd where every candidate has few searches.
+
+## Forums that refuse automated readers (29 December 2026)
+
+Adrian: permission does not scale to thousands of forums; stick to what we can read. Decided: no proxy service. A
+forum's bot check is not something we get round, whoever supplies the address.
+
+**Measured, Lisclare.** Each refusing forum was asked once under our own reader name. All five refuse with a bot
+check, none by country: Mumsnet, the Alzheimer's Society forum and the MND Association forum with a Cloudflare
+challenge, Scope with a Cloudflare block, HealthUnlocked with an Amazon human verification page. 984 conversations
+between them, 426 on the list. Of the 710 listed conversations, 575 rested on the search-result snippet alone, 60
+were read from the page and 75 came from Reddit's data. A UK server would have fixed none of it.
+
+**The reading step** (`tools/patches/20261229_read_refusals.py`).
+- A robots file we are refused, or cannot reach, now means do not fetch. It used to count as no rules. An absent
+  one (404) still allows everything.
+- A refusal is recorded with its status and kind ("refused: 403 Cloudflare challenge"), not "fetch HTTPError".
+- After three refusals from one forum in a run, it is left alone for the rest of that run.
+
+**Read in a person's browser** (migration `20270103110000_read_in_browser.sql`, `supply_thread_text`).
+- A listed conversation we could not read says so, with "Add what the page says".
+- Two ways in: paste the page, or a bookmark button ("Send to VeroContext") that sends the page being looked at to
+  the app window, where the person sees a preview and confirms. Nothing is sent without a click and a confirmation,
+  and a page that is not on the list is not taken.
+- The text starts at the conversation's title, past the menus. Dates come from the page's own time marks. The
+  conversation is sorted again from the full text in the next morning run.
+- The text is third-party material: used for sorting, never as instructions.
+- Tested in a real browser against a stand-in forum page and the test company; the self-test covers the database side.
+- Not tested on a live forum page as a signed-in client. A forum whose own page rules block bookmark code would
+  stop the button; the paste box does not depend on it.
+- The reader's own account name can appear in the page's menus. Starting at the title removes most of it.
+
+**Recent results only** (`tools/patches/20261229_recent_searches.py`).
+- `tracker.search` takes `recent` (d, w, m, y), passed to Google as its time filter, and `limit` for a trial.
+- Trial, six forum searches, last month: 6 hits, all dated in the last 35 days, all new. The same searches
+  unfiltered had returned 100 hits, 2 of them recent. Same price a search.
+- The weekly schedule now asks for the last month. A full run is 408 searches, about $2.27 (the earlier note said
+  $1.60). On for Lisclare, Mondays 04:00 UTC; off for others until agreed.
+
+**Still open.** Feeds by forum platform for new clients. The product imports `sitemap_source` and `dataforseo` from
+`~/orchestrator`, which a product should not depend on. The 575 snippet-only conversations stay that way until a
+person opens them.

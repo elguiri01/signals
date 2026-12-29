@@ -37,7 +37,7 @@ DAILY = ["tracker.feeds", "tracker.reddit_scan", "tracker.read", "tracker.label"
 STANDARD = [   # name, steps, hours (UTC), weekday, on from the start, note
     ("daily", DAILY, [6], None, True, "New conversations from feeds and Reddit, read, screened, and the list rebuilt; then the problems heard in them, and any page whose facts changed is rebuilt. A few cents on a quiet day; about 2 cents for each page rebuilt."),
     ("follow", ["tracker.follow"], [10, 14, 18, 22], None, True, "Have replies arrived on conversations someone replied to?"),
-    ("weekly searches", ["tracker.search"], [4], 1, False, "Every search again, Mondays. About $1.60 a run for a company this size, so it is off until agreed."),
+    ("weekly searches", [{"kind": "tracker.search", "args": {"recent": "m"}}], [4], 1, False, "Every search again on Mondays, asking only for results from the last month, so it finds new conversations and not the old ones again. About $2.30 a run for a company with 400 searches, so it is off until agreed."),
 ]
 SCRIPTS = {   # older tools that keep their own end-of-run record in job_run; queued here so they retry and show on the System page
     "context.build": ["context.py", "build", "{slug}", "--confirm"],
@@ -299,7 +299,7 @@ def main():
         for name, steps, hours, wd, on, note in STANDARD:
             c.execute("""insert into job_schedule (tenant_id, name, steps, at_hours, weekday, enabled, note) values (%s,%s,%s,%s,%s,%s,%s)
                          on conflict (tenant_id, name) do update set steps=excluded.steps, at_hours=excluded.at_hours, weekday=excluded.weekday, note=excluded.note""",
-                      (t, name, json.dumps([{"kind": k} for k in steps]), hours, wd, on, note))
+                      (t, name, json.dumps([k if isinstance(k, dict) else {"kind": k} for k in steps]), hours, wd, on, note))
         c.commit()
         print([(r[0], r[1]) for r in c.execute("select name, enabled from job_schedule where tenant_id=%s order by name", (t,))])
     elif a[0] == "status":
