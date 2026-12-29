@@ -366,7 +366,8 @@
       find.type = "search"; find.placeholder = "Search these facts"; find.setAttribute("aria-label", "Search"); more.type = "button";
       tools.appendChild(prod); tools.appendChild(kind); tools.appendChild(find); pane.appendChild(tools); pane.appendChild(list); foot.appendChild(more); pane.appendChild(foot);
       authed(function (tk) { return Promise.all([call("/rest/v1/rpc/fact_subjects", { method: "POST", body: { t: c.id, p_verified: !!verified } }, tk), call("/rest/v1/member?select=user_id,display_name,email&" + T, null, tk)]); }).then(function (r) {
-        (r[0].data || []).forEach(function (e) { opt(prod, e.name + " (" + e.n + ")", e.id); });
+        var gl = { a_company: "The company", b_sold: "What you sell", c_other: "Other names found in your documents, not reviewed" }, og = {};
+        (r[0].data || []).forEach(function (e) { var g = og[e.grp]; if (!g) { g = og[e.grp] = document.createElement("optgroup"); g.label = gl[e.grp] || "Other"; prod.appendChild(g); } opt(g, e.name + " (" + e.n + ")", e.id); });
         (r[1].data || []).forEach(function (p) { names[p.user_id] = p.display_name || p.email; });
       }).catch(function () {});
       function load(reset) {
