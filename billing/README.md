@@ -13,7 +13,9 @@ Those changes are marked "ours".
 | --- | --- |
 | Seller | Galena Hall Consulting Ltd (UK). Its own Stripe account, separate from Galena Hall Inc. |
 | Stripe account | Sandbox `acct_1UrTNuDWP0yQTraQ`, "Galena Hall Consulting Ltd sandbox". Build and test here only. Live mode is Adrian's go. |
-| Price | $197 a month per company, in USD. Up to 100 products or services. A placeholder until Adrian confirms it. |
+| Price | $197 a month per company, in USD, for the first tier. Confirmed 29 December. What the tier includes is being defined. |
+| Cancelling | Takes effect at the end of the paid period. No refunds, in whole or in part. The portal offers cancel at period end only, never cancel now. |
+| Lisclare | Does not pay. Billed to nobody. |
 | Set-up fee | $297, once. Waived for early customers and may never be charged. Build it as a switch that is off. |
 | Agencies | One subscription per agency, quantity = the number of companies it pays for. |
 | Trial | None. Charged at the start. |
@@ -30,7 +32,7 @@ would not qualify.
 
 SPEC.md, "The company admin's account section", already says what is missing: one field on the company saying who
 is billed. Add it, with three values: the company, its agency, or nobody. "Nobody" covers `demo`, `vc-test` and
-any company Adrian runs free. Lisclare starts as nobody until Adrian says otherwise.
+any company Adrian runs free. Lisclare is nobody.
 
 One billing record per payer, not per company: a company that pays for itself, or an agency. It holds the Stripe
 customer id, subscription id, status, quantity, period end, whether it is set to cancel, the price id, whether it
@@ -166,8 +168,7 @@ asks for them.
 
 ## For Adrian to decide
 
-1. Confirm $197 and the meaning of "up to 100 products or services".
+1. What the first tier includes: the meaning of a product or service, and the limits beside it.
 2. When to register for VAT. An accountant's question; see the note in the session of 29 December.
-3. The refund rule, and what happens to a company that stops paying.
-4. Whether Lisclare pays, and from when.
-5. Go for live mode, once the sandbox pass is clean.
+3. What happens to a company whose payment keeps failing.
+4. Go for live mode, once the sandbox pass is clean.
