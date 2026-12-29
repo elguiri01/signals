@@ -26,6 +26,7 @@ import datetime as dt, json, pathlib, subprocess, sys, threading, time, tracebac
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import db                                   # noqa: E402
+import billing
 
 MAX_RUNNING, LIFETIME_S, STALE_MIN = 3, 55 * 60, 30
 BACKOFF_MIN = [5, 30, 120]
@@ -81,6 +82,7 @@ class Ctx:
             self.cfg = (s[0] if s else {}) or {}
 
     def check_cap(self, about_to=0.0):
+        billing.gate(self.side, self.tid)                                   # payment first: a company that may not run spends nothing
         cap = float(self.cfg.get("daily_cap_usd", DAILY_CAP))
         today = float(self.side.execute("select coalesce(sum(usd), 0) from spend where tenant_id is not distinct from %s and at >= date_trunc('day', now()) and coalesce(step, '') not like 'answers.%%'", (self.tid,)).fetchone()[0])
         if today + about_to > cap:
@@ -121,6 +123,7 @@ def load_handlers():
         HANDLERS[kind] = run
     for k, v in SCRIPTS.items():
         script(k, v)
+    HANDLERS["system.costs"] = billing.costs_job
 
 
 def enqueue(c, tenant_id, kind, args=None, chain=None, schedule_id=None, max_attempts=3):
@@ -141,8 +144,10 @@ def tick(c):
     """Queue every schedule whose hour has come and that has not been queued for it. A schedule missed by more than
     six hours waits for its next hour: a morning run at tea time helps nobody."""
     now, n = dt.datetime.now(dt.timezone.utc), 0
-    for sid, hours, weekday, last in c.execute("select id, at_hours, weekday, last_queued from job_schedule where enabled for update skip locked").fetchall():
+    for sid, hours, weekday, last, owner in c.execute("select id, at_hours, weekday, last_queued, tenant_id from job_schedule where enabled for update skip locked").fetchall():
         if weekday is not None and (now.weekday() + 1) % 7 != weekday:
+            continue
+        if not billing.runs(c, owner):                                      # where work is queued: a company that may not run has nothing queued for it
             continue
         for h in hours:
             due = now.replace(hour=h, minute=0, second=0, microsecond=0)
@@ -155,6 +160,8 @@ def tick(c):
         enqueue(c, None, "system.balances", max_attempts=1); n += 1
     if not c.execute("select 1 from job where kind='system.watch' and (state in ('queued','running') or created_at > now() - interval '60 minutes')").fetchone():
         enqueue(c, None, "system.watch", max_attempts=1); n += 1                 # and a look for anything that has quietly stopped
+    if not c.execute("select 1 from job where kind='system.costs' and (state in ('queued','running') or created_at > now() - interval '60 minutes')").fetchone():
+        enqueue(c, None, "system.costs", max_attempts=1); n += 1                 # each company's cost this month against its ceiling
     c.commit()
     return n
 
@@ -214,6 +221,8 @@ def run_job(c, job):
         if not fn:
             raise Refuse("no such kind of job: " + job["kind"])
         ctx = Ctx(c, job)
+        if job["tenant_id"] and not job["kind"].startswith(billing.FREE_KINDS):
+            billing.gate(ctx.side, job["tenant_id"])                        # where a job starts; check_cap asks again before each paid call
         n, summary, problems = fn(ctx)
         c.commit()
         c.execute("update job set state='done', finished_at=now(), n=%s, summary=%s, problems=%s where id=%s",
@@ -227,6 +236,9 @@ def run_job(c, job):
         else:
             c.execute("update job set state='queued', attempts=attempts-1, run_after=now() + make_interval(mins => %s), summary=%s, args = args || %s::jsonb where id=%s",
                       (e.minutes, ("waiting: " + str(e))[:400], json.dumps({"_waits": waits}), job["id"]))
+    except billing.Stopped as e:
+        c.rollback(); state = "stopped"
+        c.execute("update job set state='failed', finished_at=now(), error=%s where id=%s", (str(e)[:500], job["id"]))
     except Refuse as e:
         c.rollback(); state = "failed"
         c.execute("update job set state='failed', finished_at=now(), error=%s where id=%s", (str(e)[:500], job["id"]))
@@ -245,7 +257,7 @@ def run_job(c, job):
         c.commit()
     if state == "failed":
         tell_operator(c, job["id"])
-    return state
+    return "failed" if state == "stopped" else state
 
 
 def work():

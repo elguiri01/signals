@@ -13,6 +13,7 @@ import hashlib, json, pathlib, re, subprocess, sys, tempfile
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 import requests
 import db, screen
+import billing
 
 HERE = pathlib.Path(__file__).parent
 MANIFESTS = json.loads((HERE / "manifests.json").read_text()) if (HERE / "manifests.json").exists() else {}
@@ -99,6 +100,8 @@ def run():
         if "--no-analyse" in sys.argv or not m:
             print(f"{slug}: {k} read and waiting; " + ("analysis not run on request" if m else "no manifest set for this company")); continue
         spent = c.execute("select coalesce(sum(spent_usd),0) from job_run where tenant_id=%s and ran_at > now() - interval '24 hours' and step like 'truth.%%'", (tid,)).fetchone()[0]
+        if not billing.runs(c, tid):
+            print(f"{slug}: {k} read and waiting; this account's paid work is stopped"); continue
         if spent >= DAILY_CAP:
             print(f"{slug}: {k} read and waiting; today's analysis cap of ${DAILY_CAP:.2f} is reached"); continue
         ok = True

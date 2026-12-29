@@ -25,6 +25,7 @@ from urllib.parse import urlsplit
 import requests
 
 import db                      # noqa: E402
+import billing
 import dfs as D         # noqa: E402
 
 CAP = 1.00                     # dollars for one run
@@ -341,12 +342,15 @@ def main():
     if a[:1] == ["run"]:
         todo = c.execute("select id, tenant_id from external_run where status='queued' order by requested_at").fetchall()
         for rid, tid in todo:
+            if not billing.runs(c, tid):
+                print("EXTERNAL: a run was asked for by a company whose paid work is stopped; left waiting"); continue
             Run(c, rid, tid, PRODUCTS).go()
         if not todo:
             print("EXTERNAL SUMMARY: nothing asked for")
         for tid, slug in c.execute("""select distinct t.id, t.slug from tenant t join external_source s on s.tenant_id = t.id join external_page p on p.source_id = s.id
                                       where s.status='tracked' and p.compared_at is null and p.read_problem=''""").fetchall():
-            read_pages(c, tid, slug)
+            if billing.runs(c, tid):
+                read_pages(c, tid, slug)
     elif a[:1] == ["read"] and len(a) >= 2:
         t = c.execute("select id, slug from tenant where slug=%s", (a[1],)).fetchone()
         if not t:

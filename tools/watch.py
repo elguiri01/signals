@@ -24,6 +24,7 @@ A company marked as a test (settings.test) is looked at, but the operator is not
 import datetime as dt, pathlib, sys, time
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from jobs import handler
+import billing
 
 STALE_DAYS = 10
 LOGS = pathlib.Path(__file__).resolve().parent.parent / "logs"
@@ -58,7 +59,7 @@ def findings(c):
     now = dt.datetime.now(dt.timezone.utc)
     for tid, name, hours, weekday, last, made in c.execute("select tenant_id, name, at_hours, weekday, last_queued, null from job_schedule where enabled").fetchall():
         limit = dt.timedelta(days=8) if weekday is not None else dt.timedelta(hours=30)
-        if last is not None and now - last > limit:                              # a schedule that has never run is new, not broken
+        if last is not None and now - last > limit and billing.runs(c, tid):     # a stopped company's schedules are quiet on purpose                              # a schedule that has never run is new, not broken
             out.append((tid, "schedule:" + name, "The \"%s\" schedule did not run" % name, "It is switched on and last ran %s." % last.strftime("%-d %B at %H:%M UTC")))
     for key, (f, title) in WORKERS.items():
         p = LOGS / f
