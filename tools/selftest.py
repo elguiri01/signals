@@ -246,6 +246,72 @@ def data_checks(c, tid, ok):
     ok("data", "the pages carry customer problems", one("select count(*) from product_point where tenant_id=%s", tid) >= 3)
 
 
+def billing_checks(tid, ok):
+    """Who pays, the limits and the gate, on the test company. Its own connection; everything is rolled back."""
+    import billing, datetime as dt
+    c = db.connect()
+    try:
+        ok("billing", "every company says who pays and has a record of what it may hold",
+           c.execute("select count(*) from tenant t where not exists (select 1 from entitlement e where e.tenant_id=t.id)").fetchone()[0] == 0)
+        s = billing.standing(c, tid)
+        ok("billing", "the test company is billed to nobody and runs", s["billed_to"] == "nobody" and s["runs"], s)
+        grace, stale = c.execute("select grace_days, stale_days from billing_settings").fetchone()
+        ok("billing", "the settings are there: days of grace, days until stale, and the cost ceilings", grace > 0 and stale > 0)
+        ago = lambda d: dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=d)
+        c.execute("update tenant set billed_to='company' where id=%s", (tid,))
+        ok("billing", "billed with no payment made: paid work may not run", not billing.standing(c, tid)["runs"])
+        p = c.execute("insert into billing_payer (kind, tenant_id) values ('company', %s) returning id", (tid,)).fetchone()[0]
+        c.execute("insert into billing_subscription (tenant_id, payer_id, status, read_at) values (%s,%s,'active',now())", (tid, p))
+        ok("billing", "active: runs", billing.standing(c, tid)["runs"])
+        c.execute("update billing_subscription set status='past_due', first_failed_at=%s where tenant_id=%s", (ago(grace - 1), tid))
+        ok("billing", "a failed payment inside the days of grace: still runs", billing.standing(c, tid)["runs"])
+        c.execute("update billing_subscription set first_failed_at=%s where tenant_id=%s", (ago(grace + 1), tid))
+        s = billing.standing(c, tid)
+        ok("billing", "past the days of grace: stopped, with the reason", not s["runs"] and "payment failed" in s["why"], s)
+        try:
+            billing.gate(c, tid); stopped = False
+        except billing.Stopped:
+            stopped = True
+        ok("billing", "the gate the job runner asks refuses it", stopped)
+        c.execute("update billing_subscription set read_at=%s where tenant_id=%s", (ago(stale + 1), tid))
+        s = billing.standing(c, tid)
+        ok("billing", "but a stale copy of the subscription never cuts a company off", s["runs"] and s["stale"], s)
+        use = s["use"]
+        c.execute("update entitlement set lines=%s where tenant_id=%s", (use["lines"], tid))
+        c.execute("savepoint lim")
+        try:
+            c.execute("update tracker_state set config = jsonb_set(config, '{families}', coalesce(config->'families', '[]'::jsonb) || '[\"selftest_extra_line\"]'::jsonb) where tenant_id=%s", (tid,)); err = ""
+        except Exception as e:
+            err = str(e).splitlines()[0]
+        c.execute("rollback to savepoint lim")
+        ok("billing", "a line more than the plan holds is refused in plain words", "Your plan holds" in err, err)
+        admin = user_id(c, PEOPLE["admin"])
+        c.execute("select set_config('request.jwt.claims', %s, true), set_config('request.jwt.claim.sub', %s, true)", (json.dumps({"sub": str(admin), "role": "authenticated"}), str(admin)))
+        c.execute("set local role authenticated")
+        mine = c.execute("select my_billing(%s)", (tid,)).fetchone()[0]
+        ok("billing", "the company's own view never carries a cost figure", mine.get("payer") and not any(k in json.dumps(mine) for k in ("month_cost", "ceiling", "cost_level")), mine)
+        c.execute("savepoint who")
+        try:
+            c.execute("update tenant set billed_to='nobody' where id=%s", (tid,)); err = ""
+        except Exception as e:
+            err = str(e).splitlines()[0]
+        c.execute("rollback to savepoint who")
+        ok("billing", "a company admin cannot change who is billed", "set by VeroContext" in err, err)
+        try:
+            c.execute("select billing_overview()"); err = ""
+        except Exception as e:
+            err = str(e).splitlines()[0]
+        ok("billing", "the operator's billing view refuses anyone who is not an operator", "operators only" in err, err)
+    finally:
+        c.rollback(); c.close()
+    c = db.connect()
+    try:
+        s = billing.standing(c, tid)
+        ok("billing", "and all of that was rolled back: the test company is as it was", s["billed_to"] == "nobody" and s["runs"], s)
+    finally:
+        c.close()
+
+
 def signed_in(c, tid, ok):
     S = {w: session(e) for w, e in PEOPLE.items()}
     admin, user, agency, anon = Api(S["admin"]), Api(S["user"]), Api(S["agency"]), Api()
@@ -475,7 +541,7 @@ def screens(sess, ok):
                 seen.append(label)
                 if len(text.strip()) < 40 or "could not be loaded" in text or "Loading\u2026" == text.strip()[-8:]:
                     empty.append(label)
-        for extra in ("#/help", "#/people", "#/settings"):
+        for extra in ("#/help", "#/people", "#/settings", "#/billing"):
             pg.goto(base + extra); pg.wait_for_timeout(1500); seen.append(extra)
             if len(pg.locator(".pane").inner_text().strip()) < 40:
                 empty.append(extra)
@@ -546,6 +612,10 @@ def run(ctx):
         except Exception as e:
             ctx.c.rollback()
             ok(name, "these checks could be run", False, "%s: %s" % (type(e).__name__, db.scrub(str(e))[:180]))
+    try:
+        billing_checks(ctx.tid, ok)
+    except Exception as e:
+        ok("billing", "these checks could be run", False, "%s: %s" % (type(e).__name__, db.scrub(str(e))[:180]))
     try:                                                    # the loop a client lives in: a decision marks a page, the page is rebuilt, the approved copy stays
         c = ctx.c
         waiting = c.execute("select count(*) from article where tenant_id=%s and dirty_at is not null and dirty_why like 'a customer problem%%'", (ctx.tid,)).fetchone()[0]

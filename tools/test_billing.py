@@ -159,7 +159,8 @@ try:
     sub("active"); c.execute("update entitlement set lines=null, product_pages=null, questions_week=null, cost_ceiling_usd=0.01 where tenant_id=%s", (T,)); c.commit()
     st, r, _ = run(); s = billing.standing(c, T)
     check("past its cost ceiling a company keeps running", st == "done" and s["cost_level"] == "over", (st, s.get("cost_level"), s.get("month_cost")))
-    ov, err = as_person(c.execute("select user_id from platform_admin limit 1").fetchone()[0], "select billing_overview()")
+    c.execute("insert into platform_admin (user_id) values (%s) on conflict do nothing", (ADMIN,))     # the test admin, an operator only inside this transaction: as_person rolls it back
+    ov, err = as_person(ADMIN, "select billing_overview()")
     row = next((x for x in (ov or {}).get("companies", []) if x["slug"] == "vc-test"), {})
     check("the operator's view shows it past the ceiling, with the cost and the steps that spent most", row.get("cost_level") == "over" and row.get("month_cost") is not None and isinstance(row.get("top_steps"), list), err or row)
     billing.costs(c); n1 = len([m for m in told if "Testwell" in m]); billing.costs(c); n2 = len([m for m in told if "Testwell" in m])
