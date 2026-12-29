@@ -14,7 +14,8 @@ Those changes are marked "ours".
 | Seller | Galena Hall Consulting Ltd (UK). Its own Stripe account, separate from Galena Hall Inc. |
 | Stripe account | Sandbox `acct_1UrTNuDWP0yQTraQ`, "Galena Hall Consulting Ltd sandbox". Build and test here only. Live mode is Adrian's go. |
 | Price | $197 a month per company, in USD, for the first tier. Confirmed 29 December. |
-| First tier | See "What a plan holds, and upgrades" below. Structure agreed 29 December; the numbers and add-on prices are proposals. |
+| Plan and add-ons | See "What a plan holds, and upgrades" below. Agreed 29 December. |
+| Limits | Every company's account is limited by what its subscription holds and by whether it is paid. See section 6. |
 | Cancelling | Takes effect at the end of the paid period. No refunds, in whole or in part. The portal offers cancel at period end only, never cancel now. |
 | Lisclare | Does not pay. Billed to nobody. |
 | Set-up fee | $297, once. Waived for early customers and may never be charged. Build it as a switch that is off. |
@@ -44,8 +45,9 @@ A company billed through its agency sees only Users in its account section, as t
 
 ### 2. The catalogue, by script
 
-`tools/billing.py catalogue`: makes the product, the monthly price and the one-off set-up price. Safe to run
-twice. Find them again by lookup key (`vc_company_monthly`, `vc_setup`), never by searching names. The same
+`tools/billing.py catalogue`: makes the product, the monthly price, the one-off set-up price and the three
+add-on prices. Safe to run twice. Find them again by lookup key (`vc_company_monthly`, `vc_setup`,
+`vc_deep_line`, `vc_deep_line_3`, `vc_market`), never by searching names. The same
 command will later make the live catalogue, so nothing is clicked together by hand.
 
 Give the product a tax code for business software as a service. `txcd_10103001` is the likely one. Check it
@@ -76,8 +78,8 @@ Stripe's hosted customer portal: card update, invoice history, cancel at the end
 configuration, made by the catalogue script. A worker route opens a portal session for the signed-in payer and
 redirects.
 
-Quantity is ours, not the customer's. When an agency adds or removes a company it pays for, we change the
-quantity and Stripe prorates. Leave quantity changes off in the portal.
+Add-ons and their quantities are changed through our own routes, never in the portal, so the price is shown and
+the limits follow. Leave plan and quantity changes off in the portal. See "What a plan holds, and upgrades".
 
 The planner's portal recipe uses Stripe's newer "Accounts v2" customer. We use the ordinary customer object.
 Confirm in the docs that the portal session takes `customer` as before.
@@ -101,14 +103,59 @@ Stripe's rules, all of which apply:
 A nightly `system.billing` job re-reads every open subscription from Stripe and corrects our copy, so a missed
 webhook cannot leave a wrong state for more than a day.
 
-### 6. What payment state changes in the product
+### 6. Limits set by the plan and by payment
 
-At first, nothing is switched off by software. A failed payment or a cancellation is shown on the Billing page
-and the operator is told through the alert that already exists. Stripe's own retries and reminder emails are
-turned on in the dashboard, which is no code.
+Every company account has limits that come from two things: what its subscription holds, and whether it is paid.
+Today a company has one limit, a spending cap for the day (`daily_cap_usd`, read in `check_cap`). That stays as a
+backstop. This adds the rest.
 
-The draft terms mention suspension after 90 days unpaid. That rule is not agreed. Do not build an automatic
-cut-off until Adrian decides it.
+**Entitlements.** One stored record per company, written when the subscription is read from Stripe, never edited
+by hand for a paying company:
+
+| Limit | Base plan | Each add-on adds |
+| --- | --- | --- |
+| Markets | 1 | 1 per `vc_market` |
+| Lines | 12 | none |
+| Product pages | 150 | none |
+| Basic tracked questions a week, per market | 75 | none |
+| Deep lines | 0 | 1 per `vc_deep_line`, 3 per `vc_deep_line_3` |
+| Answers a month for each deep line | none | about 800 |
+| Direct cost ceiling for the month [proposed] | $110 | $40 a deep line, $90 a market |
+
+A company billed to nobody (Lisclare, `demo`, `vc-test`) has the same record, set by the operator.
+
+**Where a count limit bites.** At the moment the thing is created, with a plain message and the upgrade offered:
+accepting a thirteenth line at Set-up, approving a 151st product page, adding a 76th question, ticking a deep line
+that is not paid for, starting a second market.
+
+**The cost ceiling** is ours, not the customer's. It exists so a fault or a runaway job cannot cost more than the
+plan earns. At 80% the operator is told. At 100% paid jobs for that company stop for the rest of the month and
+the operator is told at once. The customer is not shown a spending figure and is not blamed.
+
+**Payment status.** Read from the billing record, which mirrors Stripe. A job never calls Stripe to decide.
+
+| Status as Stripe reports it | What runs |
+| --- | --- |
+| Active | Everything the entitlements allow. |
+| Active, set to end on a date | Everything, until that date. |
+| First payment not completed | Nothing paid runs. Set-up does not start. |
+| Payment failed, Stripe retrying | Everything for 7 days from the first failure [proposed], with a notice to the payer. No upgrades. After 7 days, paid jobs stop. |
+| Unpaid, or ended | Paid jobs stop. People can still sign in and read what is there. Nothing is deleted by this build; how long data is kept is the terms' business. |
+
+When payment is put right, jobs start again at their next scheduled time. Runs that were missed are not made up.
+
+**One place enforces it.** Where a job is queued and again where it is about to spend, beside the existing cap
+check. A job refused for a limit or for payment fails without spending, is not retried, and says why in plain
+words. Free jobs (reading what is already stored, the app itself) are never blocked.
+
+**If our copy of the billing record is stale** (not read from Stripe for two days), tell the operator and keep a
+paying company running. Never cut off a customer because our own sync failed.
+
+**When a company holds more than it now pays for** (an add-on dropped, a plan reduced): nothing is deleted. The
+excess stops being refreshed. The payer is asked which to keep; until they choose, the ones chosen first stay.
+
+**Shown.** The Billing page shows use against each limit. The System page shows, for every company, its status,
+its limits, this month's direct cost against the ceiling, and anything paused and why.
 
 ### 7. In the app
 
@@ -129,7 +176,10 @@ each payment and are read in Stripe.
 
 Against the real routes with Stripe mocked: a request sent twice; a request repeated after it finished; the same
 webhook twice; an older webhook after a newer one; a webhook that arrives before our save; a webhook with a bad
-signature; a company admin trying to open another payer's checkout or portal. Add a billing group to the nightly
+signature; a company admin trying to open another payer's checkout or portal. For the limits: a paid job for a
+company whose payment lapsed is refused and spends nothing; the same job runs for a company billed to nobody; a
+thirteenth line and an unpaid deep line are refused; a stale billing record does not stop a paying company; a
+company over its cost ceiling stops and the operator is told. Add a billing group to the nightly
 self-test that needs no network.
 
 Then one pass by hand in the sandbox with Stripe's test cards: subscribe, fail a renewal, update the card,
@@ -152,9 +202,10 @@ whole company, on four assistants. It is a company-level check, not a trend for 
 Measured on Lisclare: about $60 a month directly in a steady month, with the upkeep of pages and facts still
 unmeasured, and about $130 to $140 in the first month.
 
-**Add-ons, each a monthly price with a quantity on the company's subscription.** Prices are proposals.
+**Add-ons, each a monthly price with a quantity on the company's subscription.** Prices confirmed by Adrian on
+29 December for the beta. They may rise after it if measured costs run higher.
 
-| Add-on | Lookup key | Proposed price | Our cost, roughly |
+| Add-on | Lookup key | Price | Our cost, roughly |
 | --- | --- | --- | --- |
 | Deep answer tracking, one line in one market | `vc_deep_line` | $79 | $25 |
 | Deep answer tracking, three lines | `vc_deep_line_3` | $199 | $75 |
@@ -215,7 +266,7 @@ without passing through a session.
 
 - Live mode, and anything a real customer would see.
 - A usage price for call transcripts. That feature does not exist yet.
-- Annual plans, coupons, more than one tier. The early waiver needs no coupon: the set-up line is left off.
+- Annual plans, coupons, a second plan. The early waiver needs no coupon: the set-up line is left off.
 - Tax collection. See below.
 - Syncing to accounts software.
 
@@ -232,8 +283,19 @@ asks for them.
 
 ## For Adrian to decide
 
-1. The three add-on prices in "What a plan holds".
+1. The two proposed numbers in section 6: 7 days of grace after a failed payment, and the monthly cost ceilings.
 2. The second plan, for more than 12 lines or 150 pages.
 3. When to register for VAT. An accountant's question; see the note in the session of 29 December.
-4. What happens to a company whose payment keeps failing.
-5. Go for live mode, once the sandbox pass is clean.
+4. Go for live mode, once the sandbox pass is clean.
+
+## Building order
+
+The limits in section 6 touch the job runner, which is live for Lisclare. Build them so that a company billed to
+nobody behaves exactly as today, and prove that on `vc-test` before anything else depends on it.
+
+1. Who pays, the billing record and the entitlements record, with Lisclare, `demo` and `vc-test` set to nobody.
+2. Limits enforced in the job runner and at the count limits, tested with records set by hand. No Stripe yet.
+3. The catalogue, Checkout, the webhook and the nightly re-read, in the sandbox.
+4. The portal, the picker and upgrades.
+5. Deep answer tracking for a line, and a second market. These are product work, larger than the billing, and
+   the add-ons cannot be sold until they exist. Measure the first deep line's cost against the $25 assumed here.
