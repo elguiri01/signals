@@ -14,11 +14,11 @@ Those changes are marked "ours".
 | Seller | Galena Hall Consulting Ltd (UK). Its own Stripe account, separate from Galena Hall Inc. |
 | Stripe account | Sandbox `acct_1UrTNuDWP0yQTraQ`, "Galena Hall Consulting Ltd sandbox". Build and test here only. Live mode is Adrian's go. |
 | Price | $197 a month per company, in USD, for the first tier. Confirmed 29 December. |
-| First tier | Up to 12 product or service lines, 150 product pages, 75 tracked questions a week, one country, one language. A line is a top-level group in the customer's own product menu or price list, agreed at set-up and shown in the app. Agreed in principle 29 December; the numbers are not yet tested on a second company. At a limit the customer moves up a tier: no overage, no credits. |
+| First tier | See "What a plan holds, and upgrades" below. Structure agreed 29 December; the numbers and add-on prices are proposals. |
 | Cancelling | Takes effect at the end of the paid period. No refunds, in whole or in part. The portal offers cancel at period end only, never cancel now. |
 | Lisclare | Does not pay. Billed to nobody. |
 | Set-up fee | $297, once. Waived for early customers and may never be charged. Build it as a switch that is off. |
-| Agencies | One subscription per agency, quantity = the number of companies it pays for. |
+| Agencies | One Stripe customer per agency, and one subscription per company under it, because each company now has its own add-ons. This replaces "one subscription with a quantity" wherever it appears below. |
 | Trial | None. Charged at the start. |
 | VAT | Not registered. Stripe Tax watches thresholds only; it collects nothing. |
 | Consulting | Invoices made by hand in the Stripe dashboard. No code. |
@@ -135,6 +135,51 @@ self-test that needs no network.
 Then one pass by hand in the sandbox with Stripe's test cards: subscribe, fail a renewal, update the card,
 cancel, agency quantity up and down.
 
+## What a plan holds, and upgrades
+
+Costs rise with questions tracked, searches run and forums read. They barely rise with the number of products.
+So the plan counts the things that cost money.
+
+**Words.** A *line* is a top-level group in the customer's own product menu or price list, agreed at set-up.
+A *market* is one country with one language. A *tracked line* is a line whose AI answers are followed in depth.
+
+**The base plan, $197 a month, one market:**
+
+- Every line, up to 12, and up to 150 product pages: documents read, facts checked, contradictions, context
+  pages, forum tracking.
+- The accuracy check for the whole company: do assistants state the company's own facts correctly.
+- Depth tracking on 2 lines the customer picks. [Proposed number.]
+
+**Depth for a tracked line** matches Gumshoe's project: about 480 answers in a monthly full run and about 80 in
+each weekly check, so about 800 a month. The budget is answers per line, spread over whichever assistants are
+on the list, so adding an assistant later does not raise the cost. At today's measured costs (about 3 cents an
+answer) one tracked line costs us about $25 a month. Not yet run at this depth; measure it on the first one.
+
+**Add-ons, each a monthly price with a quantity on the company's subscription:**
+
+| Add-on | Lookup key | Proposed price | Our cost, roughly |
+| --- | --- | --- | --- |
+| One more tracked line | `vc_tracked_line` | $79 | $25 |
+| One more market, with the same tracked lines in it | `vc_market` | $149 | $70 to $80, unmeasured |
+| A pack of 25 more accuracy questions a week | `vc_question_pack` | $29 | $12 |
+
+More than 12 lines or 150 pages is a second plan, not an add-on. Not priced yet.
+
+**The picker.** On the Set-up page the customer sees every line and ticks the ones to track in depth, up to what
+they pay for. Ticking one more than they pay for offers the add-on with its price before anything is charged.
+
+**Rules for a change:**
+
+- An upgrade starts at once and Stripe charges the part-month difference.
+- A reduction takes effect at the end of the paid period. No refunds, as everywhere else.
+- Swapping which lines are tracked takes effect at the next monthly full run, and the old line's history is
+  kept but stops. Say so in the picker: a trend needs the same questions asked over time.
+- We change the subscription from our own routes, with the same checks as Checkout. Quantity changes stay off in
+  Stripe's portal.
+- What the customer is entitled to is read from the subscription's items as Stripe reports them, stored on the
+  billing record, and enforced where the jobs are queued. A company billed to nobody has its entitlements set by
+  the operator.
+
 ## Keys
 
 Two secrets: a restricted Stripe key and the webhook signing secret. Adrian puts both in the config folder
@@ -169,7 +214,8 @@ asks for them.
 
 ## For Adrian to decide
 
-1. The second tier, and the price of a further country or language.
-2. When to register for VAT. An accountant's question; see the note in the session of 29 December.
-3. What happens to a company whose payment keeps failing.
-4. Go for live mode, once the sandbox pass is clean.
+1. The numbers in "What a plan holds": tracked lines in the base plan, and the three add-on prices.
+2. The second plan, for more than 12 lines or 150 pages.
+3. When to register for VAT. An accountant's question; see the note in the session of 29 December.
+4. What happens to a company whose payment keeps failing.
+5. Go for live mode, once the sandbox pass is clean.
