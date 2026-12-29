@@ -1254,6 +1254,34 @@
           if (g && g.rules) { body.appendChild(el("h3", null, g.title || "Posting guidelines")); body.appendChild(el("p", null, g.intro || "")); g.rules.forEach(function (x2) { var p3 = el("p"); p3.appendChild(el("b", null, x2.head + ". ")); p3.appendChild(document.createTextNode(x2.body)); body.appendChild(p3); }); }
         });
       }
+      // ---- A page we could not read: the person hands us what it says, pasted or sent from their own browser.
+      var normUrl = function (u) { try { var a = new URL(u); return a.hostname.replace(/^www\./, "").toLowerCase() + a.pathname.replace(/\/+$/, ""); } catch (e) { return String(u || ""); } };
+      var marklet = "javascript:(function(){var o='" + location.origin + "',m=document.querySelector('main,[role=main],article');if(!m||(m.innerText||'').length<500)m=document.body;var ds=[].slice.call(document.querySelectorAll('time[datetime]'),0,400).map(function(t){return t.getAttribute('datetime')}),d={vc:1,url:location.href,title:document.title,text:(m.innerText||'').slice(0,40000),dates:ds},w=window.open(o+'/#/forum-list','verocontext'),n=0,i=setInterval(function(){if(++n>60)clearInterval(i);try{w.postMessage(d,o)}catch(e){}},500);window.addEventListener('message',function(e){if(e.origin===o&&e.data&&e.data.vc==='got')clearInterval(i)})})();";
+      function supply(r, sent) {
+        var dlg = document.createElement("dialog"), bar = el("div", "dlg-bar"), x = el("button", "linkish", "Close"), body = el("div", "rulesbody"), note = el("p", "note", ""), ok = el("button", "btn small", sent ? "Add this to the conversation" : "Add it"), ta = document.createElement("textarea");
+        dlg.className = "reader"; x.type = ok.type = "button"; x.addEventListener("click", function () { dlg.close(); }); dlg.addEventListener("close", function () { dlg.remove(); });
+        bar.appendChild(el("b", null, "What the page says")); bar.appendChild(x); dlg.appendChild(bar); dlg.appendChild(body);
+        if (!r) { body.appendChild(el("p", "notice", "That page is not a conversation on this company's list, so there is nothing to add it to.")); if (sent) body.appendChild(el("p", "hint", sent.url)); document.body.appendChild(dlg); dlg.showModal(); return; }
+        body.appendChild(el("h3", null, r.title || r.url));
+        if (sent) { body.appendChild(el("p", null, "Your browser sent us the text of this page. Check it is the conversation, then add it.")); var pre = el("p", "fq", sent.text.replace(/\s+/g, " ").slice(0, 700) + (sent.text.length > 700 ? "\u2026" : "")); body.appendChild(pre); }
+        else { body.appendChild(el("p", null, "This forum turns automated readers away, so what we know comes from the search result. You can read it, because you are a normal visitor. Open the conversation, select the whole page (Ctrl+A), copy it (Ctrl+C) and paste it here."));
+          ta.rows = 9; ta.style.width = "100%"; ta.setAttribute("aria-label", "The text of the page"); ta.placeholder = "Paste the page here"; body.appendChild(ta); }
+        var acts2 = el("div", "docacts"); acts2.appendChild(ok); acts2.appendChild(note); body.appendChild(acts2);
+        ok.addEventListener("click", function () { var text = sent ? sent.text : ta.value; if (text.trim().length < 300) { note.textContent = "That is too short to be the conversation. Copy the whole page."; return; } ok.disabled = true; note.textContent = "";
+          authed(function (tk) { return call("/rest/v1/rpc/supply_thread_text", { method: "POST", body: { p_thread: r.id, p_text: text.slice(0, 40000), p_dates: sent && Array.isArray(sent.dates) ? sent.dates.filter(function (d) { return typeof d === "string"; }).slice(0, 400) : [] } }, tk); }).then(function (z) {
+            ok.disabled = false; if (!z.ok) { note.textContent = fail(z, "That could not be added."); return; }
+            r.basis = "page"; r.read_at = new Date().toISOString(); if (z.data && z.data.last_post) r.last_post = z.data.last_post; dlg.close(); draw(); }); });
+        if (!sent) { body.appendChild(el("h3", null, "Faster: a button in your browser")); var bp = el("p"), a = el("a", "btn small ghost", "Send to VeroContext"); a.setAttribute("href", marklet); a.addEventListener("click", function (e) { e.preventDefault(); });
+          bp.appendChild(a); body.appendChild(bp); body.appendChild(el("p", "hint", "Drag this button to your bookmarks bar, once. Then, on any conversation from this list, click it: the page's text comes here and you confirm it. It sends only the page you are looking at, only when you click, and only to VeroContext.")); }
+        document.body.appendChild(dlg); dlg.showModal();
+      }
+      if (window._vcRead) window.removeEventListener("message", window._vcRead);
+      window._vcRead = function (e) { var d = e.data; if (!d || d.vc !== 1 || typeof d.url !== "string" || typeof d.text !== "string" || !/^https?:\/\//.test(e.origin)) return;
+        try { e.source.postMessage({ vc: "got" }, e.origin); } catch (x) {}
+        var key = d.url + "|" + d.text.length; if (window._vcLast === key || !list.isConnected) return; window._vcLast = key;
+        var tries = 0, go = function () { if (!rows) { if (++tries < 40) setTimeout(go, 300); return; } var n = normUrl(d.url), hit = rows.filter(function (r) { var m = normUrl(r.url); return m === n || n.indexOf(m + "/") === 0 || m.indexOf(n + "/") === 0; })[0];
+          supply(hit || null, { url: d.url, text: d.text.slice(0, 40000), dates: d.dates }); }; go(); };
+      window.addEventListener("message", window._vcRead);
       function card(r) {
         var k = el("div", "fthread"), h = el("a", "ftitle", r.title || r.url), meta = el("div", "fmeta"), q = el("button", "qmark", "?"), acts = el("div", "facts"), msg = el("span", "note");
         h.href = r.url; h.target = "_blank"; h.rel = "noopener noreferrer"; k.appendChild(h);
@@ -1261,6 +1289,8 @@
         meta.appendChild(el("span", null, "Last post " + dt(r.last_post))); meta.appendChild(el("span", "tag " + (r.closed || !r.last_post ? "quiet" : ""), r.closed ? "Closed or gone quiet" : r.last_post ? "Open" : "Date not known")); k.appendChild(meta);
         if (r.question) k.appendChild(el("p", "fq", r.question)); if (r.pain) { var pp2 = el("p", "fpain"); pp2.appendChild(el("b", null, "The difficulty behind it: ")); pp2.appendChild(document.createTextNode(r.pain)); k.appendChild(pp2); }
         var tags = el("div", "ftags"); if (r.theme) tags.appendChild(el("span", "chip", (r.theme_slug ? "" : "Possible new pain point: ") + r.theme)); (r.flags || []).forEach(function (f) { tags.appendChild(el("span", "chip hot", f.charAt(0).toUpperCase() + f.slice(1))); }); (r.products || []).forEach(function (n) { tags.appendChild(el("span", "chip", "Names " + n)); }); if (r.found_by) tags.appendChild(el("span", "chip dim", "Found by " + r.found_by)); k.appendChild(tags);
+        if (r.read_at) k.appendChild(el("p", "hint", "Read in a person\u2019s browser on " + dt(r.read_at) + ". It is sorted again from the full text in the next morning run."));
+        else if (r.basis === "snippet") { var nr = el("p", "hint", "We could not read this page ourselves, so this rests on the search result alone. "), nb = el("button", "linkish", "Add what the page says"); nb.type = "button"; nb.addEventListener("click", function () { supply(r); }); nr.appendChild(nb); k.appendChild(nr); }
         if (r.verdict === "drop" && r.mark !== "relevant") k.appendChild(el("p", "fdrop", "We filtered this out. " + r.drop_reason));
         if (r.mark === "not_relevant") k.appendChild(el("p", "fdrop", "Marked not relevant: " + r.mark_reason + (r.mark_note ? ". " + r.mark_note : "")));
         function save(status, reason, note) { k.classList.add("busy"); authed(function (tk) { return status ? call("/rest/v1/mark?on_conflict=tenant_id,thread_id", { method: "POST", prefer: "resolution=merge-duplicates,return=minimal", body: { tenant_id: c.id, thread_id: r.id, status: status, reason: reason || "", note: note || "", marked_by: me.uid } }, tk) : call("/rest/v1/mark?" + T + "&thread_id=eq." + r.id, { method: "DELETE" }, tk); }).then(function (x) {
@@ -2032,6 +2062,7 @@
        "Read the question and the difficulty behind it. Use the pain point filter to see one kind of problem at a time.",
        "Before you reply anywhere, click the question mark beside the forum's name and read its posting rules and our general guidelines.",
        "Click the title to open the conversation. Reply there yourself, in your own name, saying who you work for.",
+       "Some forums turn automated readers away, so a conversation may say it rests on the search result alone. Click Add what the page says and paste the page, or use the Send to VeroContext bookmark button. It is then sorted again from the full text in the next morning run.",
        "Come back and click I have replied. If it was not worth it, click Not relevant and pick a reason. The reasons teach the list what to leave out.",
        "Filtered out by us shows what we removed and why. If we got one wrong, put it back."
       ],
