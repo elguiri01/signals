@@ -301,13 +301,13 @@ def signed_in(c, tid, ok):
     code, fl2 = admin.rpc("forum_list", p_tenant=str(tid))
     one = fl2[0] if code == 200 and fl2 else None
     if one:
-        before = ctx.c.execute("select excerpt, basis, fetch_note, first_post, last_post, locked, label, extracted_at, screen_version, triaged_at, read_by, read_at from thread where id=%s", (one["id"],)).fetchone()
+        before = c.execute("select excerpt, basis, fetch_note, first_post, last_post, locked, label, extracted_at, screen_version, triaged_at, read_by, read_at from thread where id=%s", (one["id"],)).fetchone()
         r = admin.rpc("supply_thread_text", p_thread=one["id"], p_text="Menu Home Sign in\n" + (one["title"] or "") + "\n" + "A person asks a question about what they need and others answer it at length. " * 12, p_dates=["2026-11-02T10:00:00Z", "not a date", "2026-12-01"])
-        got = ctx.c.execute("select basis, fetch_note, last_post::text, label, left(excerpt, 40) from thread where id=%s", (one["id"],)).fetchone()
+        got = c.execute("select basis, fetch_note, last_post::text, label, left(excerpt, 40) from thread where id=%s", (one["id"],)).fetchone()
         ok("signed in", "a page read in a person's browser is taken, dated and queued for sorting again", r[0] == 200 and got[0] == "page" and "browser" in got[1] and got[2] == "2026-12-01" and got[3] is None and not got[4].startswith("Menu"), (r, got))
         r = admin.rpc("supply_thread_text", p_thread=one["id"], p_text="Just a moment...")
         ok("signed in", "a checking page is not taken as the conversation", r[0] != 200, r)
-        ctx.c.execute("update thread set excerpt=%s, basis=%s, fetch_note=%s, first_post=%s, last_post=%s, locked=%s, label=%s, extracted_at=%s, screen_version=%s, triaged_at=%s, read_by=%s, read_at=%s where id=%s", before + (one["id"],)); ctx.c.commit()
+        c.execute("update thread set excerpt=%s, basis=%s, fetch_note=%s, first_post=%s, last_post=%s, locked=%s, label=%s, extracted_at=%s, screen_version=%s, triaged_at=%s, read_by=%s, read_at=%s where id=%s", before + (one["id"],)); c.commit()
     else:
         ok("signed in", "the forum list has a conversation to test with", False, code)
     code, pts = admin.get("product_point?select=id&%s&status=eq.proposed&limit=1" % T)
