@@ -39,7 +39,6 @@ import re
 import sys
 import pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-sys.path.insert(0, "/home/adrian/orchestrator")
 from jobs import handler, Refuse
 
 MODEL = "claude-sonnet-4-6"
@@ -121,7 +120,7 @@ def kw(s):
 
 
 def ask_claude(ctx, prompt, system, max_tokens, what):
-    import orchestrator as orc
+    import providers as orc
     txt, cost = orc.call_claude(prompt, model=MODEL, system=system, max_tokens=max_tokens)
     ctx.spend("anthropic", cost, what)
     return txt
@@ -459,11 +458,11 @@ def brands_backfill(ctx):
 
 def ask_engine(engine, question, iso):
     """One answer from one engine, through DataForSEO. Returns (text, urls, model, cost, error)."""
-    import requests, dfs as D, ai_consensus as AC, onboard
+    import requests, dfs as D, engines as AC, onboard
     e = AC.ENGINES.get(engine) or {"model": MODEL}
     e = dict(e, model=MODELS.get(engine, e["model"]))
     if engine == "claude_off":                                   # what a model says from memory alone: no web search, so no sources
-        import orchestrator as orc
+        import providers as orc
         txt, cost = orc.call_claude(question, model=MODEL, max_tokens=1024)
         return (txt or "").strip(), [], MODEL + " (search off)", cost, None
     if engine == "google_aim":                                   # Google's own AI answer, asked from the company's country

@@ -18,7 +18,6 @@ import re
 import sys
 
 sys.path.insert(0, "/home/adrian/signals/tools")
-sys.path.insert(0, "/home/adrian/orchestrator")
 import db                      # noqa: E402
 import context                 # noqa: E402
 

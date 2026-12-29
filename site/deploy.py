@@ -5,22 +5,22 @@
     python3 site/deploy.py deploy --confirm  build, upload the worker, add the DNS placeholders and routes
     python3 site/deploy.py list              how many addresses are on the early-access list (count only)
 
-The Cloudflare token is read at runtime by cf_ai_control; this file never sees it printed.
+The Cloudflare token is read at the moment of use by cfapi; this file never sees it printed.
 DNS: adds one proxied AAAA 100:: placeholder at verocontext.com and at www, which a Worker route needs. If any
 other record already sits at either name it stops and touches nothing.
 """
 import datetime as dt, json, pathlib, subprocess, sys
-sys.path.insert(0, "/home/adrian/orchestrator")
 import requests
 
 HERE = pathlib.Path(__file__).parent
+sys.path.insert(0, str(HERE.parent / "tools"))
 ZONE, WORKER, KV_TITLE, COMPAT = "verocontext.com", "verocontext-site", "verocontext_early_access", "2026-01-01"
 HOSTS = ("verocontext.com", "www.verocontext.com")
 FORMER = "fontavera.com"          # the earlier name: its routes are pointed at this worker, which redirects them
 
 
 def ctx(zone=None):
-    import cf_ai_control as cf
+    import cfapi as cf
     h = cf.headers()
     z = requests.get(f"{cf.API}/zones", headers=h, params={"name": zone or ZONE}, timeout=30).json()
     if not z.get("result"):

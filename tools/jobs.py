@@ -24,7 +24,7 @@ keeps its own per-run limits and does not count towards it.
 """
 import datetime as dt, json, pathlib, subprocess, sys, threading, time, traceback, uuid
 HERE = pathlib.Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE)); sys.path.insert(0, "/home/adrian/orchestrator")
+sys.path.insert(0, str(HERE))
 import db                                   # noqa: E402
 
 MAX_RUNNING, LIFETIME_S, STALE_MIN = 3, 55 * 60, 30
@@ -93,14 +93,14 @@ class Ctx:
         self.spent += usd
 
     def llm(self, prompt, model, system, max_tokens, what=""):
-        import orchestrator as orc
+        import providers as orc
         self.check_cap()
         txt, cost = orc.call_claude(prompt, model=model, system=system, max_tokens=max_tokens)
         self.spend("anthropic", cost, what or model)
         return txt
 
     def router(self, prompt, model, system, max_tokens, what=""):
-        import llm_router as lr
+        import providers as lr
         self.check_cap()
         txt, cost = lr.call_openrouter(prompt, model=model, system=system, max_tokens=max_tokens)
         self.spend("openrouter", cost, what or model)
@@ -190,7 +190,7 @@ def tell_operator(c, job_id):
         r = c.execute("select j.kind, coalesce(t.name, ''), j.error from job j left join tenant t on t.id=j.tenant_id where j.id=%s", (job_id,)).fetchone()
         if r[0].startswith("test."):
             return
-        import notify
+        import alert as notify
         notify.send("VeroContext: a job failed and will not be tried again. %s for %s: %s. It is on the System page." % (r[0], r[1] or "no company", r[2][:200]), "warning")
     except Exception:
         pass

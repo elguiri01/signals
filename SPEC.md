@@ -920,3 +920,17 @@ own name (VeroContextBot, with its address), as the site scans already were; the
 still do. Still borrowed from `~/orchestrator`: `orchestrator` itself (model calls), `llm_router`, `notify`, the key
 file and the shared DataForSEO ledger. The "Send to VeroContext" button now sits at the top of the Forum list with
 the logo; a bookmark of this kind always shows the browser's plain icon in the bookmarks bar, which no page can set.
+
+**No code borrowed from the portfolio (29 December 2026).** The product imported seven modules from `~/orchestrator`.
+All seven now have the product's own version in `tools/`, holding only what the product used:
+`reader` (pages), `dfs` (DataForSEO), `providers` (Claude, DeepSeek, OpenRouter), `alert` (Telegram), `engines`
+(what the AI engines answer), `mail` (SendGrid) and `cfapi` (Cloudflare, for deploys). The portfolio's folder is no
+longer on the import path of any product file (`tools/patches/20261229_own_providers.py`). The old email module
+loaded a Cloudflare token at import that the product never needed; the new one does not.
+What is still shared, on purpose, because the accounts are shared: the key file and the Telegram settings (read at
+the moment of use), and the portfolio's ledger, which Claude and DataForSEO calls are still added to so its budget
+figure stays whole. `forum_import.py`, a one-off import tool, still expects a module from the first client's old
+folder and will not run as it stands.
+Checked: all six services answer through the new modules; a page was written (DeepSeek and both judges); the app
+was deployed through `cfapi`; every suite passes. An alert has not been sent through `alert` since the change.
+The two invented companies are clients of Galena Hall, so its people can switch to them.

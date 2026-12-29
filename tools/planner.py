@@ -25,7 +25,7 @@ import datetime as dt, json, math, re, statistics, sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE)); sys.path.insert(0, "/home/adrian/orchestrator")
+sys.path.insert(0, str(HERE))
 import answers as A                                              # noqa: E402
 from jobs import handler, Refuse                                 # noqa: E402
 

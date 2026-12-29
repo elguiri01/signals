@@ -23,7 +23,7 @@ alerts the operator once. Costs about 25 cents a night, capped at $1.50.
 """
 import hashlib, http.server, json, pathlib, re, shutil, subprocess, sys, threading
 HERE = pathlib.Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE)); sys.path.insert(0, "/home/adrian/orchestrator")
+sys.path.insert(0, str(HERE))
 import db
 import jobs
 from jobs import handler

@@ -7,7 +7,7 @@
 A question is answered only from the Help manual, which is read out of app/app.js so there is one copy of it. The
 question is a stranger's text: it is material to answer and is never treated as instructions. The answering model has
 no tools. An opened ticket is emailed to the people in platform_admin. Model spend goes to job_run; one day stops
-at DAY_CAP dollars. The mail key is read inside sendgrid_auth_all.py at runtime, never here.
+at DAY_CAP dollars. The mail key is read inside mail.py at the moment of sending, never here.
 """
 import json
 import pathlib
@@ -17,7 +17,6 @@ import time
 import requests
 
 HERE = pathlib.Path(__file__).resolve().parent
-sys.path.insert(0, "/home/adrian/orchestrator")
 import db                      # noqa: E402
 
 DAY_CAP = 2.00
@@ -82,7 +81,7 @@ def alert(c):
     to = [r[0] for r in c.execute("select u.email from platform_admin p join auth.users u on u.id = p.user_id where u.email is not null").fetchall()]
     if not to:
         print("no platform admin to alert", flush=True); return
-    import sendgrid_auth_all as sg
+    import mail
     titles = manual()[1]
     for tid, ref, email, company, page, q, ans in rows:
         page = titles.get(page, page)
@@ -95,7 +94,7 @@ def alert(c):
         if email and "@" in email:
             msg["reply_to"] = {"email": email}
         try:
-            r = requests.post(sg.SG_BASE + "/mail/send", headers=sg.SG_HEADERS, json=msg, timeout=30)
+            r = mail.send(msg)
             if r.status_code not in (200, 202):
                 print("alert for #%d refused by the mail service: %d %s" % (ref, r.status_code, db.scrub(r.text)[:160]), flush=True); continue
         except Exception as e:

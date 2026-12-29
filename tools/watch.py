@@ -22,7 +22,7 @@ and for the whole system:
 A company marked as a test (settings.test) is looked at, but the operator is not alerted about it.
 """
 import datetime as dt, pathlib, sys, time
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); sys.path.insert(0, "/home/adrian/orchestrator")
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from jobs import handler
 
 STALE_DAYS = 10
@@ -97,7 +97,7 @@ def look(c, live=True):
     if new:
         names = dict(c.execute("select id, name from tenant").fetchall())
         try:
-            import notify
+            import alert as notify
             notify.send("VeroContext: something has stopped and needs a look.\n" + "\n".join("- %s: %s\n  %s" % (names.get(t, "The whole system"), ti, d) for _w, t, ti, d in new[:12])
                         + "\nSystem page, Watch tab.", "warning")
             c.execute("update watch_item set alerted_at=now() where id = any(%s)", ([w[0] for w in new],)); c.commit()

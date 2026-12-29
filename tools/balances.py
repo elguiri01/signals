@@ -10,7 +10,7 @@ once a day while that is true. Where a provider has no way to ask for the balanc
 answers with a call costing a small fraction of a cent. Nothing here ever adds money: that is a person's job.
 """
 import sqlite3, sys, pathlib
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); sys.path.insert(0, "/home/adrian/orchestrator")
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from jobs import handler
 
 RUNWAY_MIN = 14
@@ -37,7 +37,7 @@ def dataforseo():
 
 
 def anthropic():
-    import orchestrator as orc
+    import providers as orc
     txt, cost = orc.call_claude("Reply with the single word OK.", model="claude-haiku-4-5-20251001", system=None, max_tokens=5)
     if not txt:
         raise RuntimeError("an empty reply")
@@ -45,7 +45,7 @@ def anthropic():
 
 
 def deepseek():
-    import llm_router as lr
+    import providers as lr
     txt, cost = lr.call_deepseek("Reply with the single word OK.", max_tokens=5)
     if not txt:
         raise RuntimeError("an empty reply")
@@ -53,7 +53,7 @@ def deepseek():
 
 
 def openrouter():
-    import requests, llm_router as lr
+    import requests, providers as lr
     h = {"Authorization": "Bearer " + lr.openrouter_key()}
     cr = requests.get("https://openrouter.ai/api/v1/credits", headers=h, timeout=30).json().get("data") or {}
     ky = requests.get("https://openrouter.ai/api/v1/key", headers=h, timeout=30).json().get("data") or {}
@@ -73,8 +73,8 @@ def redditapis():
 
 
 def sendgrid():
-    import sendgrid_auth_all as sg
-    d = sg.sg_get_all_authenticated_domains()
+    import mail
+    d = mail.domains()
     if not d:
         raise RuntimeError("SendGrid did not answer, or refused the key")
     ours = [v for k, v in d.items() if "verocontext.com" in k]
@@ -124,7 +124,7 @@ def check(ctx):
         c.commit()
     if said:
         try:
-            import notify
+            import alert as notify
             notify.send("VeroContext: a service the product depends on needs attention.\n" + "\n".join("- %s\n  Stops without it: %s\n  Top up: %s" % (b, u, t) for _s, b, t, u in said), "warning")
             c.execute("update service_balance set alerted_at=now() where service = any(%s)", ([s[0] for s in said],))
         except Exception as e:

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Two made-up companies in trades unlike the first client's, to prove that nothing in the product belongs to one
-trade: a maker of hand dryers (products) and an engineering consultancy (services). Each is a test company under no agency,
+trade: a maker of hand dryers (products) and an engineering consultancy (services). Each is a test company under the Galena Hall agency,
 marked as not real, with facts as if read from one document. No member is added, so nobody at a
 client can see them. Running it again deletes and remakes them.
 
@@ -64,7 +64,7 @@ ENGINEERS = {
 
 def make(c, co):
     c.execute("delete from tenant where slug=%s", (co["slug"],))
-    aid = None                                                   # under no agency: only an operator can see them, and the self-test agency still sees one company only
+    aid = c.execute("select id from agency where slug='galena-hall'").fetchone()[0]   # clients of Galena Hall (Adrian, 29 December 2026), so its people can switch to them; not under the self-test agency, which must see one company only
     tid = c.execute("insert into tenant (slug, name, describes, region, own_domain, agency_id, settings, country) values (%s,%s,%s,'the United Kingdom',%s,%s,'{\"test\": true}','GB') returning id",
                     (co["slug"], co["name"], co["describes"], co["domain"], aid)).fetchone()[0]
     c.execute("insert into tracker_state (tenant_id, config) values (%s,%s)", (tid, json.dumps({"daily_cap_usd": 2.0})))

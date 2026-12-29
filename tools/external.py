@@ -24,7 +24,6 @@ from urllib.parse import urlsplit
 
 import requests
 
-sys.path.insert(0, "/home/adrian/orchestrator")
 import db                      # noqa: E402
 import dfs as D         # noqa: E402
 

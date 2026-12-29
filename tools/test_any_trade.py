@@ -4,9 +4,9 @@ unlike each other: a maker of hand dryers (products) and an engineering consulta
 the grouping and the page proposals are printed for a person to read. Costs a few cents.
     python3 tools/test_any_trade.py"""
 import sys
-sys.path.insert(0, "/home/adrian/signals/tools"); sys.path.insert(0, "/home/adrian/orchestrator")
+sys.path.insert(0, "/home/adrian/signals/tools")
 import planner as P, answers as A
-import orchestrator as orc
+import providers as orc
 
 SPENT = [0.0]
 

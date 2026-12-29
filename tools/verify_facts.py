@@ -16,7 +16,7 @@ and asked three things: is this about this product, is it filed under the right 
 Facts a person has verified are not touched. Paid: prints the estimate and stops without --confirm.
 """
 import collections, concurrent.futures as cf, json, re, sys, pathlib
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); sys.path.insert(0, "/home/adrian/orchestrator")
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import db                                   # noqa: E402
 
 MODEL = "claude-sonnet-4-6"
@@ -102,7 +102,7 @@ def main():
     if est > CAP * 1.3:
         sys.exit("over the cap: nothing spent. Use --limit to run it in parts.")
     bodies = dict(c.execute("select id, body from document where id = any(%s)", (list({r[5] for r in rows}),)).fetchall())
-    import orchestrator as orc
+    import providers as orc
     system = SYSTEM.format(measures=", ".join(attrs))
     batches = [rows[i:i + BATCH] for i in range(0, len(rows), BATCH)]
 

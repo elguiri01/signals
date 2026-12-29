@@ -26,7 +26,6 @@ Rules this file keeps:
 """
 import collections, concurrent.futures as cf, datetime as dt, hashlib, json, pathlib, re, sys, uuid
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-sys.path.insert(0, "/home/adrian/orchestrator")
 import db
 
 READER = "claude-haiku-4-5-20251001"
@@ -141,7 +140,7 @@ def parse_items(text):
 
 
 def llm(prompt, model, system, max_tokens):
-    import orchestrator as orc
+    import providers as orc
     return orc.call_claude(prompt, model=model, system=system, max_tokens=max_tokens)
 
 

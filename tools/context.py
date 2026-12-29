@@ -20,7 +20,6 @@ import json
 import re
 import sys
 
-sys.path.insert(0, "/home/adrian/orchestrator")
 import db                      # noqa: E402
 
 MIN_FACTS = 10
@@ -168,9 +167,9 @@ def items_of(d, facts):
 
 def ask_model(model, prompt, system, max_tokens=3000):
     """One call to a judge. A model name with a slash is reached through OpenRouter; any other is Anthropic's."""
-    import orchestrator as orc
+    import providers as orc
     if "/" in model:
-        import llm_router
+        import providers as llm_router
         txt, c1 = llm_router.call_openrouter(prompt, model=model, system=system, max_tokens=max_tokens, timeout=240); paid("openrouter", c1)
     else:
         txt, c1 = orc.call_claude(prompt, model=model, system=system, max_tokens=max_tokens); paid("anthropic", c1)
@@ -283,10 +282,10 @@ ENGLISH = "UK"
 
 
 def llm(prompt, system, max_tokens=2500):
-    import llm_router
+    import providers as llm_router
     system = system.replace("Plain UK English", "Plain %s English" % ENGLISH)                # the company's country decides the spelling
     # DeepSeek writes all prose (Adrian, 2026-12-27). Forced, so a failure is reported and never quietly written by another model.
-    txt, cost, _ = llm_router.call("content_expansion", prompt, system=system, max_tokens=max_tokens, force="deepseek")
+    txt, cost = llm_router.write(prompt, system=system, max_tokens=max_tokens)
     paid("deepseek", cost)
     return txt, cost
 

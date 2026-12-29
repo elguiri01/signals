@@ -9,7 +9,7 @@ publishable one, meant for browsers; the secret key must never be put here, and 
 """
 import datetime as dt, json, pathlib, sys
 HERE = pathlib.Path(__file__).parent
-sys.path.insert(0, str(HERE.parent / "site")); sys.path.insert(0, str(HERE.parent / "tools")); sys.path.insert(0, "/home/adrian/orchestrator")
+sys.path.insert(0, str(HERE.parent / "site")); sys.path.insert(0, str(HERE.parent / "tools"))
 import requests, db
 import deploy as site
 

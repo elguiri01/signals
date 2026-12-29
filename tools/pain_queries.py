@@ -9,7 +9,7 @@ Problems that fit no pain point are grouped by product family. No brand or produ
 is to find people with the problem, not people who already know the product. Paid: about a cent a group.
 """
 import collections, json, pathlib, re, sys
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); sys.path.insert(0, "/home/adrian/orchestrator")
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import db                                   # noqa: E402
 
 MODEL = "claude-haiku-4-5-20251001"

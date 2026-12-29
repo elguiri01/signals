@@ -139,7 +139,7 @@ def follow(ctx):
     if moved:
         msg = "%s: new replies on %d conversation(s) you replied to\n" % (ctx.tenant["name"], len(moved)) + "\n".join("- %s (+%d)\n  %s" % (t[:80], k, u) for _i, u, t, k in moved)
         try:
-            import notify
+            import alert as notify
             notify.send(msg, "info"); sent = "sent to the operator"
             c.execute("update thread set follow_notified=now() where id = any(%s)", ([m[0] for m in moved],))
         except Exception as e:

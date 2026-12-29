@@ -13,7 +13,7 @@ forum_rules table. A forum whose rules could not be read is recorded as not read
 ever filled in from memory. A person's ruling on a forum (override) outlives any re-reading.
 """
 import datetime as dt, hashlib, html, json, pathlib, re, sys, urllib.parse
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); sys.path.insert(0, "/home/adrian/orchestrator")
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from jobs import handler, Refuse
 from forum import rules_key, SONNET
 
