@@ -141,38 +141,56 @@ Costs rise with questions tracked, searches run and forums read. They barely ris
 So the plan counts the things that cost money.
 
 **Words.** A *line* is a top-level group in the customer's own product menu or price list, agreed at set-up.
-A *market* is one country with one language. A *tracked line* is a line whose AI answers are followed in depth.
+A *market* is one country with one language. A *deep line* is a line whose AI answers are followed in depth.
 
-**The base plan, $197 a month, one market:**
+**The base plan, $197 a month, one market.** The core product, for the company and up to 12 lines and 150
+product pages: documents read, facts drawn out and checked, outside sources found, contradictions inside and
+outside, superseded documents, pain points and benefits, the context layer, forum tracking, and drafted replies
+when that is built. Basic AI answer tracking is included as it runs today: up to 75 questions a week for the
+whole company, on four assistants. It is a company-level check, not a trend for each line, and is sold as that.
 
-- Every line, up to 12, and up to 150 product pages: documents read, facts checked, contradictions, context
-  pages, forum tracking.
-- The accuracy check for the whole company: do assistants state the company's own facts correctly.
-- Depth tracking on 2 lines the customer picks. [Proposed number.]
+Measured on Lisclare: about $60 a month directly in a steady month, with the upkeep of pages and facts still
+unmeasured, and about $130 to $140 in the first month.
 
-**Depth for a tracked line** matches Gumshoe's project: about 480 answers in a monthly full run and about 80 in
-each weekly check, so about 800 a month. The budget is answers per line, spread over whichever assistants are
-on the list, so adding an assistant later does not raise the cost. At today's measured costs (about 3 cents an
-answer) one tracked line costs us about $25 a month. Not yet run at this depth; measure it on the first one.
-
-**Add-ons, each a monthly price with a quantity on the company's subscription:**
+**Add-ons, each a monthly price with a quantity on the company's subscription.** Prices are proposals.
 
 | Add-on | Lookup key | Proposed price | Our cost, roughly |
 | --- | --- | --- | --- |
-| One more tracked line | `vc_tracked_line` | $79 | $25 |
-| One more market, with the same tracked lines in it | `vc_market` | $149 | $70 to $80, unmeasured |
-| A pack of 25 more accuracy questions a week | `vc_question_pack` | $29 | $12 |
+| Deep answer tracking, one line in one market | `vc_deep_line` | $79 | $25 |
+| Deep answer tracking, three lines | `vc_deep_line_3` | $199 | $75 |
+| One more market: the core product again in another country and language | `vc_market` | $149 | $60 to $65, unmeasured |
+
+**Depth for a deep line** matches Gumshoe's project: about 480 answers in a monthly full run and about 80 in
+each weekly check, so about 800 a month. The budget is answers per line, spread over whichever assistants are
+on the list, so adding an assistant later does not raise the cost. The $25 is arithmetic from today's unit costs
+(about 3 cents an answer). Not yet run at this depth; measure the first one before the price is published.
+
+A deep line is bought for one market. The same line in a second market is a second deep line.
 
 More than 12 lines or 150 pages is a second plan, not an add-on. Not priced yet.
 
 **The picker.** On the Set-up page the customer sees every line and ticks the ones to track in depth, up to what
 they pay for. Ticking one more than they pay for offers the add-on with its price before anything is charged.
 
+**An upgrade, step by step:**
+
+1. The payer (a company admin, or the agency where it pays) ticks a line or adds a market.
+2. Our page shows what is added, the monthly price, what will be charged today for the rest of this period, and
+   when the first results arrive. The amount comes from Stripe's own preview of the change, never from our sums.
+3. On confirm we change the subscription and Stripe invoices the part-month at once, on the card on file.
+4. If the card fails or the bank wants a confirmation, the change is not applied. The page says so and links to
+   Stripe's hosted invoice page. Nothing is switched on until Stripe says paid.
+5. When Stripe confirms, the entitlement is stored and the work is queued: a question set for a deep line, or
+   Set-up for a new market. The page shows "being set up" until the first run lands.
+6. A new market goes through Set-up like a new company: the customer accepts its searches and places before
+   tracking starts. Billing starts at the upgrade, not at acceptance.
+
 **Rules for a change:**
 
 - An upgrade starts at once and Stripe charges the part-month difference.
-- A reduction takes effect at the end of the paid period. No refunds, as everywhere else.
-- Swapping which lines are tracked takes effect at the next monthly full run, and the old line's history is
+- A reduction takes effect at the end of the paid period, and can be undone until then. No refunds, as
+  everywhere else. Cancelling the base plan ends every add-on with it.
+- Swapping which lines are deep takes effect at the next monthly full run, and the old line's history is
   kept but stops. Say so in the picker: a trend needs the same questions asked over time.
 - We change the subscription from our own routes, with the same checks as Checkout. Quantity changes stay off in
   Stripe's portal.
@@ -214,7 +232,7 @@ asks for them.
 
 ## For Adrian to decide
 
-1. The numbers in "What a plan holds": tracked lines in the base plan, and the three add-on prices.
+1. The three add-on prices in "What a plan holds".
 2. The second plan, for more than 12 lines or 150 pages.
 3. When to register for VAT. An accountant's question; see the note in the session of 29 December.
 4. What happens to a company whose payment keeps failing.
