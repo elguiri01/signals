@@ -292,6 +292,11 @@ def signed_in(c, tid, ok):
     got = next((p for p in after if p["slug"] == "ctx-product-testwell-b4"), {}) if code == 200 else {}
     ok("signed in", "the approval shows, with the admin's name", got.get("approved_version") and got.get("approved_name") == "Test Admin" and got.get("differs") is False, got)
     ok("signed in", "the admin records that it is on the website", admin.rpc("mark_page_placed", p_article=page["id"], p_placed=True)[0] == 200 if page else False)
+    # the request the facts tabs make, join and all: a refusal here once showed as an empty tab for days
+    code, fl = admin.get("fact?select=id,statement,entity!fact_tenant_id_entity_id_fkey(name),fact_source(quote,document(title))&%s&status=in.(verified,accepted)&limit=3" % T)
+    ok("signed in", "the facts tab's own request returns facts with their product", code == 200 and len(fl) > 0 and all(f.get("entity") for f in fl), (code, str(fl)[:160]))
+    code, fs = admin.rpc("fact_subjects", t=str(tid), p_verified=True)
+    ok("signed in", "the facts filter lists only what has facts", code == 200 and len(fs) > 0 and all(x["n"] > 0 for x in fs), (code, str(fs)[:160]))
     code, pts = admin.get("product_point?select=id&%s&status=eq.proposed&limit=1" % T)
     r = admin.rpc("decide_product_point", p_point=pts[0]["id"], p_choice="confirm") if code == 200 and pts else (0, "no row")
     ok("signed in", "the admin confirms a customer problem", r[0] == 200 and "confirmed" in str(r[1]), r)

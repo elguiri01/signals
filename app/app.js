@@ -358,25 +358,26 @@
       if (!verified) { bd.hidden = true; pane.appendChild(bd); byDocument(); }
       var tools = el("div", "tools"), prod = document.createElement("select"), kind = document.createElement("select"), find = document.createElement("input"), list = el("div", "facts"), foot = el("div", "foot"), more = el("button", "btn small", "Show more"), shown = 0, total = 0;
       function opt(sel, label, value) { var o = el("option", null, label); o.value = value; sel.appendChild(o); }
-      prod.setAttribute("aria-label", "Product"); opt(prod, "All products", "");
+      prod.setAttribute("aria-label", "What the fact is about"); opt(prod, "Everything", "");
       kind.setAttribute("aria-label", "Kind"); opt(kind, verified ? "All" : "All kinds", "");
       if (verified) { opt(kind, "Confirmed by a person", "status=eq.verified"); opt(kind, "Accepted from a document", "status=eq.accepted&accepted_on=eq.document"); opt(kind, "Accepted from the website only", "status=eq.accepted&accepted_on=eq.website"); }
       else { opt(kind, "Our check found a problem", "check_result=in.(wrong_value,wrong_product,not_stated)"); Object.keys(KIND).forEach(function (k) { opt(kind, KIND[k], "kind=eq." + k); }); opt(kind, "Not yet sorted", "kind=is.null"); }
       if (!verified && route().sub === "check") kind.value = "check_result=in.(wrong_value,wrong_product,not_stated)";
       find.type = "search"; find.placeholder = "Search these facts"; find.setAttribute("aria-label", "Search"); more.type = "button";
       tools.appendChild(prod); tools.appendChild(kind); tools.appendChild(find); pane.appendChild(tools); pane.appendChild(list); foot.appendChild(more); pane.appendChild(foot);
-      authed(function (tk) { return Promise.all([call("/rest/v1/entity?select=id,name&" + T + "&status=in.(active,proposed)&order=name", null, tk), call("/rest/v1/member?select=user_id,display_name,email&" + T, null, tk)]); }).then(function (r) {
-        (r[0].data || []).forEach(function (e) { opt(prod, e.name, e.id); });
+      authed(function (tk) { return Promise.all([call("/rest/v1/rpc/fact_subjects", { method: "POST", body: { t: c.id, p_verified: !!verified } }, tk), call("/rest/v1/member?select=user_id,display_name,email&" + T, null, tk)]); }).then(function (r) {
+        (r[0].data || []).forEach(function (e) { opt(prod, e.name + " (" + e.n + ")", e.id); });
         (r[1].data || []).forEach(function (p) { names[p.user_id] = p.display_name || p.email; });
       }).catch(function () {});
       function load(reset) {
         if (reset) { shown = 0; list.textContent = ""; }
-        var q = "/rest/v1/fact?select=id,statement,status,kind,verified_by,verified_at,accepted_at,accepted_on,internal,agency_confirmed_by,on_word_of,check_result,check_note,entity(name),fact_source(quote,document(title))&" + T
+        var q = "/rest/v1/fact?select=id,statement,status,kind,verified_by,verified_at,accepted_at,accepted_on,internal,agency_confirmed_by,on_word_of,check_result,check_note,entity!fact_tenant_id_entity_id_fkey(name),fact_source(quote,document(title))&" + T
               + "&status=" + (verified ? "in.(verified,accepted)" : "eq.draft") + (prod.value ? "&entity_id=eq." + prod.value : "") + (kind.value ? "&" + kind.value : "");
         var term = find.value.trim().replace(/[*(),%]/g, " "); if (term) q += "&statement=ilike.*" + encodeURIComponent(term) + "*";
         q += "&order=" + (verified ? "verified_at.desc.nullslast,entity_id,id" : "entity_id,attribute,id") + "&limit=25&offset=" + shown;
         more.disabled = true;
         authed(function (tk) { return call(q, { prefer: "count=exact" }, tk); }).then(function (r) {
+          if (!r.ok) { more.disabled = false; more.hidden = true; if (reset) list.appendChild(el("p", "ckflag bad", fail(r, "These facts could not be loaded. Tell us through Help."))); return; }
           var rows = r.data || []; total = Number(r.range.split("/")[1]) || 0;
           if (reset && !rows.length) list.appendChild(el("p", "empty", verified ? "Nothing here yet." : "Nothing here needs a person."));
           rows.forEach(row); shown += rows.length; more.disabled = false; more.hidden = shown >= total;
