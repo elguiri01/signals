@@ -442,7 +442,7 @@ def screens(sess, ok):
 
         def do_GET(self):
             p = self.path.split("?")[0]
-            body, ct = ((app / "index.html").read_text(), "text/html") if p == "/" else (js, "application/javascript") if p == "/app.js" else ("", "text/plain")
+            body, ct = ((app / "index.html").read_text(), "text/html") if p == "/" else (js, "application/javascript") if p == "/app.js" else ((HERE.parent / "site" / "favicon.svg").read_text(), "image/svg+xml") if p == "/favicon.svg" else ("", "text/plain")
             self.send_response(200 if body else 404); self.send_header("content-type", ct + "; charset=utf-8"); self.end_headers(); self.wfile.write(body.encode())
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=srv.serve_forever, daemon=True).start()
     base = "http://127.0.0.1:%d/" % srv.server_address[1]
