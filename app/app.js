@@ -221,6 +221,7 @@
     var SG = "Sources", CL = "Context Layer";
     var PT = "Prompt tracking";
     var tabs = [{ label: "Home", open: homePage },
+                { label: "Set-up", open: setupPage },
                 { label: "Overview", title: "Sources", group: SG, open: sourcesPage },
                 { label: "Documents", group: SG, open: documentsPage, count: "/rest/v1/document_version?select=id&" + T + "&status=eq.open&limit=1", countTitle: "Possible new versions to review" },
                 { label: "External sources", group: SG, open: externalPage, count: "/rest/v1/external_source?select=id&" + T + "&status=eq.found&limit=1", countTitle: "Sites found and waiting for a decision" },
@@ -240,8 +241,7 @@
                 { label: "Who is named", group: PT, open: promptBrands },
                 { label: "What is said", group: PT, open: promptSaid },
                 { label: "Forum list", group: "Forum tracking", open: forumList, count: "/rest/v1/thread?select=id&" + T + "&listed=is.true&or=(verdict.is.null,verdict.eq.keep)&closed=is.false&limit=1", countTitle: "Open conversations on the list" },
-                { label: "How the list is made", group: "Forum tracking", open: trackerStory },
-                { label: "Set-up", group: "Forum tracking", open: setupPage }];
+                { label: "How the list is made", group: "Forum tracking", open: trackerStory }];
     // Account pages live in the menu at the top right, not in the left-hand panel.
     if (manage) { tabs.push({ label: "People", account: true, open: function () { people(c, me.uid, pane); } }); tabs.push({ label: "Settings", title: "Verification settings", account: true, open: settings }); tabs.push({ label: "Billing", account: true, open: billingPage }); }
     tabs.push({ label: "Help", account: true, anyone: true, open: helpPage });
@@ -1564,6 +1564,38 @@
       ]
      },
      {
+      "slug": "set-up",
+      "group": "Start here",
+      "title": "Set-up",
+      "go": "set-up",
+      "goLabel": "Open Set-up",
+      "why": [
+       "The forum list finds your customers' conversations because it knows what you sell and how your customers talk. This is where that is decided, in plain lists you can read and change.",
+       "You are ready in an afternoon. We write every list from your own documents; you correct what we got wrong.",
+       "It works in your country. Searches are run from there, and conversations from elsewhere can be set aside."
+      ],
+      "intro": "Four steps that tell the forum tracker what to listen for. Each is written for you from your documents, and nothing is used until you accept it.",
+      "steps": [
+       "Choose your country and save it.",
+       "Step 1: press Write the profile. Read the one-line description, the product families, your brand names, the product names, the topics and the filter words. Change anything that is wrong, one item per line, then press Accept the profile.",
+       "Step 2 is proposed as soon as you accept step 1. Untick any pain point that is not a problem your customers have, reword any that is nearly right, then press Accept the ticked ones.",
+       "Step 3 writes itself: the searches, from the pain points you accepted. Read the sample.",
+       "Step 4: press Find the places. It shows what the searches will cost before you press. Come back in half an hour, untick any place you do not want, and press Follow the ticked ones."
+      ],
+      "notes": [
+       "The filter words matter most. A conversation containing none of them is left out before anything reads it, so a missing everyday word (what your customers call the thing, not what your catalogue calls it) loses conversations silently. If in doubt, add the word.",
+       "Brand names are searched inside every place you follow, and that kind of search costs about three times a plain one. Keep the list to names people really use.",
+       "Step 4 is the only step that spends on searches, and it never starts by itself.",
+       "A place is proposed only where two or more on-topic conversations were actually found (three for a subreddit). Following a place does not mean posting is allowed there: its rules are read next, and shown beside each conversation.",
+       "You can come back and change any list later. Save changes on step 1 takes effect at the next daily run.",
+       "Only an admin can change set-up. Your agency can do it for you if you have allowed that, and must record whose word it acted on.",
+       "English only for now, in six countries: the United Kingdom, Ireland, the United States, Canada, Australia and New Zealand.",
+       "At the foot of the page, Lines followed in depth lists every line. Tick the ones to follow in depth, up to the number your plan holds.",
+       "Ticking one more than your plan holds offers to add it. You see the monthly price and what is charged today, as Stripe works them out, before anything is charged.",
+       "Unticking a line stops it and keeps what was gathered. A line ticked in its place starts at the next monthly run."
+      ]
+     },
+     {
       "slug": "sources-overview",
       "group": "Sources",
       "title": "Sources: Overview",
@@ -2193,38 +2225,6 @@
        "We never post anything. The list shows where a person at your company could usefully reply.",
        "If a name, a pain point or a community is missing, tell your agency or use the help box below.",
        "The list is refreshed every morning. New conversations come from the forums' own feeds and from Reddit each day. The full set of searches is run when you or your agency ask for it."
-      ]
-     },
-     {
-      "slug": "set-up",
-      "group": "Forum tracking",
-      "title": "Set-up",
-      "go": "set-up",
-      "goLabel": "Open Set-up",
-      "why": [
-       "The forum list finds your customers' conversations because it knows what you sell and how your customers talk. This is where that is decided, in plain lists you can read and change.",
-       "You are ready in an afternoon. We write every list from your own documents; you correct what we got wrong.",
-       "It works in your country. Searches are run from there, and conversations from elsewhere can be set aside."
-      ],
-      "intro": "Four steps that tell the forum tracker what to listen for. Each is written for you from your documents, and nothing is used until you accept it.",
-      "steps": [
-       "Choose your country and save it.",
-       "Step 1: press Write the profile. Read the one-line description, the product families, your brand names, the product names, the topics and the filter words. Change anything that is wrong, one item per line, then press Accept the profile.",
-       "Step 2 is proposed as soon as you accept step 1. Untick any pain point that is not a problem your customers have, reword any that is nearly right, then press Accept the ticked ones.",
-       "Step 3 writes itself: the searches, from the pain points you accepted. Read the sample.",
-       "Step 4: press Find the places. It shows what the searches will cost before you press. Come back in half an hour, untick any place you do not want, and press Follow the ticked ones."
-      ],
-      "notes": [
-       "The filter words matter most. A conversation containing none of them is left out before anything reads it, so a missing everyday word (what your customers call the thing, not what your catalogue calls it) loses conversations silently. If in doubt, add the word.",
-       "Brand names are searched inside every place you follow, and that kind of search costs about three times a plain one. Keep the list to names people really use.",
-       "Step 4 is the only step that spends on searches, and it never starts by itself.",
-       "A place is proposed only where two or more on-topic conversations were actually found (three for a subreddit). Following a place does not mean posting is allowed there: its rules are read next, and shown beside each conversation.",
-       "You can come back and change any list later. Save changes on step 1 takes effect at the next daily run.",
-       "Only an admin can change set-up. Your agency can do it for you if you have allowed that, and must record whose word it acted on.",
-       "English only for now, in six countries: the United Kingdom, Ireland, the United States, Canada, Australia and New Zealand.",
-       "At the foot of the page, Lines followed in depth lists every line. Tick the ones to follow in depth, up to the number your plan holds.",
-       "Ticking one more than your plan holds offers to add it. You see the monthly price and what is charged today, as Stripe works them out, before anything is charged.",
-       "Unticking a line stops it and keeps what was gathered. A line ticked in its place starts at the next monthly run."
       ]
      }
     ];
