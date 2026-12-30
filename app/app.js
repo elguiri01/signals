@@ -2359,10 +2359,10 @@
       var dt = function (t) { return t ? new Date(t).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""; };
       function rpc(fn, args) { return authed(function (tk) { return call("/rest/v1/rpc/" + fn, { method: "POST", body: args }, tk); }); }
       $("page-title").textContent = "System"; pane.appendChild(el("p", "lead", "For the people who run VeroContext: support tickets from every company, the background work with what it cost, and what is left with each service the product depends on."));
-      var subs = el("div", "subtabs"), list = el("div"), tabs3 = {}, cur = ({ answered: "answered", resolved: "resolved", closed: "closed", jobs: "jobs", services: "services", billing: "billing", watch: "watch", check: "check" })[route().sub] || "open";
-      [["open", "Open tickets"], ["answered", "Answered automatically"], ["resolved", "Settled by the asker"], ["closed", "Closed"], ["jobs", "Jobs and spend"], ["services", "Services and balances"], ["billing", "Billing"], ["watch", "Watch"], ["check", "Statement check"]].forEach(function (t) { var b = el("button", "subtab", t[1]), n = el("span", "count", ""); b.type = "button"; b.appendChild(n); b.addEventListener("click", function () { show(t[0]); }); tabs3[t[0]] = { b: b, n: n }; subs.appendChild(b); });
+      var subs = el("div", "subtabs"), list = el("div"), tabs3 = {}, cur = ({ answered: "answered", resolved: "resolved", closed: "closed", jobs: "jobs", services: "services", billing: "billing", signups: "signups", watch: "watch", check: "check" })[route().sub] || "open";
+      [["open", "Open tickets"], ["answered", "Answered automatically"], ["resolved", "Settled by the asker"], ["closed", "Closed"], ["jobs", "Jobs and spend"], ["services", "Services and balances"], ["billing", "Billing"], ["signups", "Sign-ups"], ["watch", "Watch"], ["check", "Statement check"]].forEach(function (t) { var b = el("button", "subtab", t[1]), n = el("span", "count", ""); b.type = "button"; b.appendChild(n); b.addEventListener("click", function () { show(t[0]); }); tabs3[t[0]] = { b: b, n: n }; subs.appendChild(b); });
       pane.appendChild(subs); pane.appendChild(list);
-      function counts3() { rpc("support_counts", {}).then(function (r) { var d = r.ok && r.data || {}; Object.keys(tabs3).forEach(function (k) { if (k !== "jobs" && k !== "services" && k !== "billing" && k !== "watch" && k !== "check") tabs3[k].n.textContent = Number(d[k]) ? d[k] : ""; }); });
+      function counts3() { rpc("support_counts", {}).then(function (r) { var d = r.ok && r.data || {}; Object.keys(tabs3).forEach(function (k) { if (k !== "jobs" && k !== "services" && k !== "billing" && k !== "signups" && k !== "watch" && k !== "check") tabs3[k].n.textContent = Number(d[k]) ? d[k] : ""; }); });
         if (cur !== "jobs" && cur !== "services") rpc("system_status", {}).then(function (r) { if (r.ok && r.data) badges(r.data); });
         if (cur !== "watch") rpc("system_watch", {}).then(function (r) { if (r.ok && r.data) tabs3.watch.n.textContent = (r.data.open || []).length || ""; }); }
       function checkTab() {
@@ -2400,6 +2400,23 @@
             bt.addEventListener("click", function () { bar.querySelectorAll("button").forEach(function (x) { x.disabled = true; });
               rpc("judge_rule", { item: n.id, stated: t[1] }).then(function (r2) { if (!r2.ok) { said.textContent = " " + fail(r2, "That could not be saved."); bar.querySelectorAll("button").forEach(function (x) { x.disabled = false; }); return; } checkTab(); }); }); });
           bar.appendChild(said); p2.appendChild(bar);
+        });
+      }
+      function signupTab() {
+        var mine = cur; counts3(); list.textContent = ""; list.appendChild(el("p", "empty", "Loading\u2026"));
+        rpc("signup_counts", {}).then(function (r) {
+          if (mine !== cur || !list.isConnected) return; list.textContent = "";
+          if (!r.ok || !r.data) { list.appendChild(el("p", "empty", fail(r, "Sign-ups could not be loaded."))); return; }
+          var d = r.data, sw = d.switches || {}, rd = d.ready || {}, pe = d.people || {}, se = d.sent || {}, cp = rd.copy || {};
+          list.appendChild(el("p", "hint", "People who gave us their details on verocontext.com, and the emails sent to them. Counts only: no address is shown here. Each switch is changed on the server, on Adrian's word, never from this page."));
+          function tbl(title, rows) { var p = el("div", "panel"); list.appendChild(p); p.appendChild(el("h2", null, title)); var tb = el("table", "spec"); rows.forEach(function (x) { var tr = el("tr"); tr.appendChild(el("th", null, x[0])); var td = el("td", x[2] ? "bad" : null, String(x[1])); tr.appendChild(td); tb.appendChild(tr); }); p.appendChild(tb); return p; }
+          tbl("Switches", [["Early-access emails", sw.early_access_sequence ? "ON" : "Off"], ["Free check sign-up", sw.signup_open ? "ON" : "Off"], ["Paid sign-up", sw.signup_paid_open ? "ON" : "Off"], ["Test addresses that may use sign-up while it is closed", d.test_addresses || 0]]);
+          var word = function (st) { return cp[st] === "approved" ? "Approved" : cp[st] === "drafted" ? "Drafted, not approved" : "Not written"; };
+          tbl("Before anything can be sent", [["Terms and privacy policy published", rd.terms ? "Yes" : "No", !rd.terms], ["A sending address", rd.from ? "Set" : "Not set", !rd.from], ["A reply address that is read", rd.reply_to ? "Set" : "Not set", !rd.reply_to],
+            ["First email: confirm the address", word("confirm"), cp.confirm !== "approved"], ["Second email: the problem", word("problem"), cp.problem !== "approved"], ["Third email: the product and the offer", word("offer"), cp.offer !== "approved"]]);
+          tbl("People", [["Recorded", pe.recorded || 0], ["From early access", pe.early_access || 0], ["From the sign-up page", pe.signup || 0], ["On the list before there were terms (sent nothing)", pe.before_terms || 0], ["Accepted the terms", pe.accepted || 0], ["Confirmed their address", pe.confirmed || 0],
+            ["Asked for product news", pe.news || 0], ["Unsubscribed", pe.unsubscribed || 0], ["Bounced", pe.bounced || 0]]);
+          tbl("Emails sent", [["First: confirm the address", se.confirm || 0], ["Second: the problem", se.problem || 0], ["Third: the product and the offer", se.offer || 0]]);
         });
       }
       function billingTab() {
@@ -2509,7 +2526,7 @@
           table("The last 60 jobs", ["Job", "Company", "What", "State", "Result", "Cost", "Finished"], (d.recent || []).map(function (j) { var st = el("span", "jstate " + j.state, { queued: "Waiting", running: "Running", done: "Done", failed: "Failed", cancelled: "Cancelled" }[j.state] || j.state); return [j.id, j.company || "", j.kind, st, (j.error || j.summary || "") + ((j.problems || []).length ? " (" + j.problems.length + " problem" + (j.problems.length > 1 ? "s" : "") + ": " + j.problems[0] + ")" : ""), Number(j.usd) ? "$" + Number(j.usd).toFixed(3) : "", dt(j.finished_at) || (j.state === "queued" ? "due " + dt(j.run_after) : "")]; }), "No jobs yet.");
         }).catch(function () {});
       }
-      function show(k, quiet) { cur = k; Object.keys(tabs3).forEach(function (x) { tabs3[x].b.classList.toggle("on", x === k); }); if (!quiet) setRoute("system", k === "open" ? "" : k); if (k === "jobs") jobs(); else if (k === "services") services(); else if (k === "billing") billingTab(); else if (k === "watch") watchTab(); else if (k === "check") checkTab(); else load(); }
+      function show(k, quiet) { cur = k; Object.keys(tabs3).forEach(function (x) { tabs3[x].b.classList.toggle("on", x === k); }); if (!quiet) setRoute("system", k === "open" ? "" : k); if (k === "jobs") jobs(); else if (k === "services") services(); else if (k === "billing") billingTab(); else if (k === "signups") signupTab(); else if (k === "watch") watchTab(); else if (k === "check") checkTab(); else load(); }
       function load() {
         var mine = cur; counts3(); rpc("support_tickets", { p_status: cur }).then(function (r) {
           if (mine !== cur || !list.isConnected) return; var rows = Array.isArray(r.data) ? r.data : []; list.textContent = "";

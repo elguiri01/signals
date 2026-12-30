@@ -58,6 +58,7 @@ def main():
     files = {"metadata": ("metadata.json", json.dumps(meta), "application/json"),
              "worker.js": ("worker.js", fill((HERE / "worker.js").read_text()), "application/javascript+module"),
              "billing.js": ("billing.js", (HERE / "billing.js").read_text(), "application/javascript+module"),
+             "signup.js": ("signup.js", (HERE / "signup.js").read_text(), "application/javascript+module"),
              "icons.js": ("icons.js", (HERE.parent / "site" / "icons.js").read_text(), "application/javascript+module"),
              "app.js.txt": ("app.js.txt", fill((HERE / "app.js").read_text()), "text/plain"),
              "index.html": ("index.html", (HERE / "index.html").read_text(), "text/plain")}

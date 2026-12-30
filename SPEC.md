@@ -1070,3 +1070,46 @@ in depth it says so, since the cart cannot hold more than the company has.
 is made or run for it yet. A second market. Reducing the plan from our own page (cancelling is in Stripe's portal).
 Nothing has been made in Stripe and no sandbox call has been sent, so the upgrade's behaviour with the flexible
 billing mode is unproven.
+
+## Sign-up: early access, the sign-up page and the free check (31 December 2026)
+
+Brief: `signup/README.md`. Built in its order. **Every switch ships off** and is changed only on the server, on
+Adrian's go for that step: `early_access_sequence`, `signup_open`, `signup_paid_open` (in `signup_settings`), and
+`early_access_terms` for the homepage form (`site/switches.json`).
+
+**Step 1, built.** Migration `20270106090000_signup_people.sql`, `tools/signup.py`, `app/signup.js`.
+
+- `signup_person` is the one record of people: address, where they came from, the versions of the terms, privacy
+  policy and wording they accepted, confirmed, unsubscribed, bounced. `signup_consent` keeps every submission as it
+  was made. `consent_wording` holds the words shown, by version. No browser can read or write any of it.
+- The two addresses on the homepage's old list were copied across marked `before_terms`. They are sent nothing.
+  The old list is untouched.
+- `signup_submit` decides everything about a submission: refused while the terms are not published
+  (`terms_version` is null), without the acceptance, with out-of-date wording, and past the limits (3 a day for
+  an address, 10 for a network; settings). The worker route `POST /api/early-access` on the app's worker only
+  carries it. The route is on the app's worker, not the homepage's, so the database key stays in one place.
+- `signup_due` is the one place that says who may be sent which email now. Nothing is due unless the switch is
+  on, the terms are published, a sending and a reply address are set, and that email's newest approved version
+  exists. An unconfirmed address gets the first email only; an unsubscribed, bounced or `before_terms` address
+  gets nothing. Job kind `system.signup`, queued every ten minutes and only while the switch is on.
+- The three emails are drafted by DeepSeek behind the fact gate from a list of facts in `tools/signup.py`
+  (`email_copy`, by version). A draft is never sent; `signup.py approve` records Adrian's approval of one version.
+  The confirm link, unsubscribe link, one-click headers and company footer are added by code.
+- Confirming takes a button press on our page, so a mail scanner that opens links confirms nobody. Unsubscribing
+  is the link itself, one click.
+- The homepage form with the acceptance box is in `site/build.py` behind `early_access_terms`. Off, the build
+  writes `index.html` byte for byte as before. `build.py --preview` writes `site/preview/early-access-terms.html`.
+- System has a Sign-ups tab: switches, what is not ready, people by state, emails sent. Counts only.
+- Tests: `tools/test_signup.py` (29), `app/test_signup_routes.mjs` (18), and a sign-up group in the self-test.
+
+Differences from the brief, and things it conflicts with:
+
+1. The app reads its tables as the signed-in person, so a member of a company can read every row of it. A
+   free-check person therefore cannot be an ordinary member until they subscribe; their results come from one
+   server function that returns counts and three rows.
+2. "Only `accept_setup` writes a setting" (Set-up, above). A free check uses proposals nobody accepted. That is a
+   separate path, marked not reviewed, open only to a free-check company.
+3. "Then deleted" after 60 days conflicts with the billing rule that nothing is deleted. The setting and the list
+   of checks that are due are built; the deletion is not.
+4. The homepage today says "We use your email only to tell you when early access opens." The two people already
+   on the list were promised that and nothing else.

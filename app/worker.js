@@ -4,6 +4,7 @@ import page from "./index.html";
 import script from "./app.js.txt";
 import { SVG, ICO } from "./icons.js";
 import { billingRoute } from "./billing.js";
+import { signupRoute } from "./signup.js";
 
 const SUPA = "__SUPABASE_URL__", KEY = "__SUPABASE_KEY__";
 const SECURITY = {
@@ -50,6 +51,8 @@ export default {
     }
     const billed = await billingRoute(req, env, url, { SUPA, KEY, ORIGIN: "https://app.verocontext.com" });
     if (billed) return billed;
+    const joined = await signupRoute(req, env, url, { SUPA, KEY });
+    if (joined) return joined;
     if (req.method !== "GET" && req.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
     if (url.pathname === "/") return send(page, "text/html; charset=utf-8");
     if (url.pathname === "/app.js") return send(script, "application/javascript; charset=utf-8");

@@ -246,6 +246,45 @@ def data_checks(c, tid, ok):
     ok("data", "the pages carry customer problems", one("select count(*) from product_point where tenant_id=%s", tid) >= 3)
 
 
+def signup_checks(ok):
+    """The record of people and the early-access emails. No network, no email. Its own connection; everything is rolled back."""
+    import signup
+    c = db.connect(); signup_done = signup.done; signup.done = lambda c_: None; sent = []
+
+    class R:
+        status_code = 202
+    try:
+        ok("sign-up", "every switch is off", c.execute("select early_access_sequence or signup_open or signup_paid_open from signup_settings").fetchone()[0] is False)
+        sub = lambda **p: c.execute("select signup_submit(%s)", (json.dumps(dict({"form": "early_access", "wording": "ea-1"}, **p)),)).fetchone()[0]
+        c.execute("update signup_settings set terms_version=null")
+        ok("sign-up", "with no published terms nobody can be recorded", sub(email="st-a@verocontext.com", accept=True).get("why") == "terms_not_published")
+        c.execute("update signup_settings set terms_version='t', privacy_version='p', from_email='a@verocontext.com', reply_to='b@verocontext.com'")
+        ok("sign-up", "a submission without the acceptance box is refused", sub(email="st-a@verocontext.com").get("why") == "accept_needed")
+        r = sub(email="st-a@verocontext.com", accept=True); sub(email="st-u@verocontext.com", accept=True)
+        ok("sign-up", "with it, the wording version is recorded", r.get("ok") and c.execute("select wording_version from signup_person where id=%s", (r["person"],)).fetchone()[0] == "ea-1", r)
+        for st in signup.STEPS:
+            c.execute("insert into email_copy (step, version, subject, body, approved_at, approved_by) values (%s, 9001, %s, 'Body.', now(), 'self-test')", (st, "T " + st))
+        go = lambda: (sent.clear(), signup.run(c, send=lambda m: sent.append(m) or R(), bounces=lambda: []))[1][0]
+        ok("sign-up", "with the sequence switched off nothing is sent", go() == 0 and not sent)
+        c.execute("update signup_settings set early_access_sequence=true"); c.execute("update signup_person set unsubscribed_at=now() where email='st-u@verocontext.com'")
+        n = go(); to = [m["personalizations"][0]["to"][0]["email"] for m in sent]
+        ok("sign-up", "switched on, the first email goes out, and never to an unsubscribed address", to == ["st-a@verocontext.com"], to)
+        ok("sign-up", "it carries the one-click unsubscribe header and the registered office", sent and "List-Unsubscribe-Post" in sent[0]["headers"] and "NI637079" in sent[0]["content"][0]["value"])
+        c.execute("update signup_person set accepted_at = now() - interval '9 days'")
+        ok("sign-up", "an unconfirmed address gets the first email only", go() == 0 and not sent)
+        c.execute("set local role authenticated")
+        try:
+            c.execute("select count(*) from signup_person"); seen = True
+        except Exception:
+            seen = False
+        ok("sign-up", "a signed-in browser cannot read the record of people", not seen)
+    finally:
+        c.rollback(); signup.done = signup_done
+        ok("sign-up", "and all of that was rolled back: the switches are off", c.execute("select early_access_sequence or signup_open or signup_paid_open from signup_settings").fetchone()[0] is False
+           and c.execute("select count(*) from signup_person where email like 'st-%%@verocontext.com'").fetchone()[0] == 0)
+        c.close()
+
+
 def billing_checks(tid, ok):
     """Who pays, the limits and the gate, on the test company. Its own connection; everything is rolled back."""
     import billing, datetime as dt
@@ -620,6 +659,10 @@ def run(ctx):
         billing_checks(ctx.tid, ok)
     except Exception as e:
         ok("billing", "these checks could be run", False, "%s: %s" % (type(e).__name__, db.scrub(str(e))[:180]))
+    try:
+        signup_checks(ok)
+    except Exception as e:
+        ok("sign-up", "these checks could be run", False, "%s: %s" % (type(e).__name__, db.scrub(str(e))[:180]))
     try:                                                    # the loop a client lives in: a decision marks a page, the page is rebuilt, the approved copy stays
         c = ctx.c
         waiting = c.execute("select count(*) from article where tenant_id=%s and dirty_at is not null and dirty_why like 'a customer problem%%'", (ctx.tid,)).fetchone()[0]

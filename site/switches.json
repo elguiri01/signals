@@ -1,0 +1,6 @@
+{
+ "early_access_terms": false,
+ "terms_url": null,
+ "privacy_url": null,
+ "note": "early_access_terms is the switch for the new early-access form (acceptance box, what will be sent, posting to the app's record of people). It ships off: with it off, build.py writes the homepage exactly as before. Turn it on only on Adrian's go, and only once terms_url and privacy_url point at the published documents. `python3 site/build.py --preview` writes the new form to site/preview/early-access-terms.html and never touches index.html."
+}

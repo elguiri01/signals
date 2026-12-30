@@ -1,0 +1,295 @@
+#!/usr/bin/env python3
+"""signup.py -- the people who gave us their details, and the early-access emails.
+
+    python3 tools/signup.py counts                    people by state, the switches, and what is not ready
+    python3 tools/signup.py import [--confirm]        bring the early-access list across from the homepage's store, marked before_terms
+    python3 tools/signup.py draft [STEP] [--confirm]  write the emails (DeepSeek, behind the fact gate); kept as unapproved drafts
+    python3 tools/signup.py show [STEP]               the newest draft of each email, as a person would receive it
+    python3 tools/signup.py approve STEP VERSION WHO  record Adrian's approval of one version. Run on his word only.
+    python3 tools/signup.py set KEY=VALUE ...         change a setting (never a switch: see `switch`)
+    python3 tools/signup.py switch NAME on|off        early_access_sequence, signup_open, signup_paid_open. On Adrian's go only.
+
+job kind  system.signup   every ten minutes: sends whatever signup_due() says is due. With the switch off that is nothing.
+
+Rules this file keeps:
+  * Who may be sent what is decided in one place, the database function signup_due, and asked again for the one
+    person at the moment of sending.
+  * Nothing is sent unless the switch is on, the terms are published, a reply address is set and that email's
+    newest approved version exists. A draft is never sent.
+  * An unsubscribed or bounced address is never sent to. Bounces and spam reports are read back from the mail service.
+  * An address ending .test or .example is never handed to the mail service at all.
+  * Every email carries the unsubscribe link, the one-click unsubscribe headers and the company footer. They are
+    added here, not by the model that wrote the body.
+"""
+import json, re, sys, pathlib
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import db
+
+APP = "https://app.verocontext.com"
+FOOTER = ("VeroContext is a product of Galena Hall Consulting Ltd, company number NI637079.\n"
+          "Registered office: c/o Hill Vellacott, Chamber of Commerce House, 22 Great Victoria Street, Belfast BT2 7BA.")
+STEPS = ("confirm", "problem", "offer")
+SWITCHES = ("early_access_sequence", "signup_open", "signup_paid_open")
+NEVER = re.compile(r"\.(test|example|invalid|localhost)$|@example\.(com|org|net)$")
+MAX_RUN = 50                                                   # emails in one run of the job
+
+
+# ---------------------------------------------------------------- composing and sending
+def compose(row, settings):
+    """One email, ready for the mail service. row is a line of signup_due()."""
+    unsub, confirm = "%s/unsubscribe/%s" % (APP, row["unsub_token"]), "%s/confirm/%s" % (APP, row["confirm_token"])
+    body = row["body"].strip()
+    if row["step"] == "confirm":
+        body += "\n\nConfirm your address:\n%s\n\nIf you did not ask for this, do nothing and you will hear no more." % confirm
+    text = "%s\n\n--\n%s\n\nUnsubscribe in one click: %s\n" % (body, FOOTER, unsub)
+    return {"personalizations": [{"to": [{"email": row["email"]}]}],
+            "from": {"email": settings["from_email"], "name": settings["from_name"]}, "reply_to": {"email": settings["reply_to"]},
+            "subject": row["subject"], "content": [{"type": "text/plain", "value": text}],
+            "headers": {"List-Unsubscribe": "<%s>" % unsub, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"},
+            "tracking_settings": {"click_tracking": {"enable": False, "enable_text": False}, "open_tracking": {"enable": False}, "subscription_tracking": {"enable": False}}}
+
+
+def settings(c):
+    r = c.execute("select row_to_json(s) from signup_settings s").fetchone()[0]
+    return r
+
+
+DUE = ("person_id", "email", "step", "version", "subject", "body", "confirm_token", "unsub_token")
+
+
+def due(c, person=None):
+    return [dict(zip(DUE, r)) for r in c.execute("select * from signup_due(%s)", (person,)).fetchall()]
+
+
+def suppressed(get=None):
+    """Addresses the mail service will no longer deliver to: bounces, blocks' hard failures and spam reports."""
+    import mail, requests
+    out = []
+    for path in ("/suppression/bounces", "/suppression/spam_reports", "/suppression/invalid_emails"):
+        r = (get or requests.get)(mail.SG_BASE + path, headers=mail.headers(), params={"limit": 500}, timeout=30)
+        if r.status_code == 200:
+            out += [x.get("email", "") for x in r.json() if x.get("email")]
+    return out
+
+
+done = lambda c: c.commit()                                    # a test stands in for this, so nothing it sets is ever kept
+
+
+def run(c, send=None, bounces=None):
+    """Send what is due. Returns (sent, notes). send and bounces can be stood in for by a test."""
+    s, notes, n = settings(c), [], 0
+    if not s["early_access_sequence"]:
+        return 0, ["the sequence is switched off: nothing sent"]
+    try:
+        gone = bounces() if bounces else suppressed()
+        if gone:
+            b = c.execute("select signup_bounced(%s)", (gone,)).fetchone()[0]; done(c)
+            if b:
+                notes.append("%d address%s marked as bounced" % (b, "" if b == 1 else "es"))
+    except Exception as e:
+        return 0, ["the mail service's bounce list could not be read (%s), so nothing was sent" % type(e).__name__]
+    if send is None:
+        import mail
+        send = mail.send
+    for row in due(c)[:MAX_RUN]:
+        again = due(c, row["person_id"])                       # asked again, for this one person, at the moment of sending
+        row = next((x for x in again if x["step"] == row["step"]), None)
+        if not row:
+            continue
+        if NEVER.search(row["email"]):
+            c.execute("select signup_sent(%s,%s,%s,'refused',%s)", (row["person_id"], row["step"], row["version"], "a test address is never handed to the mail service")); done(c)
+            continue
+        try:
+            r = send(compose(row, s))
+            ok = r.status_code in (200, 202)
+            c.execute("select signup_sent(%s,%s,%s,%s,%s)", (row["person_id"], row["step"], row["version"], "sent" if ok else "failed", "" if ok else "HTTP %s" % r.status_code))
+            n += ok
+        except Exception as e:
+            c.execute("select signup_sent(%s,%s,%s,'failed',%s)", (row["person_id"], row["step"], row["version"], type(e).__name__))
+        done(c)
+    return n, notes
+
+
+def job(ctx):
+    n, notes = run(ctx.c)
+    return n, ("%d sent" % n) + ("; " + "; ".join(notes) if notes else ""), []
+
+
+# ---------------------------------------------------------------- the copy
+# What the emails may say. Each line is something this repository already records as true: the spec, the billing
+# brief, the sign-up brief and the invented demo company. The writer may use nothing else, and the gate drops any
+# sentence that does not cite one of these or that carries a figure they do not.
+FACTS = [
+ "VeroContext reads what a company has published and draws out the facts it states, each kept with the passage it came from.",
+ "VeroContext shows where a company's own documents disagree with each other.",
+ "VeroContext finds outside websites that describe the company's products and shows where they differ from the company's own documents.",
+ "A person at the company confirms which figure is right, and nothing is treated as verified until they do.",
+ "VeroContext finds the forums where the problems a company's customers have are discussed, and follows those conversations.",
+ "VeroContext puts a fixed set of questions to AI assistants again and again and scores each answer against the company's facts.",
+ "The assistants VeroContext asks include ChatGPT, Gemini, Perplexity and Google's AI Mode.",
+ "VeroContext builds pages from the confirmed facts for the company to put on its own website. The company publishes them. VeroContext hosts and publishes nothing.",
+ "VeroContext never posts on a forum. A named person at the company decides what is said.",
+ "AI assistants answer buyers' questions from what is published about a company, on its own website and on other websites.",
+ "VeroContext cannot promise that an AI assistant's answers will change. It shows whether they did.",
+ "The first plan costs 197 US dollars a month for one company.",
+ "A subscription can be cancelled at any time and runs to the end of the month already paid for.",
+ "VeroContext is not open for sign-up yet.",
+ "When sign-up opens there will be a free check: VeroContext reads a company's public website once and shows a sample of what it found.",
+ "We will write to you when sign-up opens.",
+ "You asked to hear about VeroContext by entering your email address on verocontext.com.",
+ "After you confirm your address you will get two more emails over the next week, one about the problem VeroContext addresses and one about the product.",
+ "Every email from VeroContext has an unsubscribe link.",
+ "Merrowbrook Water is an invented company, made up by VeroContext as an example. It is not a real business.",
+ "In the invented example, Merrowbrook Water's brochure for its RO5 water filter says the membrane lasts 24 months, and its own manual for the same product says 36 months.",
+ "In the invented example, Merrowbrook Water's brochure says its H10 filter cartridge treats 100,000 gallons, and its owner's manual says 80,000 gallons.",
+ "In the invented example, a retailer's website gives the flow of the Merrowbrook H15 filter as 20 gallons a minute, where the company's own documents say 15.",
+ "A buyer who asks an AI assistant how long the membrane lasts could be told either figure, and the company would not know which.",
+ "VeroContext is made by Galena Hall Consulting Ltd.",
+]
+BRIEF = {
+ "confirm": "The first email, sent at once. Purpose: confirm the address. Say what VeroContext is in three short sentences, then what happens next. Do NOT write the confirm link or mention a button: the link is added after your text under the words 'Confirm your address:'. End on a sentence that leads into it. Under 110 words.",
+ "problem": "The second email, three days later. Purpose: the problem. AI assistants answer buyers from what is published about a company; a company's own documents often disagree with each other and with other sites. Use the Merrowbrook Water example and say plainly, before giving it, that Merrowbrook Water is an invented example. Do not describe the product's features here beyond one closing sentence. 120 to 180 words.",
+ "offer": "The third email, a week after the first. Purpose: the product and the offer. What the product does, in a few plain sentences; the price of the first plan; the free check. Sign-up is not open yet: say we will write when it opens. Include the sentence that we cannot promise an assistant's answers will change. 130 to 190 words.",
+}
+SYSTEM = """You write one plain-text email for VeroContext, a software product, to a person who asked to hear about it.
+
+Reply with a JSON object and nothing else: {"subject": "...", "paragraphs": ["...", "..."]}
+
+Rules, all of them hard:
+- Use ONLY the numbered FACTS. Every sentence in every paragraph ends with the number of the fact it rests on, in
+  square brackets, like this [4]. A sentence with no number is deleted. A sentence may cite two facts [3] [7].
+- Any figure you write must appear in the fact you cite, exactly.
+- Plain UK English at the reading age of a 12 year old. Short sentences. Active voice. Write "we" for VeroContext and "you" for the reader.
+- No greeting line with a name, no sign-off name, no exclamation marks, no questions used as hooks, no em-dashes, no bullet lists.
+- Never promise or imply a ranking, a citation, traffic, sales or revenue. No praise words: leading, powerful, seamless, innovative, unlock, transform, effortless.
+- No link, no address and no unsubscribe wording: those are added after your text.
+- The subject is under 60 characters, sentence case, no number in square brackets, and states what the email is.
+"""
+
+
+def write_one(step, llm=None):
+    """(subject, body, notes). Each paragraph is passed sentence by sentence through the fact gate."""
+    import context as cx
+    facts = [(i, f) for i, f in enumerate(FACTS)]
+    prompt = "FACTS\n" + "\n".join("[%d] %s" % (i, f) for i, f in facts) + "\n\nTHE EMAIL TO WRITE\n" + BRIEF[step]
+    if llm is None:
+        import providers
+        txt, cost = providers.write(prompt, system=SYSTEM, max_tokens=1500)
+    else:
+        txt, cost = llm(prompt, SYSTEM)
+    d = cx.parse(txt); notes, paras = [], []
+    for p in d.get("paragraphs") or []:
+        asked = len(cx.sentences(p)) if isinstance(p, str) else 0
+        g = cx.gate_text(p, facts)
+        if g:
+            paras.append(g[0])
+        if not g or (asked and len(re.findall(r"[.?)](?:\s|$)", g[0])) < asked):
+            notes.append("a sentence the gate refused was dropped from: %s" % " ".join(str(p).split())[:90])
+    subject = cx.body_of(str(d.get("subject") or "")).strip()[:80]
+    if not subject or not paras:
+        raise RuntimeError("the writer returned nothing usable for %s" % step)
+    body = "\n\n".join(paras)
+    if "\u2014" in body or "!" in body:
+        raise RuntimeError("the draft for %s breaks the style rules" % step)
+    return subject, body, notes, cost
+
+
+def draft(c, steps, confirm):
+    if not confirm:
+        print("would write %d email%s with DeepSeek, about 1 cent in all. Add --confirm." % (len(steps), "" if len(steps) == 1 else "s")); return
+    for st in steps:
+        subject, body, notes, cost = write_one(st)
+        v = c.execute("select coalesce(max(version), 0) + 1 from email_copy where step=%s", (st,)).fetchone()[0]
+        c.execute("insert into email_copy (step, version, subject, body, facts) values (%s,%s,%s,%s,%s)", (st, v, subject, body, json.dumps(FACTS)))
+        c.execute("insert into spend (tenant_id, step, provider, what, units, usd) values (null, 'signup.draft', 'deepseek', %s, 1, %s)", ("email copy: " + st, round(float(cost or 0), 5)))
+        c.commit()
+        print("%s: version %d drafted, not approved ($%.4f)%s" % (st, v, cost, "".join("\n   note: " + n for n in notes)))
+
+
+def show(c, steps):
+    s = settings(c)
+    s = dict(s, from_email=s["from_email"] or "(no sending address set)", reply_to=s["reply_to"] or "(no reply address set)")
+    for st in steps:
+        r = c.execute("select version, subject, body, approved_at, approved_by from email_copy where step=%s order by version desc limit 1", (st,)).fetchone()
+        if not r:
+            print("== %s: not drafted\n" % st); continue
+        m = compose({"email": "person@their-company.example", "step": st, "subject": r[1], "body": r[2], "confirm_token": "CONFIRM-TOKEN", "unsub_token": "UNSUBSCRIBE-TOKEN"}, s)
+        print("== %s, version %d, %s" % (st, r[0], ("approved by %s on %s" % (r[4], r[3].date())) if r[3] else "NOT APPROVED"))
+        print("From: %s <%s>   Reply-To: %s\nSubject: %s\n\n%s" % (m["from"]["name"], m["from"]["email"], m["reply_to"]["email"], m["subject"], m["content"][0]["value"]))
+
+
+# ---------------------------------------------------------------- the list that was there before
+def bring_across(c, confirm):
+    """The homepage kept addresses in a key-value store the job runner cannot read. Copy them here, marked
+    before_terms: they accepted nothing and are sent nothing. Nothing is removed from the old store."""
+    import requests
+    sys.path.insert(0, str(HERE.parent / "site"))
+    import deploy as site
+    cf, h, acct, zid, _ = site.ctx()
+    nid = site.namespace(cf, h, acct, False)
+    if not nid:
+        print("no early-access store found"); return
+    keys = [k["name"] for k in (requests.get(f"{cf.API}/accounts/{acct}/storage/kv/namespaces/{nid}/keys", headers=h, params={"prefix": "ea:", "limit": 1000}, timeout=60).json().get("result") or [])]
+    have = {r[0] for r in c.execute("select email from signup_person").fetchall()}
+    new = [k for k in keys if k[3:].lower() not in have]
+    print("on the old list: %d. Already here: %d. To bring across: %d." % (len(keys), len(keys) - len(new), len(new)))
+    if not confirm or not new:
+        if new:
+            print("Add --confirm to copy them. No address is printed.")
+        return
+    for k in new:
+        v = requests.get(f"{cf.API}/accounts/{acct}/storage/kv/namespaces/{nid}/values/{requests.utils.quote(k, safe='')}", headers=h, timeout=60)
+        try:
+            at = json.loads(v.text).get("at")
+        except ValueError:
+            at = None
+        c.execute("insert into signup_person (email, source, before_terms, created_at) values (%s, 'early_access', true, coalesce(%s::timestamptz, now())) on conflict (email) do nothing", (k[3:].lower(), at))
+    c.commit(); print("copied %d, each marked before_terms" % len(new))
+
+
+def counts(c):
+    s = settings(c)
+    p = c.execute("""select count(*), count(*) filter (where before_terms), count(*) filter (where accepted_at is not null), count(*) filter (where confirmed_at is not null),
+                            count(*) filter (where unsubscribed_at is not null), count(*) filter (where bounced_at is not null) from signup_person""").fetchone()
+    print("people: %d recorded, %d from before the terms, %d accepted, %d confirmed, %d unsubscribed, %d bounced" % p)
+    print("sent:", dict(c.execute("select step, count(*) from signup_send where state='sent' group by step").fetchall()) or "nothing")
+    print("switches:", {k: ("ON" if s[k] else "off") for k in SWITCHES})
+    miss = [w for w, ok in (("published terms and privacy policy", s["terms_version"] and s["privacy_version"]), ("a sending address", s["from_email"]), ("a reply address that is read", s["reply_to"])) if not ok]
+    miss += ["an approved '%s' email" % st for st in STEPS if not c.execute("select 1 from email_copy where step=%s and approved_at is not null", (st,)).fetchone()]
+    print("not ready:", "; ".join(miss) if miss else "nothing")
+
+
+def main():
+    a = sys.argv[1:]; cmd = a[0] if a else ""; c = db.connect()
+    if cmd == "counts":
+        counts(c)
+    elif cmd == "import":
+        bring_across(c, "--confirm" in a)
+    elif cmd == "draft":
+        st = [x for x in a[1:] if x in STEPS] or list(STEPS); draft(c, st, "--confirm" in a)
+    elif cmd == "show":
+        show(c, [x for x in a[1:] if x in STEPS] or list(STEPS))
+    elif cmd == "approve" and len(a) == 4 and a[1] in STEPS:
+        n = c.execute("update email_copy set approved_at=now(), approved_by=%s where step=%s and version=%s and approved_at is null returning 1", (a[3], a[1], int(a[2]))).fetchall()
+        c.commit(); print("approved" if n else "no such unapproved version")
+    elif cmd == "set" and len(a) > 1:
+        allowed = {r[0] for r in c.execute("select column_name from information_schema.columns where table_name='signup_settings'").fetchall()} - set(SWITCHES) - {"id"}
+        for kv in a[1:]:
+            k, _, v = kv.partition("=")
+            if k not in allowed:
+                sys.exit("not a setting: %s (a switch is changed with `switch`)" % k)
+            if k == "test_addresses":
+                c.execute("update signup_settings set test_addresses = %s", ([x.strip().lower() for x in v.split(",") if x.strip()],))
+            else:
+                c.execute("update signup_settings set %s = %%s" % k, (v or None,))
+        c.commit(); print("saved")
+    elif cmd == "switch" and len(a) == 3 and a[1] in SWITCHES and a[2] in ("on", "off"):
+        c.execute("update signup_settings set %s = %%s" % a[1], (a[2] == "on",)); c.commit()
+        print("%s is now %s" % (a[1], a[2].upper() if a[2] == "on" else "off"))
+    else:
+        sys.exit(__doc__)
+
+
+if __name__ == "__main__":
+    main()
