@@ -88,12 +88,16 @@
           p.appendChild(el("p", null, ag.length ? "Your agency looks after no companies yet." : "This address is not attached to a company. Ask your admin to invite " + email + ", then sign in again.")); box.appendChild(p);
         } else {
           var me = { uid: uid, agencies: am.map(function (m) { return m.agency_id; }), mem: mem, agencyNames: ag, platform: !!(r[4] && r[4].ok && r[4].data === true) }, holder = el("div"), navHolder = el("div");
+          var CKEY = "vc.company." + uid, first = 0, was = null;      // a refresh keeps the company that was open
+          try { was = localStorage.getItem(CKEY); } catch (e) {}
+          companies.forEach(function (c, i) { if (c.id === was) first = i; });
           if (companies.length > 1) {
             var sel = document.createElement("select"); sel.className = "pick"; sel.setAttribute("aria-label", "Company");
             companies.forEach(function (c, i) { var o = el("option", null, c.name); o.value = i; sel.appendChild(o); });
-            sel.addEventListener("change", function () { holder.textContent = ""; navHolder.textContent = ""; workspace(companies[sel.value], me, holder, navHolder); }); nav.appendChild(sel);
+            sel.value = String(first);
+            sel.addEventListener("change", function () { try { localStorage.setItem(CKEY, companies[sel.value].id); } catch (e) {} holder.textContent = ""; navHolder.textContent = ""; workspace(companies[sel.value], me, holder, navHolder); }); nav.appendChild(sel);
           }
-          nav.appendChild(navHolder); box.appendChild(holder); workspace(companies[0], me, holder, navHolder);
+          nav.appendChild(navHolder); box.appendChild(holder); workspace(companies[first], me, holder, navHolder);
         }
         show("v-home");
       });
