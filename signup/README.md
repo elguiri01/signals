@@ -1,0 +1,252 @@
+# Sign-up: early access, the sign-up page and the free check
+
+A build brief, written 30 December 2026 from Adrian's decisions in the marketing session. It sits beside
+`billing/README.md` and depends on it for limits and for the subscribe step. Nothing here is built.
+
+Three pieces, in the order they go live:
+
+1. **Early access, improved.** The form on verocontext.com takes an acceptance of terms and starts a short email
+   sequence that explains what we do.
+2. **A public sign-up page.** Built and tested, not wired up. No link leads to it and its submit route is switched off.
+3. **The free check.** What a company gets when sign-up opens: one capped run over its own website, the first three
+   results of each kind shown, the rest hidden behind a subscribe button.
+
+## What is decided
+
+| Subject | Decision |
+|---|---|
+| What a person gives | Name, company name, company website, work email. No mobile number in this build |
+| Text messages | Not in this build. May be added later to help conversion |
+| Terms | The person accepts the terms and the privacy policy to sign up. Marketing email is invited with its own unticked box, never a condition |
+| What the free check reads | The company's public website only. No YouTube, no Drive or other storage, no uploads |
+| What it never runs | AI answer tracking, and every step that writes content (context layer, page drafts, plans) |
+| What it shows | Counts of everything found. The first three results of each kind in full. The rest hidden, with a "Subscribe now to see more" button |
+| Forum searches | Capped |
+| Notices | By email. An indicator in the app says we are working and to come back later |
+| Public sign-up | Off until Adrian's go. The page is built first and left unwired |
+| Early access | Stays open. It gains terms acceptance and a sequence of two or three emails |
+
+## The gate
+
+Everything in this brief is public-facing or sends email to real people. Build it, test it on test accounts and
+preview it. **Do not deploy a change to verocontext.com, switch on a sending step, or open sign-up without Adrian's
+go for that step.** Each has its own switch, and each switch ships off.
+
+Two things must exist before any of it goes live, and neither is ready:
+
+- **Published terms and privacy policy.** The draft is at https://claude.ai/artifact/MjFGBhtk38hMA9VoRxPto6 and
+  waits on a solicitor. A person cannot accept terms that are not published.
+- **A contact address** that is read, for replies and for unsubscribe problems.
+
+## 1. Early access
+
+### As it is
+
+`site/worker.js` takes a POST to `/early-access`, checks the address, and stores the address and the time in the
+Cloudflare key-value list `LIST`. A hidden field catches bots. Nothing is sent to the person and nothing else happens.
+
+### What to build
+
+**One record of people who gave us their details.** Early access and the sign-up page both need it, and the job
+runner on the server must be able to read it, which it cannot do with the key-value list today. Put it in the
+database as a table no browser can read, written only by a worker route holding the secret key, in the way
+`/api/invite` does. Each row holds: email, name and company where given, where it came from (early access or
+sign-up), the time, the version of the terms and of the consent wording shown, which boxes were ticked, whether the
+address is confirmed, and whether it is unsubscribed. Bring the existing addresses across marked as
+`before_terms`. They accepted nothing and are sent nothing unless Adrian decides otherwise (see decisions).
+
+**The form.** Email, and beneath it:
+
+- A required box: the person accepts the terms and privacy policy, each linked.
+- A plain line saying what they will receive: a few emails about how VeroContext works and news of when it opens,
+  with an unsubscribe link in each.
+
+Submitting records the acceptance with its wording version. Keep the hidden bot field. Add a limit on submissions
+from one address and one network address.
+
+**Confirming the address.** The first email carries a confirm link. Only confirmed addresses get the later emails.
+This stops one person signing up another, and protects the sending domain.
+
+**The sequence.** Three emails, sent by the job runner through the existing mail service (`tools/mail.py`,
+SendGrid, already in `balances.SERVICES`):
+
+| When | Purpose | What it may say |
+|---|---|---|
+| At once | Confirm the address | What VeroContext is in three lines, what happens next, the confirm link |
+| Day 3, if confirmed | The problem | AI assistants answer buyers from what is published about a company. A company's own documents often disagree with each other and with other sites. One worked example from the demo company (`fixture/demo`, Merrowbrook Water), labelled as an invented example |
+| Day 7, if confirmed | The product and the offer | What the product does, the price of the first plan, and the free check. Before sign-up opens it says we will write when it does. After, it links to the sign-up page |
+
+Rules for the copy:
+
+- Written through the usual route: DeepSeek behind the fact gate, to `site/STYLE.md` and Skill 11. The table above
+  is the brief for each email, not its text.
+- No invented figure, no named real customer, no promise of a ranking, a citation, traffic or revenue.
+- Every email carries an unsubscribe link that works in one click, the standard unsubscribe header, and a footer
+  with the company name, number and registered office (Galena Hall Consulting Ltd, NI637079, c/o Hill Vellacott,
+  Chamber of Commerce House, 22 Great Victoria Street, Belfast BT2 7BA).
+- An unsubscribed or bounced address is never sent to again, by any step.
+- Each email is shown to Adrian and approved before the sequence is switched on. A later change to an email needs
+  the same approval.
+
+**Switches.** `early_access_sequence` (off): while off, the form records people and sends nothing. The System page
+shows the count of people by state: recorded, confirmed, each email sent, unsubscribed, bounced.
+
+## 2. The sign-up page
+
+A page at a public address, for example `verocontext.com/start`. Built in the homepage's style.
+
+- **Fields:** name, company name, company website, work email.
+- **Boxes:** required acceptance of the terms and privacy policy; an unticked, optional box for product news by
+  email. No box is pre-ticked.
+- **Checks in the browser and again on the server:** the email's domain matches the website's domain; the website
+  answers; the hidden bot field is empty.
+- **Not wired up:** no link from the homepage or anywhere else, marked not to be indexed, and the submit route
+  refuses while the switch `signup_open` is off. With the switch off the page tells a visitor that free checks are
+  not open yet and offers early access.
+- **Testing while closed:** the operator can open sign-up for named test addresses only, so the whole path can be
+  run end to end on `vc-test` and the fixture trades without opening it to anyone else.
+
+When the switch is on, a submission makes the record in section 1, sends a sign-in link, and after the person signs
+in creates the company and starts the free check.
+
+## 3. The free check
+
+### What the person sees
+
+1. They sign in from the emailed link and land on a page saying we are reading their website, with each stage
+   listed and marked as waiting, working or done. It says to come back later and that we will email.
+2. An email when the first results are ready, and one when everything is done. Two emails, not one per stage.
+   The stages update live in the app for anyone watching.
+3. Results, each with its true count and the best three shown in full:
+   - facts found, split into checked against their source and not yet checked
+   - outside sources found
+   - contradictions inside their own material
+   - contradictions between their material and other sites
+   - forum conversations in their field
+   - pain points
+4. Below the three, the remaining rows are blurred with a "Subscribe now to see more" button over them. Sections
+   for AI answer tracking and for written content show what a subscriber gets, with the same button.
+5. The button goes to the subscription page, which is the Checkout step in `billing/README.md` section 3.
+
+### Rules for the build
+
+- **Hidden rows never reach the browser.** The server sends the count and three rows. The blur is drawn over
+  placeholder rows. Nothing a subscriber pays for may be readable in the page source or a network response.
+- **The best three, not the first three.** Order contradictions by how much they matter (a price, a dimension or a
+  safety figure before a wording difference), forum conversations by relevance. If a kind has three or fewer rows,
+  show them all and say so.
+- **"Verified" keeps its meaning.** In the app a fact is confirmed by a person at the company. In a free check
+  nobody has confirmed anything. Use "checked against its source" and "not yet checked", and do not show a
+  confirmed count.
+- **No person accepts the set-up proposals.** `onboard.profile`, `onboard.pain_points`, `onboard.searches` and
+  `onboard.places` produce proposals that a person accepts today. A free check has to run through without that.
+  Use the proposals as they stand, marked as not reviewed, and let the person review them after subscribing.
+- **Any trade.** Nothing may assume a trade. Test on the hand-dryer and consultancy fixtures.
+- **It is a set of limits, not a new kind of account.** Use the entitlements record from `billing/README.md`
+  section 6, with a plan called `free_check`, billed to nobody.
+
+### Limits of a free check
+
+Numbers in square brackets are proposals. Build them as settings.
+
+| Limit | Value |
+|---|---|
+| Pages read from the website | [50] |
+| Uploads, YouTube, connected storage | None |
+| AI answer tracking | None |
+| Content writing steps | None |
+| Forum search | One pass, capped at [10] searches, no weekly repeat |
+| Rows shown of each kind | 3 |
+| Refresh | None. It runs once |
+| Direct cost | Stops at [$10] |
+| Checks per company website | One |
+| Checks started per day, all companies | [10] |
+| Kept for | [60] days after the check if the company does not subscribe, then deleted |
+
+**The cost stop is a real stop here.** A paying company is never stopped by its cost ceiling. A free check is: at
+the limit it finishes the stage in hand, shows what it has, and tells the operator. The existing daily cap still
+applies on top.
+
+**Guarding against misuse.** The email must be confirmed, by the sign-in link, before anything is spent. The
+email's domain must match the website's, so nobody runs a check on a competitor at our cost. The operator can allow
+an exception by hand. One check per website. The daily limit queues the rest and tells the person when theirs will
+start.
+
+### When they subscribe
+
+The free check becomes the account. Nothing is read twice. The limits change to the paid plan's, the hidden rows
+appear, and the stages that were held back (answer tracking, content, the full forum tracker, the rest of the
+website) are queued. The set-up proposals are offered for review.
+
+### For the operator
+
+- The System page lists free checks: company, state, cost so far against the stop, and whether the person has
+  come back to look.
+- The operator is told when a check completes, with the counts, so Adrian can follow up in person.
+- A Help entry in `HELP` for every new page, as the standing rule requires.
+
+## Cost
+
+Not measured. The estimate is 5 to 10 US dollars a check, with low confidence.
+
+- Lisclare's spend log holds 41.56 dollars. Answer tracking is about 24 of it. Content, planning and judging are
+  about 9.50. Neither runs in a free check. What is left is about 8: forum tracker 5.60, fact steps 1.80, set-up
+  0.50.
+- The first full reading of Lisclare's website is not in that log, which begins on 27 December. It is the largest
+  stage of a free check and its cost is unknown.
+
+**Measure before opening.** Run one capped free check on a test company, record the cost by stage, and report it
+against the 10 dollar stop. Set the page and search limits from that.
+
+## Consent and the law, as it stands
+
+From memory, for the solicitor to confirm. Text messages are left out of this build, so their rules are not covered.
+
+- An email that tells a person their results are ready is a service message and needs no marketing consent.
+- Marketing email in the UK and EU: an unticked box, ticked by the person, is the safe form in every country.
+  The early-access form is different in kind: the emails are what the person asks for by submitting, and the form
+  says so beside the button.
+- United States: marketing email needs a working unsubscribe and a postal address.
+- California: its privacy law probably does not reach a company of our size. A notice at collection costs nothing
+  and the privacy policy can carry it.
+- Keep, for each person, the wording they saw, its version, the time and what they ticked.
+
+## What the terms draft needs
+
+For the marketing session to add to the draft, then the solicitor:
+
+- A clause for the free check: what it reads, that it runs once, what is shown, how long it is kept, and that we
+  may end it.
+- The email sequence and product news in the privacy policy's table of what we hold and why.
+- A retention period for people on the early-access list who never sign up.
+
+## Tests
+
+In the self-test group, on test accounts only:
+
+- A submission without the acceptance box is refused. One with it records the wording version.
+- An unconfirmed address gets the first email only. An unsubscribed address gets nothing, from any step.
+- With `early_access_sequence` off, nothing is sent. With `signup_open` off, the submit route refuses.
+- An email whose domain differs from the website's is refused.
+- A second check for the same website is refused.
+- A free check starts no answer tracking job and no content job, and reads no more than the page limit.
+- A free check that reaches its cost stop stops, and a paying company at its ceiling does not.
+- A response for a free check contains three rows of each kind and no more, whatever the count.
+- After subscribing, the hidden rows appear and no page is read a second time.
+
+## For Adrian to decide
+
+1. The numbers in square brackets: 50 pages, 10 forum searches, the 10 dollar stop, 10 checks a day, 60 days kept.
+2. Whether people already on the early-access list get the sequence. They accepted no terms. The cautious course
+   is one email asking them to confirm, and nothing more if they do not.
+3. The address replies go to.
+4. Go for each step, separately: the new early-access form on the live site, the sequence, and opening sign-up.
+
+## Building order
+
+1. The record of people, the early-access form with acceptance, and the sequence with sending switched off. The
+   three emails drafted and shown to Adrian.
+2. The sign-up page, unwired, open to named test addresses only.
+3. The `free_check` limits in the job runner, run on a test company and measured against the 10 dollar stop.
+4. The results pages with three rows and the hidden rest, and the subscribe button. This step needs the
+   subscription page from `billing/README.md`.
