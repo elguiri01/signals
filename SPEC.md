@@ -1176,3 +1176,30 @@ Differences from the brief, and things it conflicts with:
 - Not built: deleting a free check after its kept-until date. The date is recorded and listed; nothing is deleted.
 - A new paying company has one `truth.rescan` queued and no schedules: schedules are still added by the operator.
 
+## Draft forum replies (30 December 2026)
+
+Adrian's decisions: a draft is written only for a conversation a person picks; no product names unless the
+company says so, as a rule kept per company per forum, off by default, which the person can change for the one
+draft; the line saying who is writing is always in the company's first reply in a conversation, names no role, and
+the company can edit it; the agency can ask for a draft. The software never posts.
+
+- Migration `20270107090000_reply_drafts.sql`. `community.reply_names_products` (false) is the per-company,
+  per-forum rule. The opening line is `tenant.settings.replies.disclosure`, defaulting to "I work for NAME."
+  (`reply_disclosure`, `reply_disclosure_set`: the company only).
+- `reply_request(thread, names_products, remember)` makes a `draft_reply` row in state `writing` and queues one
+  `replies.draft` job. A person at the company who may engage, or its agency, may ask, edit (`reply_save`) and
+  discard (`reply_discard`). Only a person at the company records it as posted (`reply_posted`), which also marks
+  the conversation Replied. A forum whose rules prohibit company posts gets no draft.
+- `tools/replies.py`: the writer is offered the company's accepted, public facts only, found by the words of the
+  question. DeepSeek writes; each sentence stands alone and must cite a fact, with every figure in that fact, or it
+  is dropped. If the writer says the facts do not answer the question, or fewer than two sentences survive, no
+  draft is written and the page says why. A draft that names a product or carries a link when it may not is thrown
+  away. No draft carries a web address. Forum rules are read from the company's own `community` row.
+- App: Forum list, Draft a reply on each conversation. Help: the Forum list entry.
+- Tests: `tools/test_replies.py` (23 rules in a rolled-back transaction; `--browser` runs one real draft on the
+  self-test company). `python3 tools/replies.py trial COMPANY N --confirm` prints drafts and stores nothing.
+- Measured on Lisclare's top-ranked conversations: about one in five gets a draft; most are refused because the
+  facts do not answer what was asked. A draft costs well under one cent.
+- Not built: choosing facts by meaning rather than by words; a second judge on the draft, as the guidance pages
+  have; the list of forums with their product rule in one place (it is set from the draft window).
+
