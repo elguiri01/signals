@@ -1203,3 +1203,17 @@ the company can edit it; the agency can ask for a draft. The software never post
 - Not built: choosing facts by meaning rather than by words; a second judge on the draft, as the guidance pages
   have; the list of forums with their product rule in one place (it is set from the draft window).
 
+## Homepage, version 4 (30 December 2026): built behind a switch, not deployed
+
+- `site/switches.json` `homepage_v4` (false). Off: `site/build.py` writes `index.html` exactly as before. `--preview`
+  writes `site/preview/homepage-v4.html` and `homepage-v4-terms.html` (the early-access form with acceptance) and
+  never touches `index.html`. On: `index.html` is the new page, with the form `early_access_terms` selects.
+- `site/home_v4.py` builds the page. Every reader-visible string comes from `site/homepage-copy-draft.json` or from
+  the invented company in `fixture/demo/`. No copy is typed into the builder. A missing string stops the build.
+- `site/copy_fill.py` asks DeepSeek for a string the file lacks, from fact fragments, with the humanizer's rules,
+  checks it, and records its key under `_added_by_deepseek`. Strings given in Adrian's brief are under
+  `_from_brief`; the early-access form's existing wording is under `_carried_over`.
+- With the acceptance form on, `cta_body_with_sequence` and `hero_note_with_sequence` replace the lines that
+  promise one note, and the form's own wording replaces `cta_note`.
+- `tools/test_homepage.py` checks the rendered previews in a browser.
+

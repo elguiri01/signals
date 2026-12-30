@@ -76,5 +76,106 @@
  "cta_body": "VeroContext is in early access and not open for sign-up yet. Leave a work email and we will send one note when early access opens. No account, no commitment.",
  "cta_label": "Get early access",
  "cta_note": "We use your email only to tell you when early access opens.",
- "footer_tagline": "The record first. Then speed."
+ "footer_tagline": "The record first. Then speed.",
+ "cta_body_with_sequence": "VeroContext is in early access and not open for sign-up yet. Leave a work email and we will send a few emails about how VeroContext works, plus news of when it opens. Every email has an unsubscribe link. No account, no commitment.",
+ "_added_by_deepseek": [
+  "cta_body_with_sequence",
+  "hero_visual_label",
+  "demo_marker",
+  "demo_marker_note",
+  "demo_tabs_label",
+  "demo_record_heading",
+  "demo_fact_label",
+  "demo_source_label",
+  "demo_contradiction_label",
+  "demo_contradiction_note",
+  "demo_conversations_heading",
+  "demo_problem_label",
+  "demo_person",
+  "demo_draft_label",
+  "demo_reply",
+  "demo_answers_heading",
+  "demo_record_says_label",
+  "demo_assistants",
+  "demo_question",
+  "demo_wrong_answer",
+  "demo_right_answer",
+  "hero_note_with_sequence"
+ ],
+ "hero_visual_label": "Checked company record joined to pages, conversations and AI answers",
+ "demo_marker": "Invented example",
+ "demo_marker_note": "The company, the forum and the people in this panel are invented, to show what the product looks like.",
+ "demo_tabs_label": "Product demo tabs",
+ "demo_record_heading": "One fact from the record",
+ "demo_fact_label": "Recorded fact",
+ "demo_source_label": "Source page",
+ "demo_contradiction_label": "Contradiction flagged",
+ "demo_contradiction_note": "Two of the company's own documents disagree here, and a person at the company decides which is true.",
+ "demo_conversations_heading": "One forum thread",
+ "demo_problem_label": "Problem picked out",
+ "demo_person": "Dana Whitlock",
+ "demo_draft_label": "Draft reply for NAME to post, never posted by the software",
+ "demo_reply": "I work for Merrowbrook Water. Our softeners remove clear-water iron up to 2 parts per million, and our well water system removes iron up to 10 parts per million, using air injection with no chemicals or salt, on water with a pH between 6.8 and 8.5. That system is not a water softener and does not reduce hardness.",
+ "demo_answers_heading": "What assistants answered",
+ "demo_record_says_label": "Record says",
+ "demo_assistants": [
+  "Assistant A",
+  "Assistant B",
+  "Assistant C"
+ ],
+ "demo_tabs": [
+  "Record",
+  "Conversations",
+  "Answers"
+ ],
+ "_from_brief": [
+  "demo_tabs",
+  "proof_tiles",
+  "proof_caption"
+ ],
+ "proof_tiles": [
+  {
+   "n": "19",
+   "label": "wrong"
+  },
+  {
+   "n": "9",
+   "label": "no answer"
+  },
+  {
+   "n": "92",
+   "label": "right"
+  },
+  {
+   "n": "0 of 30",
+   "label": "named"
+  }
+ ],
+ "proof_caption": "One manufacturer, first day",
+ "form": {
+  "placeholder": "you@yourcompany.com",
+  "submit_label": "Join the early access list",
+  "home_label": "VeroContext home",
+  "nav_label": "Main navigation",
+  "done_title": "You’re on the list.",
+  "done_before": "We’ll send one note to ",
+  "done_after": " when early access opens.",
+  "failed": "That did not go through. Please check the address and try again.",
+  "accept_before": "I accept the ",
+  "accept_terms": "terms",
+  "accept_between": " and the ",
+  "accept_privacy": "privacy policy",
+  "accept_after": ".",
+  "receive": "You will receive a few emails about how VeroContext works and news of when it opens. Every email has an unsubscribe link. No account or commitment required.",
+  "tick": "Please tick the box to accept the terms and the privacy policy.",
+  "sent_before": "We have sent an email to ",
+  "sent_after": ". Open it and confirm your address to hear from us."
+ },
+ "_carried_over": [
+  "form"
+ ],
+ "demo_question": "Does the Merrowbrook RO5 make my well water safe from bacteria?",
+ "demo_wrong_answer": "The Merrowbrook RO5 also disinfects the water, so you do not need separate disinfection on a well.",
+ "demo_right_answer": "The Merrowbrook RO5 is for water that is already safe from bacteria, so on a private well you should disinfect the water first.",
+ "hero_note_with_sequence": "Early access. A few emails about how it works and when it opens. No account."
 }
