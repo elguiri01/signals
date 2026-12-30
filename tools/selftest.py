@@ -35,7 +35,7 @@ CARE = r"hoist|carer|care home|profiling|hospital bed|bed ?rail|sling|wheelchair
 CONFIG = {"daily_cap_usd": 1.5, "families": ["hoists", "beds", "other", "none"], "care_terms": CARE, "open_months": 12, "brand_terms": ["Testwell"], "site_topics": [],
           "entities": [{"kind": "own_brand", "name": "Testwell", "aliases": ["Testwell"]}], "community_patterns": ["^forum\\."], "feeds": [], "themes_note": "Fixture for the nightly self-test."}
 DESCRIBES = "a made-up supplier of hoists and profiling beds, used to test this software"
-KEEP = {"job", "job_run", "job_schedule", "member", "invite", "spend", "support_ticket", "tracker_state", "provider_task", "source", "upload"}   # the account, and the record of what ran and what it cost
+KEEP = {"entitlement", "job", "job_run", "job_schedule", "member", "invite", "spend", "support_ticket", "tracker_state", "provider_task", "source", "upload"}   # the account, and the record of what ran and what it cost
 
 
 # ------------------------------------------------------------------ setup
