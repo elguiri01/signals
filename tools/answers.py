@@ -102,7 +102,10 @@ verdict:
           maker, speaks only in general, or is about a different product.
 note: at most 16 words. For wrong, quote what the answer said.
 
-Reply with a JSON array and nothing else, one object for every item: {"i": number, "verdict": "...", "note": "..."}."""
+confidence: a number from 0 to 1, how sure you are of the verdict.
+
+Reply with a JSON array and nothing else, one object for every item: {"i": number, "verdict": "...", "note": "...", "confidence": number}."""
+SCORE_VERSION = "score-2"          # score-1 asked for no confidence; the rules a verdict is given by are the same
 
 
 def parse_list(txt):
@@ -545,7 +548,11 @@ def run(ctx):
         try:
             for o in parse_list(ask_claude(ctx, body, SCORE_SYSTEM, 2500, "scoring %d answers" % len(part))):
                 if isinstance(o.get("i"), int) and 0 <= o["i"] < len(part) and o.get("verdict") in ("right", "wrong", "absent"):
-                    verdicts[part[o["i"]][0]] = (o["verdict"], str(o.get("note") or "")[:200])
+                    try:
+                        cf = max(0.0, min(1.0, round(float(o.get("confidence")), 2)))
+                    except (TypeError, ValueError):
+                        cf = None
+                    verdicts[part[o["i"]][0]] = (o["verdict"], str(o.get("note") or "")[:200], cf)
         except Exception as ex:
             problems.append("a batch of answers could not be scored: %s" % type(ex).__name__)
     brands = name_brands(ctx, [(i, r[2]) for i, r in enumerate(rows) if r[0][1] == "category" and r[2]], problems)
@@ -559,8 +566,11 @@ def run(ctx):
         named = any(re.search(r"(?<![a-z0-9])" + re.escape(n.lower()) + r"(?![a-z0-9])", low) for n in names if len(n) > 2) if text else None
         cited = any(dom and re.search(r"https?://([a-z0-9-]+\.)*" + re.escape(dom) + r"(/|$)", u.lower()) for u in urls) if text else None
         v = ("no_answer", str(err or "the engine returned no text")[:200]) if not text else verdicts.get(i, (None, "")) if q[1] == "fact" else (None, "")
-        c.execute("""insert into answer_run (tenant_id, question_id, engine, model, locale, answer, sources, verdict, verdict_note, named, cited, cost_usd, brands)
-                     values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,0,%s)""", (tid, q[0], eng, model, iso, text[:20000], json.dumps(urls), v[0], v[1], named, cited, json.dumps(brands.get(i, []))))
+        rid = c.execute("""insert into answer_run (tenant_id, question_id, engine, model, locale, answer, sources, verdict, verdict_note, named, cited, cost_usd, brands)
+                     values (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,0,%s) returning id""", (tid, q[0], eng, model, iso, text[:20000], json.dumps(urls), v[0], v[1], named, cited, json.dumps(brands.get(i, [])))).fetchone()[0]
+        if v[0]:                                                            # the verdict as a judgment too: who gave it, with which prompt, how sure
+            mine = v[0] != "no_answer"
+            c.execute("select learn_tag_add(%s,'answer_run',%s,'verdict',%s,%s,%s,%s,%s::numeric)", (tid, str(rid), v[0], "model" if mine else "rule", MODEL if mine else "", SCORE_VERSION if mine else "", v[2] if len(v) > 2 else None))
     c.commit()
     tidy_names(ctx, problems)
     read_said(ctx, problems)

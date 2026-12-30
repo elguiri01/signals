@@ -1217,3 +1217,58 @@ the company can edit it; the agency can ask for a draft. The software never post
   promise one note, and the form's own wording replaces `cta_note`.
 - `tools/test_homepage.py` checks the rendered previews in a browser.
 
+## Cross-customer learning: the data layer (30 December 2026)
+
+What is stored so that answers can be compared across companies, and one operator page. No dashboard yet.
+Nothing from it is shown to a customer, published or exported without Adrian's go.
+
+**Two layers.**
+- Detail, per company: `learn_tag`, `learn_correction`, `learn_event`, `learn_reading`, `learn_reading_question`,
+  `reply_outcome`. Row-level security lets `platform_admin` read and nobody else, a company's own people included.
+  Every table cascades from `tenant`, so the detail goes when the company goes.
+- Anonymised totals: `learn_total`. Counts by month, trade, assistant, kind of fact and cause. No company id, no
+  name, no text. Each row carries its answers and its companies. Built once a day by job `system.learning` for the
+  open months (this one and last); a closed month is never rebuilt. `learn_total_left` holds the counts of a company
+  removed during an open month, so the next build keeps them.
+
+**The lists, one for every company:** `learn_list` (trade, fact_kind, cause). `tenant.kind` is real, test, demo or
+fixture; only real companies that are not free checks and not switched out (`tenant.learn_exclude`) count
+(`learn_counts`). Lisclare is real.
+
+**Append-only.** A tag, verdict or cause is one row in `learn_tag` with who gave it (model, rule or person), the
+model, the prompt version and a confidence. `learn_tag_add` writes a correction as a new row whose `supersedes`
+points at the old one; `learn_tag_now` is what stands. Updates are refused by trigger. `answer_run.verdict` stays
+as the scorer wrote it; a person's override lives in `learn_tag`, and the totals read the standing value.
+
+**Who tags.** `tools/learn.py`, job `learn.tag`, Haiku, through the job's spending check and the spend log.
+Kind of fact: the company's attribute names are sorted once, and only facts under a mixed attribute are read one
+by one. Cause: rules first from `fact_conflict` and `external_conflict` (the tag links the conflict row), then the
+model for name collision and record-may-be-wrong; everything else is unknown. `learning_settings.auto_tag` is off:
+tagging is run by hand per company until Adrian says otherwise. The scorer in `answers.py` now asks for a
+confidence (prompt `score-2`; the rules a verdict is given by did not change).
+
+**The timeline.** Triggers write `learn_event` when a page is placed, a contradiction is settled, an outside
+contradiction is decided, an accepted fact changes, or a reply is marked posted. A trigger fault never stops the
+write it watches.
+
+**Comparison groups.** `learn_reading_make` stores a before-and-after reading only when it has questions a change
+touched and questions nothing touched. `learn_reading_result` always returns both.
+
+**Replies.** `reply_outcome`: posted as written, posted after editing (with the share of words changed, from
+`draft_reply.written_body`), not used, removed, drew a response. From the person, or from the comment counts the
+tracker already reads. No new contact with any forum.
+
+**Corrections.** `learn_correction`: a proposed fact approved, edited or rejected by a person, and each override.
+
+**Free checks.** `free_check_benchmark`: counts and a date per finished check, no site, kept after the check goes.
+
+**Forums.** `forum_rules` was already one row a forum, tied to no company. `forum_trade` adds the trades it serves.
+`community` stays per company: it is that company's watch list and its product-naming rule.
+
+**Limits.** `learning_settings.pool_text` is off and nothing reads it: one company's text is never pooled with
+another's. No share is shown for a cell under 5 companies or 200 answers (`learn_share`).
+
+**The page.** System, tab Learning (`learning_page()`), operator only, with a Help entry only the operator sees.
+
+**Tests.** `tools/test_learning.py` (rules in a rolled-back transaction; `--browser` for the page).
+

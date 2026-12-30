@@ -110,7 +110,7 @@ class Ctx:
 
 
 def load_handlers():
-    import forum, forum_rules, forum_reddit, balances, problems, context_jobs, selftest, onboard, company, watch, rescan, variants, answers, planner, replies      # noqa: F401  (each registers its kinds)
+    import forum, forum_rules, forum_reddit, balances, problems, context_jobs, selftest, onboard, company, watch, rescan, variants, answers, planner, replies, learn      # noqa: F401  (each registers its kinds)
 
     def script(kind, argv):
         def run(ctx):
@@ -164,6 +164,8 @@ def tick(c):
     # work that belongs to no company: the balance left with each outside service, once an hour
     if not c.execute("select 1 from job where kind='system.balances' and (state in ('queued','running') or created_at > now() - interval '60 minutes')").fetchone():
         enqueue(c, None, "system.balances", max_attempts=1); n += 1
+    if not c.execute("select 1 from job where kind='system.learning' and (state in ('queued','running') or created_at > now() - interval '24 hours')").fetchone():
+        enqueue(c, None, "system.learning", max_attempts=1); n += 1              # the anonymised totals, once a day
     if not c.execute("select 1 from job where kind='system.watch' and (state in ('queued','running') or created_at > now() - interval '60 minutes')").fetchone():
         enqueue(c, None, "system.watch", max_attempts=1); n += 1                 # and a look for anything that has quietly stopped
     if not c.execute("select 1 from job where kind='system.costs' and (state in ('queued','running') or created_at > now() - interval '60 minutes')").fetchone():

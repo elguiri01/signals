@@ -2452,15 +2452,44 @@
        "If a name, a pain point or a community is missing, tell your agency or use the help box below.",
        "The list is refreshed every morning. New conversations come from the forums' own feeds and from Reddit each day. The full set of searches is run when you or your agency ask for it."
       ]
+     },
+     {
+      "slug": "learning",
+      "group": "Operator",
+      "operator": true,
+      "title": "Learning",
+      "go": "system/learning",
+      "goLabel": "Open Learning",
+      "why": [
+       "You can see what is being recorded for learning across companies, and since when.",
+       "You can see what is not recorded yet, so a gap is known before it is needed.",
+       "You can see how often our own extraction and scoring are corrected by a person."
+      ],
+      "intro": "One page of plain tables for the operator. It shows what is recorded for learning across companies, the anonymised totals, and our own error rates. No customer sees it.",
+      "steps": [
+       "Read What is recorded first. Each line shows where the item is kept, how many rows there are and the earliest one.",
+       "Read What is not recorded next. Each line says why.",
+       "The totals come after. The bad numbers are first: wrong, then missing, then right. Every line shows how many answers and how many companies it rests on.",
+       "A line that rests on fewer than 5 companies or fewer than 200 answers shows counts and the words too few to read. No percentage is shown for it.",
+       "Our own error rates show how many proposed facts people edited or rejected, and how many verdicts and causes a person overrode.",
+       "The last line shows when the totals were last built and what tagging cost since the run before."
+      ],
+      "notes": [
+       "Only real companies count in the totals. Test, demo and fixture companies and free checks never do.",
+       "The totals hold counts only: no company, no names and no text. A closed month is never rebuilt, so it stays when a company leaves.",
+       "A tag or verdict is never overwritten. A correction is a new row that points at the old one.",
+       "Nothing on this page is shown to a customer, published or exported without Adrian's go.",
+       "Pooling one company's text with another's is not built. The setting for it is off."
+      ]
      }
     ];
     function helpPage() {
-      var sub = route().sub, h = HELP.filter(function (x) { return x.slug === sub; })[0];
+      var isOp = !!(typeof me !== "undefined" && me && me.platform), sub = route().sub, h = HELP.filter(function (x) { return x.slug === sub && (!x.operator || isOp); })[0];
       function open(slug) { setRoute("help", slug); pane.textContent = ""; helpPage(); window.scrollTo(0, 0); }
       if (!h) {
         $("page-title").textContent = "Help";
         pane.appendChild(el("p", "lead", "One page for each page and tab. Each starts with what the page does for you, then shows how to use it."));
-        var groups = [], by = {}; HELP.forEach(function (x) { if (!by[x.group]) { by[x.group] = []; groups.push(x.group); } by[x.group].push(x); });
+        var groups = [], by = {}; HELP.forEach(function (x) { if (x.operator && !isOp) return; if (!by[x.group]) { by[x.group] = []; groups.push(x.group); } by[x.group].push(x); });
         var grid = el("div", "helpgrid");
         groups.forEach(function (g) { var box = el("div", "helpgroup"); box.appendChild(el("h2", "sect", g)); by[g].forEach(function (x) { var a = el("a", "helpitem"); a.href = "#/help/" + x.slug; a.appendChild(el("b", null, x.title)); a.appendChild(el("span", null, x.intro)); a.addEventListener("click", function (e) { e.preventDefault(); open(x.slug); }); box.appendChild(a); }); grid.appendChild(box); });
         pane.appendChild(grid); askBox(pane, "", "I need more help"); return;
@@ -2474,7 +2503,7 @@
       art.appendChild(el("h2", "sect", h.go === "" ? "What each will do" : "How to use it")); var ol = el(h.go === "" ? "ul" : "ol", "helpsteps"); h.steps.forEach(function (t) { ol.appendChild(el("li", null, t)); }); art.appendChild(ol);
       art.appendChild(el("h2", "sect", "Good to know")); var ul = el("ul", "helpsteps"); h.notes.forEach(function (t) { ul.appendChild(el("li", null, t)); }); art.appendChild(ul);
       if (h.go && (manage || ["people", "verification-settings"].indexOf(h.go) < 0)) { var goB = el("a", "btn small", h.goLabel); goB.href = "#/" + h.go; goB.addEventListener("click", function (e) { e.preventDefault(); var p = h.go.split("/"); setRoute(p[0], p[1] || ""); routeGo(); }); var w = el("p", "helpgo"); w.appendChild(goB); art.appendChild(w); }
-      var i = HELP.indexOf(h), nav = el("p", "helpnav"); [[i - 1, "Before: "], [i + 1, "Next: "]].forEach(function (x) { var o = HELP[x[0]]; if (!o) return; var a = el("a", null, x[1] + o.title); a.href = "#/help/" + o.slug; a.addEventListener("click", function (e) { e.preventDefault(); open(o.slug); }); nav.appendChild(a); });
+      var i = HELP.indexOf(h), nav = el("p", "helpnav"); [[i - 1, "Before: "], [i + 1, "Next: "]].forEach(function (x) { var o = HELP[x[0]]; if (!o || (o.operator && !isOp)) return; var a = el("a", null, x[1] + o.title); a.href = "#/help/" + o.slug; a.addEventListener("click", function (e) { e.preventDefault(); open(o.slug); }); nav.appendChild(a); });
       askBox(art, h.slug, "I need more help with this"); art.appendChild(nav); pane.appendChild(art);
     }
     // A question from a Help page. It is answered at once from the manual; if that does not settle it, it becomes a ticket for a person.
@@ -2515,12 +2544,60 @@
       var dt = function (t) { return t ? new Date(t).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""; };
       function rpc(fn, args) { return authed(function (tk) { return call("/rest/v1/rpc/" + fn, { method: "POST", body: args }, tk); }); }
       $("page-title").textContent = "System"; pane.appendChild(el("p", "lead", "For the people who run VeroContext: support tickets from every company, the background work with what it cost, and what is left with each service the product depends on."));
-      var subs = el("div", "subtabs"), list = el("div"), tabs3 = {}, cur = ({ answered: "answered", resolved: "resolved", closed: "closed", jobs: "jobs", services: "services", billing: "billing", signups: "signups", watch: "watch", check: "check" })[route().sub] || "open";
-      [["open", "Open tickets"], ["answered", "Answered automatically"], ["resolved", "Settled by the asker"], ["closed", "Closed"], ["jobs", "Jobs and spend"], ["services", "Services and balances"], ["billing", "Billing"], ["signups", "Sign-ups"], ["watch", "Watch"], ["check", "Statement check"]].forEach(function (t) { var b = el("button", "subtab", t[1]), n = el("span", "count", ""); b.type = "button"; b.appendChild(n); b.addEventListener("click", function () { show(t[0]); }); tabs3[t[0]] = { b: b, n: n }; subs.appendChild(b); });
+      var subs = el("div", "subtabs"), list = el("div"), tabs3 = {}, cur = ({ answered: "answered", resolved: "resolved", closed: "closed", jobs: "jobs", services: "services", billing: "billing", signups: "signups", watch: "watch", check: "check", learning: "learning" })[route().sub] || "open";
+      [["open", "Open tickets"], ["answered", "Answered automatically"], ["resolved", "Settled by the asker"], ["closed", "Closed"], ["jobs", "Jobs and spend"], ["services", "Services and balances"], ["billing", "Billing"], ["signups", "Sign-ups"], ["watch", "Watch"], ["check", "Statement check"], ["learning", "Learning"]].forEach(function (t) { var b = el("button", "subtab", t[1]), n = el("span", "count", ""); b.type = "button"; b.appendChild(n); b.addEventListener("click", function () { show(t[0]); }); tabs3[t[0]] = { b: b, n: n }; subs.appendChild(b); });
       pane.appendChild(subs); pane.appendChild(list);
-      function counts3() { rpc("support_counts", {}).then(function (r) { var d = r.ok && r.data || {}; Object.keys(tabs3).forEach(function (k) { if (k !== "jobs" && k !== "services" && k !== "billing" && k !== "signups" && k !== "watch" && k !== "check") tabs3[k].n.textContent = Number(d[k]) ? d[k] : ""; }); });
+      function counts3() { rpc("support_counts", {}).then(function (r) { var d = r.ok && r.data || {}; Object.keys(tabs3).forEach(function (k) { if (k !== "jobs" && k !== "services" && k !== "billing" && k !== "signups" && k !== "watch" && k !== "check" && k !== "learning") tabs3[k].n.textContent = Number(d[k]) ? d[k] : ""; }); });
         if (cur !== "jobs" && cur !== "services") rpc("system_status", {}).then(function (r) { if (r.ok && r.data) badges(r.data); });
         if (cur !== "watch") rpc("system_watch", {}).then(function (r) { if (r.ok && r.data) tabs3.watch.n.textContent = (r.data.open || []).length || ""; }); }
+      function learningTab() {
+        var mine = cur; counts3(); list.textContent = ""; list.appendChild(el("p", "empty", "Loading\u2026"));
+        rpc("learning_page", {}).then(function (r) {
+          if (mine !== cur || !list.isConnected) return; list.textContent = "";
+          if (!r.ok || !r.data) { list.appendChild(el("p", "empty", fail(r, "Learning could not be loaded."))); return; }
+          var d = r.data, e = d.errors || {}, st = d.settings || {}, co = d.companies || {}, day = function (t) { return t ? new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "nothing yet"; };
+          function table(title, heads, rows2, empty, note) {
+            var h3 = el("h3", "jh", title); h3.setAttribute("data-vc", "learn-h"); list.appendChild(h3); if (note) list.appendChild(el("p", "hint", note)); if (!rows2.length) { list.appendChild(el("p", "empty", empty)); return; }
+            var wrap = el("div", "jwrap"), t = el("table", "jtable"), tr = el("tr"); heads.forEach(function (h) { tr.appendChild(el("th", null, h)); }); t.appendChild(tr);
+            rows2.forEach(function (cells) { var r2 = el("tr"); cells.forEach(function (x) { r2.appendChild(el("td", null, x == null ? "" : String(x))); }); t.appendChild(r2); }); wrap.appendChild(t); list.appendChild(wrap);
+          }
+          var pct = function (row, k) { return row.readable ? row[k + "_pct"] + "%" : ""; };
+          list.appendChild(el("p", "hint", "What we record so that answers can be compared across companies. For the operator only: no customer sees this page, and nothing here is published or exported without Adrian's go. Companies: " + (co.real || 0) + " real, " + (co.test || 0) + " test, " + (co.fixture || 0) + " fixture, " + (co.demo || 0) + " demo. " + (d.counted || 0) + " count in the totals; " + (d.excluded || 0) + " switched out. Pooling text across companies is " + (st.pool_text ? "ON" : "off") + "."));
+          table("What is recorded", ["Item", "Kept in", "Rows", "Since"], (d.recorded || []).map(function (x) { return [x.item, x.store, x.rows, day(x.since)]; }), "Nothing is recorded.");
+          table("What is not recorded yet", ["Item", "Why"], [
+            ["A reply that was later removed", "Seen only when a person says so. The tracker's ordinary reading does not tell a removed reply from an edited conversation."],
+            ["Why a reply was not used", "Kept when a person gives a reason. No screen asks for one yet, so most rows will have none."],
+            ["Before-and-after readings", "A reading is stored only with both groups. None can be made until a page is placed, a contradiction settled, a fact changed or a reply posted between two runs of answers."],
+            ["Changes made before 30 December 2026", "Only what the tables already dated: pages placed and contradictions settled. Earlier fact edits were not dated."],
+            ["Confidence on verdicts before 30 December 2026", "The scorer was not asked for one. Those rows carry the model and prompt version and no confidence."],
+            ["Human decisions on facts before 30 December 2026", "Only confirmations were kept. Edits and rejections were not, so the error rate below starts from that day."],
+            ["Verdict overrides", "The record takes them. No screen lets a person override a verdict yet."],
+            ["Country at sign-up, retention deletion", "Not built. Reported with sign-up."]], "");
+          var tot = d.totals || [], G = { all: "All answers", assistant: "By assistant", trade: "By trade category", fact_kind: "By kind of fact", cause: "By cause, wrong and missing answers only", assistant_fact_kind: "By assistant and kind of fact" };
+          list.appendChild(el("h2", "sect", "Anonymised totals"));
+          list.appendChild(el("p", "hint", "Counts by month. No company, no names, no text. A percentage is shown only for a line resting on at least " + (st.min_companies || 5) + " companies and " + (st.min_answers || 200) + " answers. The bad numbers come first."));
+          if (!tot.length) list.appendChild(el("p", "empty", "No totals have been built yet."));
+          Object.keys(G).forEach(function (g) {
+            var rows2 = tot.filter(function (x) { return x.grain === g; }); if (!rows2.length) return;
+            var isCause = g === "cause";
+            table(G[g], ["Month", "Group", "Wrong", "Missing"].concat(isCause ? [] : ["Right", "Not scored"]).concat(["Answers", "Companies", "Share wrong", "Share missing"]).concat(isCause ? [] : ["Share right"]).concat([""]), rows2.map(function (x) {
+              var name = [x.trade, x.assistant, x.fact_kind, x.cause].filter(Boolean).join(" \u00b7 ").replace(/_/g, " ") || "all";
+              return [new Date(x.period + "T12:00:00Z").toLocaleDateString("en-GB", { month: "short", year: "numeric" }), name, x.wrong, x.missing].concat(isCause ? [] : [x.right, x.unscored]).concat([x.answers, x.companies, pct(x, "wrong"), pct(x, "missing")]).concat(isCause ? [] : [pct(x, "right")]).concat([x.readable ? "" : "too few to read"]);
+            }), "");
+          });
+          var decided = Number(e.facts_decided_by_people) || 0, vj = Number(e.verdicts_judged) || 0, cj = Number(e.causes_judged) || 0, share = function (n, of) { return of ? (Math.round(1000 * n / of) / 10) + "%" : "nothing to divide by"; };
+          table("Our own error rates", ["Measure", "Count", "Of", "Share"], [
+            ["Proposed facts a person edited before accepting", e.facts_edited || 0, decided + " decided by a person", share(Number(e.facts_edited) || 0, decided)],
+            ["Proposed facts a person rejected", e.facts_rejected || 0, decided + " decided by a person", share(Number(e.facts_rejected) || 0, decided)],
+            ["Verdicts a person overrode", e.verdicts_overridden || 0, vj + " verdicts given by a model", share(Number(e.verdicts_overridden) || 0, vj)],
+            ["Causes a person overrode", e.causes_overridden || 0, cj + " causes given by a rule or a model", share(Number(e.causes_overridden) || 0, cj)],
+            ["Kinds of fact a person overrode", e.kinds_overridden || 0, "", ""]], "", "Real companies only. Facts accepted by the company's own rule with no person involved (" + (e.facts_accepted_by_rule || 0) + ") are left out of the first two lines. Counted since " + day(e.since) + ".");
+          var lr = d.last_run;
+          table("The totals job", ["Last run", "Months built", "Lines", "Answers", "Companies", "Replies seen to draw a response", "Tagging cost since the run before", "Tagging cost in all"], lr ? [[new Date(lr.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }), lr.periods, lr.cells, lr.answers, lr.companies, lr.replies_seen, "$" + Number(lr.usd).toFixed(4), "$" + Number(d.tagging_usd).toFixed(4)]] : [], "The totals job has not run yet.", "Runs once a day. Building the totals costs nothing: it is counting. The cost shown is the tagging that feeds it.");
+          var bm = d.benchmark || {};
+          list.appendChild(el("p", "hint", "Free check counts kept for the benchmark: " + (bm.sites || 0) + " sites, of which " + (bm.test_sites || 0) + " were our own tests."));
+        });
+      }
       function checkTab() {
         var mine = cur; counts3(); list.textContent = ""; list.appendChild(el("p", "empty", "Loading\u2026"));
         rpc("judge_next", {}).then(function (r) {
@@ -2695,7 +2772,7 @@
           table("The last 60 jobs", ["Job", "Company", "What", "State", "Result", "Cost", "Finished"], (d.recent || []).map(function (j) { var st = el("span", "jstate " + j.state, { queued: "Waiting", running: "Running", done: "Done", failed: "Failed", cancelled: "Cancelled" }[j.state] || j.state); return [j.id, j.company || "", j.kind, st, (j.error || j.summary || "") + ((j.problems || []).length ? " (" + j.problems.length + " problem" + (j.problems.length > 1 ? "s" : "") + ": " + j.problems[0] + ")" : ""), Number(j.usd) ? "$" + Number(j.usd).toFixed(3) : "", dt(j.finished_at) || (j.state === "queued" ? "due " + dt(j.run_after) : "")]; }), "No jobs yet.");
         }).catch(function () {});
       }
-      function show(k, quiet) { cur = k; Object.keys(tabs3).forEach(function (x) { tabs3[x].b.classList.toggle("on", x === k); }); if (!quiet) setRoute("system", k === "open" ? "" : k); if (k === "jobs") jobs(); else if (k === "services") services(); else if (k === "billing") billingTab(); else if (k === "signups") signupTab(); else if (k === "watch") watchTab(); else if (k === "check") checkTab(); else load(); }
+      function show(k, quiet) { cur = k; Object.keys(tabs3).forEach(function (x) { tabs3[x].b.classList.toggle("on", x === k); }); if (!quiet) setRoute("system", k === "open" ? "" : k); if (k === "jobs") jobs(); else if (k === "services") services(); else if (k === "billing") billingTab(); else if (k === "signups") signupTab(); else if (k === "watch") watchTab(); else if (k === "check") checkTab(); else if (k === "learning") learningTab(); else load(); }
       function load() {
         var mine = cur; counts3(); rpc("support_tickets", { p_status: cur }).then(function (r) {
           if (mine !== cur || !list.isConnected) return; var rows = Array.isArray(r.data) ? r.data : []; list.textContent = "";
