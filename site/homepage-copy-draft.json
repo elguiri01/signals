@@ -1,5 +1,11 @@
 {
- "_note": "DRAFT homepage copy, version 3, 30 Dec 2026: written to the marketing lead; the checked record is the centre and pages, conversations and AI answers stand on it. Versions 1 (answers-led) and 2 (forum-led) are earlier commits of this file. Written by DeepSeek from fact fragments; not humanized, not wired into build.py, not deployed. Nothing here goes live without Adrian's go. Open points: pick one h1; forum reply drafting (SPEC item 8) is described but not built; the proof section uses one client's first-day answer figures and needs Adrian's and the client's agreement; the Google sentence is quoted from developers.google.com/search/docs/fundamentals/using-gen-ai-content and should be linked; 'analysts report' needs a named, linked source or should be cut; shift_body (95 words) and pillars 2 and 3 (58 and 52 words) run over their limits; the page needs new section slots (idea, loop, contrast, also) that the current layout does not have.",
+ "_note": "DRAFT homepage copy, version 4, 30 Dec 2026. For the marketing lead; the checked record at the centre; pages, conversations and AI answers stand on it. Written by DeepSeek from fact fragments, then passed through the humanizer rules (orchestrator vendor/humanizer) block by block with tightening. Not wired into build.py, not deployed. Nothing here goes live without Adrian's go. 'h1' is the proposed headline; 'h1_options' are the alternatives. The proof figures are one unnamed client's first-day AI answer results, used with Adrian's agreement (30 Dec 2026). Forum reply drafting, described in pillar 2, is being built. Earlier versions are earlier commits of this file.",
+ "_sources": {
+  "google_guidance": "https://developers.google.com/search/docs/fundamentals/using-gen-ai-content",
+  "glenn_gabe": "https://www.youtube.com/watch?v=Typ9bzmfk7Y",
+  "glenn_gabe_note": "Google's November 2026 Core Update: six case studies. Link taken from the Diggity Marketing December 2026 roundup; open it and confirm it is the right video before it goes live."
+ },
+ "h1": "Move fast on facts *you have checked*.",
  "title": "VeroContext: Get the record right first",
  "meta_description": "One checked record of what is true about your company and products. Then your pages, your replies and your view of AI answers stand on it.",
  "hero_kicker": "The ground under everything you say",
@@ -11,7 +17,7 @@
   "Move fast on facts *you have checked*."
  ],
  "hero_lead": "You are asked for more, faster, and blamed when a wrong figure goes out.",
- "hero_body": "Buyers decide in forums and AI answers, on facts nobody has checked against each other. VeroContext builds one checked record from your own site, flags what contradicts, and has your people approve what is true. Then your pages, replies and view of AI answers stand on it. You can say yes to speed.",
+ "hero_body": "Buyers decide in forums and AI answers, on facts nobody has checked against each other. VeroContext builds one checked record from your own site. Your people approve what is true. Your pages, replies and view of AI answers stand on it. You can say yes to speed.",
  "hero_button": "Get early access",
  "hero_link": "See how it works",
  "hero_note": "Early access. One note when it opens. No account.",
@@ -33,10 +39,10 @@
  "strip": "Pages that say one thing • Your people in the room • You know what assistants say",
  "shift_kicker": "The shift",
  "shift_h2": "Buyers decide *somewhere you cannot see*.",
- "shift_body": "They ask AI assistants. They talk in forums, describing the problem before they name any brand. Assistants answer with confidence, and some answers about your products are wrong. You never see them. Your own site often says two different things about the same product, and old pages elsewhere say a third. AI makes the pace faster. Google's Search guidance says: \"It is critical to manually factcheck and review all AI-generated content for accuracy and trustworthiness before publishing.\" Analysts report that sites which published AI content at a scale no person reviewed rose, then fell hard.",
+ "shift_body": "Buyers ask AI assistants about your products. Some answers are wrong, and you never see them. In forums, buyers describe the problem before they name a brand. Your own site often says two different things about one product. Old pages elsewhere say a third. AI makes the pace faster. Google's Search guidance says: \"It is critical to manually factcheck and review all AI-generated content for accuracy and trustworthiness before publishing.\" Glenn Gabe calls the pattern \"Mt. AI\": sites that surge on low-effort AI content and then crash.",
  "idea_kicker": "The idea",
  "idea_h2": "Get *the record* right first.",
- "idea_body": "VeroContext reads your own website and builds your record: one checked account of what is true about your company and products. Each fact is tied to the page it came from. Contradictions are flagged, on your site and on outside sites. Your own people approve what is true. Nothing is drafted from a fact that has not been checked.",
+ "idea_body": "VeroContext reads your website and builds your record: one checked account of what is true about your company and products. Each fact links to its source page. It flags contradictions, on your site and elsewhere. Your people approve what is true. Nothing is drafted from an unchecked fact.",
  "pillars": [
   {
    "index": "01 / PAGES",
@@ -46,22 +52,22 @@
   {
    "index": "02 / CONVERSATIONS",
    "h3": "Your people in the room.",
-   "p": "VeroContext finds forum threads about the problems you solve, searching for the problem and not your name. It notes each forum's rules and drafts a reply from checked facts. A named person reads, edits and posts it openly as themselves. The software never posts. Your people are in the conversations that matter, as themselves, with the right facts."
+   "p": "VeroContext finds forum threads about the problems you solve. It searches for the problem, not your name, and drafts a reply from checked facts. The software never posts. A named person edits and posts it as themselves. Your people are in the conversations that matter, with the right facts."
   },
   {
    "index": "03 / ANSWERS",
    "h3": "You know what assistants say.",
-   "p": "VeroContext asks ChatGPT, Gemini, Perplexity and Google's AI answers the questions buyers ask. Each answer is marked right, wrong or missing against your record, and shows whether you are named. It repeats, so later can be compared with earlier. You know what buyers are asking and what the assistants are telling them."
+   "p": "VeroContext asks ChatGPT, Gemini, Perplexity and Google's AI answers the questions buyers ask. It marks each answer right, wrong or missing against your record, and shows whether you are named. It repeats, so you can compare over time. You know what buyers are told."
   }
  ],
- "loop_line": "A question your record cannot answer is a gap to fill. An answer an assistant gets wrong is a fact to make clearer, or a contradiction to remove. The record gets sharper every week.",
+ "loop_line": "A question your record cannot answer is a gap to fill. An answer an assistant gets wrong is a fact to clarify. The record sharpens weekly.",
  "contrast_line": "Other trackers look for your name. This looks for the problem, before anyone names you.",
  "proof_kicker": "Proof",
  "proof_h2": "19 wrong answers *on day one*.",
- "proof_body": "One manufacturer, first day of tracking. VeroContext put 40 questions about its product facts to 3 assistants: 120 answers. 19 wrong, 9 gave no answer, 92 right. Of 30 answers to questions naming no brand, the company was named in 0. Those are its numbers. What are yours?",
+ "proof_body": "One manufacturer, first day of tracking, not a benchmark. VeroContext asked 3 assistants 40 questions about its product facts: 120 answers. 19 wrong, 9 gave no answer, 92 right. Of 30 answers to questions naming no brand, the company was named in 0. Those are its numbers. You do not know yours yet.",
  "product_kicker": "In the product",
  "product_h2": "You see *the whole picture*.",
- "product_body": "Your record, fact by fact, with the page each came from. Every answer an assistant gave, marked against it. Every gap and contradiction, waiting for a person. You know what buyers ask and what they are told.",
+ "product_body": "Your record, fact by fact, with its source page. Every assistant answer marked against it. Gaps and contradictions left for a person. You see what buyers ask and are told.",
  "pull_quote": "You walk into the room as *the person who knows*.",
  "pull_quote_aside": "And you can move fast.",
  "also_line": "Built for marketing first. The same record is there for sales and support to work from.",
