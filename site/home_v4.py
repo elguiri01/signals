@@ -14,6 +14,7 @@ MARK = ('<svg viewBox="0 0 24 24" fill="none"><path d="M6 7.5 12 12m6-4.5L12 12m
         '<circle cx="12" cy="12" r="2.1" fill="currentColor"></circle><circle cx="12" cy="18" r="2.4" stroke="currentColor" stroke-width="1.6"></circle></svg>')
 
 CSS4 = r"""
+.fv-hero h1 em { display:block; }
 .fv-hub b { white-space:normal; text-align:center; } .fv-hub svg { margin-bottom:11px; }
 .fv-strip-inner { justify-content:center; text-align:center; }
 .fv-shift-body p + p { margin-top:18px; } .fv-shift-body a { color:var(--ink); text-decoration:underline!important; text-underline-offset:3px; text-decoration-color:var(--moss)!important; } .fv-shift-body a:hover { color:var(--moss); }
