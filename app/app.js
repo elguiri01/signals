@@ -1336,6 +1336,7 @@
       var p = el("div", "panel"); p.id = "vc-line-picker"; host.appendChild(p);
       function draw(d, said) {
         p.textContent = ""; p.appendChild(el("h2", null, "Lines followed in depth"));
+        if (said && /^Added and paid/.test(said)) { p.style.pointerEvents = "none"; p.setAttribute("data-vc-picker-settle", "1"); setTimeout(function () { p.style.pointerEvents = ""; p.removeAttribute("data-vc-picker-settle"); }, 2000); }
         var lines = d.lines || [], msg = el("p", "note", said || ""), offer = el("div");
         p.appendChild(el("p", "hint", "Every company gets the weekly check of what AI assistants say about it. A line followed in depth gets its own, much larger set of questions" + (d.answers_month ? ", about " + d.answers_month + " answers a month," : "") + " so you can see how that line is described over time and who is named beside it."));
         if (!lines.length) { p.appendChild(el("p", "empty", "Your lines appear here once the first step of set-up, what you sell, has been accepted.")); return; }
@@ -1343,7 +1344,7 @@
         var list = el("div", "people");
         lines.forEach(function (l) {
           var row = el("label", "sfield"), cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!l.deep; cb.disabled = !d.may; cb.setAttribute("data-line", l.key);
-          row.style.display = "block"; row.appendChild(cb); row.appendChild(document.createTextNode(" " + name(l.key)));
+          row.style.display = "table"; row.appendChild(cb); row.appendChild(document.createTextNode(" " + name(l.key)));
           if (l.deep && l.starts_on && new Date(l.starts_on) > new Date()) row.appendChild(el("span", "hint", " Starts at the monthly run on " + day(l.starts_on) + "."));
           else if (!l.deep && l.was) row.appendChild(el("span", "hint", " Followed until " + day(l.was) + ". Its history is kept."));
           cb.addEventListener("change", function () {
@@ -1370,7 +1371,7 @@
               if (!x.ok || !x.data || !x.data.op) { see.disabled = false; msg.textContent = (x.data && x.data.message) || "The price could not be fetched. Nothing was charged."; return; }
               var q = x.data; offer.textContent = "";
               offer.appendChild(el("p", null, "Deep answer tracking for " + name(l.key) + ": " + money(q.monthly, q.currency) + " a month, added to your subscription. Charged to your card today for the rest of this period: " + money(q.due_today, q.currency) + ". The first full run starts today and its results arrive over the following days."));
-              var yes = el("button", "btn", "Confirm and pay " + money(q.due_today, q.currency)), no = el("button", "btn ghost", "Cancel"); yes.type = no.type = "button"; yes.id = "vc-upgrade-confirm";
+              var yes = el("button", "btn", "Add " + name(l.key) + " and pay " + money(q.due_today, q.currency)), no = el("button", "btn ghost", "Cancel"); yes.type = no.type = "button"; yes.id = "vc-upgrade-confirm";
               no.addEventListener("click", function () { offer.textContent = ""; });
               yes.addEventListener("click", function () {
                 yes.disabled = no.disabled = true;
