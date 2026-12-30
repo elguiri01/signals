@@ -88,6 +88,9 @@ check("the ticket becomes a Checkout that names the sign-up record and no compan
 check("every Stripe id is saved as it arrives, and each call carries a stable key", saved.customer === "cus_T1" && saved.url && W.stripe.filter((x) => x.method === "POST").every((x) => x.idem && x.idem.startsWith("vc-signup-")), [saved, W.stripe.map((x) => x.idem)]);
 const before = W.stripe.length; r = await hit("/signup/pay/" + OP);
 check("the same ticket again gives the same Checkout and Stripe is not called", r.status === 303 && r.headers.get("location") === saved.url && W.stripe.length === before);
+saved = {}; W.rpc.signup_checkout_ticket = () => ({ op: OP, person: PERSON, email: "pat@example-fittings.com", company: "Example Fittings", has_company: false, free_check: true, customer: null, session_url: null, session_expires: null, setup_fee: false });
+W.stripe.length = 0; r = await hit("/signup/pay/" + OP); const cs2 = W.stripe.find((x) => x.path === "/v1/checkout/sessions");
+check("a free check subscribing pays through the same Checkout and comes back to the app, not to the sign-up page", r.status === 303 && cs2.body.success_url === "https://app.verocontext.com/?subscribed=1" && cs2.body["subscription_data[metadata][vc_signup]"] === PERSON && !("metadata[vc_subscription]" in cs2.body), cs2 && cs2.body);
 W.rpc.signup_checkout_ticket = () => null; r = await hit("/signup/pay/" + OP);
 check("an expired ticket says nothing was charged", r.status === 410 && /Nothing was charged/.test(await r.text()));
 W.mail.length = 0; W.rpc.signup_paid = () => ({ result: "not paid yet" });

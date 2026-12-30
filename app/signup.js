@@ -127,7 +127,7 @@ async function pay(env, cfg, op) {
     metadata: { vc_signup: t.person, vc_signup_checkout: t.op },
     subscription_data: { metadata: { vc_signup: t.person }, billing_mode: { type: "flexible" } },
     billing_address_collection: "required", tax_id_collection: { enabled: true }, customer_update: { name: "auto", address: "auto" },
-    success_url: APP + "/start?paid=1", cancel_url: APP + "/start?left=1&way=paid",
+    success_url: t.free_check ? APP + "/?subscribed=1" : APP + "/start?paid=1", cancel_url: t.free_check ? APP + "/" : APP + "/start?left=1&way=paid",
   }, "vc-signup-checkout-" + t.op);
   if (!s.ok || !s.data || !s.data.url || s.data.livemode) return sorry;
   const s2 = await svc(env, cfg, "signup_checkout_save", { p_op: op, p_customer: null, p_session: s.data.id, p_url: s.data.url, p_expires: new Date((s.data.expires_at || 0) * 1000).toISOString() });

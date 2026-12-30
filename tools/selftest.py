@@ -249,6 +249,12 @@ def data_checks(c, tid, ok):
 def signup_checks(ok):
     """The record of people and the early-access emails. No network, no email. Its own connection; everything is rolled back."""
     import signup
+    import subprocess
+    for name, f in (("the sign-up page and paying first", "test_signup.py"), ("the free check: its limits, what the person can see, and subscribing", "test_freecheck.py")):
+        r = subprocess.run([sys.executable, str(HERE / f)], capture_output=True, text=True, timeout=900)
+        tail = ([l for l in (r.stdout or "").splitlines() if "SUMMARY" in l] or ["no summary"])[-1]
+        bad = [l.strip() for l in (r.stdout or "").splitlines() if "FAIL" in l][:3]
+        ok("sign-up", "%s (%s)" % (name, tail.replace("TEST SUMMARY: ", "")), r.returncode == 0, bad or (r.stderr or "")[-200:])
     c = db.connect(); signup_done = signup.done; signup.done = lambda c_: None; sent = []
 
     class R:

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """test_freecheck.py -- the free check's limits. Nothing is read from any website and nothing is spent: the scanner
 and the paid steps are stood in for. Everything made here lives in one transaction that is rolled back."""
-import json, sys, pathlib, types
+import json, sys, pathlib, types, datetime as dt
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import db, jobs, billing
 
@@ -162,6 +162,130 @@ try:
         c.execute("insert into search_run (tenant_id, route, query, run_date, ok) values (%s,'pain',%s,current_date,true)", (t6, "search number %d" % i))
     stage(t6, "forums")
     check("run again after its searches were made, it posts none", seen["search"] == {"routes": ["none"]}, seen)
+
+    print("what the person sees")
+    import uuid
+
+    def as_user(uid):
+        c.execute("select set_config('request.jwt.claims', %s, true)", (json.dumps({"sub": str(uid), "role": "authenticated"}),))
+
+    def nobody():
+        c.execute("select set_config('request.jwt.claims', '', true)")
+    u7 = uuid.uuid4(); E7 = "vic@seventh-fittings.test"
+    c.execute("insert into auth.users (id, instance_id, aud, role, email, email_confirmed_at) values (%s, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', %s, now())", (u7, E7))
+    p7 = person(E7, "seventh-fittings.test", "Seventh Fittings")
+    check("before the person signs in, nothing exists for them and nothing is queued", c.execute("select tenant_id from signup_person where id=%s", (p7,)).fetchone()[0] is None)
+    as_user(u7); d = c.execute("select free_check_mine()").fetchone()[0]; nobody()
+    t7 = c.execute("select tenant_id from signup_person where id=%s", (p7,)).fetchone()[0]
+    check("signing in is what starts the check: the company is made and its stages queued", d and d["state"] == "queued" and t7 and len(d["stages"]) == 7 and all(s_["state"] == "waiting" for s_ in d["stages"]) and d["results"] is None and c.execute("select count(*) from job where tenant_id=%s", (t7,)).fetchone()[0] == 7, d)
+    check("the stages are sent as a name and a state, and nothing about cost", all(set(s_) == {"key", "label", "state"} for s_ in d["stages"]) and "cost" not in json.dumps(d), d["stages"][:1])
+    as_user(u7); c.execute("select free_check_mine()"); nobody()
+    check("looking again starts nothing more, and a second look within the half hour is one visit", c.execute("select count(*) from job where tenant_id=%s", (t7,)).fetchone()[0] == 7 and c.execute("select visits from free_check where tenant_id=%s", (t7,)).fetchone()[0] == 1)
+    org = c.execute("select id from entity where tenant_id=%s", (t7,)).fetchone()[0]
+    doc = c.execute("insert into document (tenant_id, kind, url, title, content_hash, body, fetched_at) values (%s,'page','https://seventh-fittings.test/a/','Page A','h','body',now()) returning id", (t7,)).fetchone()[0]
+    prods = [c.execute("insert into entity (tenant_id, kind, relation, name, slug, status) values (%s,'product','own',%s,%s,'active') returning id", (t7, "Fitting %d" % i, "fitting-%d" % i)).fetchone()[0] for i in range(6)]
+    for i in range(40):
+        f = c.execute("insert into fact (tenant_id, entity_id, statement, attribute, value_num, status, check_result, checked_at) values (%s,%s,%s,%s,%s,'draft',%s,%s) returning id",
+                      (t7, prods[i % 6], "SECRETFACT-%02d weighs %d kg" % (i, i), "product_weight" if i % 2 else "feature", i if i % 2 else None, "ok" if i < 25 else ("not_stated" if i >= 37 else None), dt.datetime.now() if (i < 25 or i >= 37) else None)).fetchone()[0]
+        c.execute("insert into fact_source (tenant_id, fact_id, document_id, quote) values (%s,%s,%s,%s)", (t7, f, doc, "SECRETQUOTE-%02d" % i))
+    fa = [r[0] for r in c.execute("select id from fact where tenant_id=%s order by statement limit 10", (t7,)).fetchall()]
+    for i in range(5):
+        c.execute("insert into fact_conflict (tenant_id, fact_a, fact_b, note) values (%s,%s,%s,%s)", (t7, fa[i], fa[i + 5], "SECRETCONFLICT-%d" % i))
+    for i in range(7):
+        sid = c.execute("insert into external_source (tenant_id, domain, ai_citations, search_hits, links) values (%s,%s,%s,%s,0) returning id", (t7, "secretsite%d.test" % i, i, i)).fetchone()[0]
+        pg = c.execute("insert into external_page (tenant_id, source_id, url, title) values (%s,%s,%s,'t') returning id", (t7, sid, "https://secretsite%d.test/p" % i)).fetchone()[0]
+        c.execute("insert into external_conflict (tenant_id, page_id, fact_id, their_statement, their_quote, note) values (%s,%s,%s,%s,'q',%s)", (t7, pg, fa[i], "SECRETTHEIRS-%d" % i, "SECRETOUTSIDE-%d" % i))
+    for i in range(12):
+        c.execute("insert into thread (tenant_id, url, title, host, label, score, listed) values (%s,%s,%s,'forum.test','problem_question',%s,true)", (t7, "https://forum.test/t/%d" % i, "SECRETTHREAD-%02d" % i, i))
+    for i in range(9):
+        c.execute("insert into pain_point (tenant_id, slug, name, description, status) values (%s,%s,%s,'d','active')", (t7, "pp-%d" % i, "SECRETPAIN-%d" % i))
+    c.execute("update free_check set first_results_at=now(), state='done' where tenant_id=%s", (t7,))
+    as_user(u7); d = c.execute("select free_check_mine()").fetchone()[0]
+    mine = c.execute("select (select count(*) from fact where tenant_id=%s), (select count(*) from thread where tenant_id=%s), (select count(*) from tenant where id=%s)", (t7, t7, t7)).fetchone()
+    nobody(); res, raw = d["results"], json.dumps(d)
+    want = {"facts_checked": 25, "facts_unchecked": 12, "contradictions_inside": 5, "contradictions_outside": 7, "outside_sources": 7, "conversations": 12, "pain_points": 9}
+    check("each kind carries its true count", {k: res[k]["count"] for k in want} == want, {k: res[k]["count"] for k in res})
+    check("and three rows, no more, whatever the count", all(len(res[k]["rows"]) == 3 for k in want), {k: len(res[k]["rows"]) for k in res})
+    import re as _re
+    seen = {k: len(set(_re.findall(k + r"-\d+", raw))) for k in ("SECRETFACT", "SECRETCONFLICT", "SECRETOUTSIDE", "SECRETTHREAD", "SECRETPAIN", "secretsite\d")}
+    check("the whole answer holds no hidden row: at most three of each kind appear anywhere in it", seen["SECRETCONFLICT"] == 3 and seen["SECRETOUTSIDE"] == 3 and seen["SECRETTHREAD"] == 3 and seen["SECRETPAIN"] == 3 and seen["SECRETFACT"] <= 6 + 6 + 6, seen)
+    check("a fact whose second reading failed is shown in neither list", not any("SECRETFACT-%02d" % i in raw for i in (37, 38, 39)))
+    check("the best, not the first: the three conversations shown are the three most relevant", [r_["title"] for r_ in res["conversations"]["rows"]] == ["SECRETTHREAD-11", "SECRETTHREAD-10", "SECRETTHREAD-09"], res["conversations"]["rows"])
+    check("the facts shown are from different products, figures first", len({r_["about"] for r_ in res["facts_checked"]["rows"]}) == 3 and all("kg" in r_["statement"] for r_ in res["facts_checked"]["rows"]), res["facts_checked"]["rows"])
+    real.execute("savepoint rls"); as_user(u7); real.execute("set local role authenticated")
+    direct = real.execute("select (select count(*) from fact), (select count(*) from thread), (select count(*) from document), (select count(*) from tenant), (select count(*) from pain_point)").fetchone()
+    real.execute("rollback to rls"); nobody()
+    check("asked for directly, the company's tables give this person nothing at all", direct == (0, 0, 0, 0, 0), direct)
+    c.execute("update free_check set limits = limits || '{\"rows\": 500}'::jsonb where tenant_id=%s", (t7,))
+    as_user(u7); d2 = c.execute("select free_check_mine()").fetchone()[0]; nobody()
+    check("no setting can make it send more than ten rows of a kind", max(len(v["rows"]) for v in d2["results"].values()) == 10)
+    c.execute("update free_check set limits = limits || '{\"rows\": 3}'::jsonb where tenant_id=%s", (t7,))
+    u8 = uuid.uuid4(); c.execute("insert into auth.users (id, instance_id, aud, role, email, email_confirmed_at) values (%s, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'stranger@elsewhere.test', now())", (u8,))
+    as_user(u8); d3 = c.execute("select free_check_mine()").fetchone()[0]; nobody()
+    check("a signed-in stranger gets nothing", d3 is None)
+
+    print("the two emails")
+    import signup, types as _t
+    out = []; ok = lambda m: out.append(m) or _t.SimpleNamespace(status_code=202)
+    check("with the switch off, nothing is sent", "switched off" in signup.notify(c, t7, "first", ok) and not out)
+    c.execute("update signup_settings set free_emails=true, from_email='hello@verocontext.com', from_name='VeroContext', reply_to='hello@verocontext.com'")
+    c.execute("update signup_person set email='vic@seventh-fittings.com' where id=%s", (p7,))
+    check("with no approved wording, nothing is sent", "not been approved" in signup.notify(c, t7, "first", ok) and not out)
+    c.execute("update signup_person set email=%s where id=%s", (E7, p7))
+    c.execute("insert into email_copy (step, version, subject, body, approved_at, approved_by) values ('results_first', 99, 'Your first results are ready', 'The first results are ready.', now(), 'test'), ('results_done', 99, 'Your free check is finished', 'It is finished.', now(), 'test')")
+    check("a test address is never handed to the mail service", "test address" in signup.notify(c, t7, "first", ok) and not out)
+    c.execute("update signup_person set email='vic@seventh-fittings.com' where id=%s", (p7,))
+    r1, r2, r3 = signup.notify(c, t7, "first", ok), signup.notify(c, t7, "first", ok), signup.notify(c, t7, "done", ok)
+    check("switched on, approved, to a real-looking address: one email for first results, one when done, and never a second of either", (r1, r3) == ("email sent", "email sent") and "already sent" in r2 and len(out) == 2, (r1, r2, r3))
+    check("it is a service message: it says why they got it, links to the app and carries no unsubscribe link", "asked for a free check" in out[0]["content"][0]["value"] and "app.verocontext.com" in out[0]["content"][0]["value"] and "nsubscribe" not in json.dumps(out[0]))
+    c.execute("update signup_person set email=%s where id=%s", (E7, p7))
+
+    print("subscribing")
+    as_user(u7)
+    try:
+        c.execute("savepoint s1"); c.execute("update signup_settings set signup_paid_open=false"); c.execute("select free_check_subscribe()"); shut = False
+    except Exception as e:
+        shut = "not open yet" in str(e)
+    c.execute("rollback to s1")
+    check("with paid sign-up closed, the subscribe button gets no ticket", shut)
+    op = c.execute("select free_check_subscribe()").fetchone()[0]; nobody()
+    tk = c.execute("select signup_checkout_ticket(%s)", (op,)).fetchone()[0]
+    check("open, it gets a ticket to pay with, for the person and not yet for a company", tk["person"] == str(p7) and tk["has_company"] is False and tk["free_check"] is True, tk)
+    c.execute("select signup_checkout_save(%s, 'cus_free7', 'cs_free7', 'https://checkout.stripe.com/x', now() + interval '1 day')", (op,))
+    c.execute("insert into search_query (tenant_id, route, q, active, meta) values (%s,'pain','held search one',false,'{\"held\": \"free_check\"}'), (%s,'pain','kept search',true,'{}')", (t7, t7))
+    c.execute("insert into setup_step (tenant_id, step, state, proposal, on_word_of) values (%s,'profile','unreviewed','{}','x'), (%s,'pain_points','unreviewed','{}','x'), (%s,'searches','unreviewed','{}','x')", (t7, t7, t7))
+    sub = lambda st: json.dumps({"id": "sub_free7", "customer": "cus_free7", "status": st, "livemode": False, "metadata": {"vc_signup": str(p7)},
+                                 "items": {"data": [{"id": "si_1", "quantity": 1, "price": {"id": "price_x", "lookup_key": "vc_company_monthly"}, "current_period_end": 1900000000}]}})
+    r0 = c.execute("select signup_paid('evt_f0', 'customer.subscription.created', %s)", (sub("incomplete"),)).fetchone()[0]
+    check("before the payment succeeds nothing changes: it is still a free check", r0 == {"result": "not paid yet"} and c.execute("select is_free_check(%s)", (t7,)).fetchone()[0], r0)
+    docs_before = c.execute("select count(*), max(fetched_at) from document where tenant_id=%s", (t7,)).fetchone()
+    r1 = c.execute("select signup_paid('evt_f1', 'customer.subscription.updated', %s)", (sub("active"),)).fetchone()[0]
+    after = c.execute("""select t.billed_to, f.subscribed_at is not null, is_free_check(t.id), (select count(*) from tenant x where x.settings->>'signup' = %s),
+                                (select count(*) from search_query where tenant_id=t.id and active), (select array_agg(step || ':' || state order by step) from setup_step where tenant_id=t.id),
+                                (select count(*) from job where tenant_id=t.id and kind='truth.rescan' and state='queued'), (select count(*) from job where tenant_id=t.id and kind like 'free.%%' and state='queued'),
+                                (select count(*) from invite where tenant_id=t.id and email=%s and is_admin), e.source, e.questions_week
+                         from tenant t join free_check f on f.tenant_id=t.id join entitlement e on e.tenant_id=t.id where t.id=%s""", (str(p7), E7, t7)).fetchone()
+    check("on payment the free check becomes the account: the same company, now billed to itself, no second one made", r1["became"] is True and r1["made"] is False and r1["tenant"] == str(t7) and after[:4] == ("company", True, False, 1), (r1, after))
+    check("the limits become the plan's", after[9] == "subscription" and (after[10] or 0) > 0, after[9:])
+    check("what was held back is released: the held searches are on, and the rest of the website is queued to be read", after[4] == 2 and after[6] == 1 and after[7] == 0, after)
+    check("the proposals nobody reviewed are offered for review", after[5] == ["pain_points:proposed", "profile:proposed", "searches:accepted"], after[5])
+    check("the person is invited as the company's admin, and is not sent a second sign-in link", after[8] == 1 and r1["send_link"] is False, r1)
+    r2 = c.execute("select signup_paid('evt_f1', 'customer.subscription.updated', %s)", (sub("active"),)).fetchone()[0]
+    r3 = c.execute("select signup_paid('evt_f2', 'invoice.paid', %s)", (sub("active"),)).fetchone()[0]
+    check("the same payment event twice, and a second event: still one company and one reading queued", r2["result"] == "duplicate" and not r3["became"] and c.execute("select count(*) from job where tenant_id=%s and kind='truth.rescan'", (t7,)).fetchone()[0] == 1, (r2, r3))
+    freecheck.guard(c, {"tenant_id": t7, "kind": "answers.run"})
+    check("the jobs a free check refuses are now let through", True)
+    c.execute("insert into member (tenant_id, user_id, display_name, email, is_admin, can_answer, can_verify, can_engage, can_approve) values (%s,%s,'Vic',%s,true,true,true,true,true)", (t7, u7, E7))
+    real.execute("savepoint rls2"); as_user(u7); real.execute("set local role authenticated")
+    full = real.execute("select (select count(*) from fact), (select count(*) from thread), (select count(*) from pain_point)").fetchone()
+    real.execute("rollback to rls2"); nobody()
+    check("after subscribing the hidden rows appear: as a member the person reads every row", full == (40, 12, 9), full)
+    import rescan
+    scan2 = {"scanned": "2026-12-31", "pdfs": [], "pages": [{"url": "https://seventh-fittings.test/a/", "title": "Page A", "body": "body"}] + [{"url": "https://seventh-fittings.test/new%d/" % i, "title": "New %d" % i, "body": "A new page %d. " % i * 30} for i in range(3)]}
+    c.execute("update document set content_hash=%s where id=%s", (__import__("hashlib").sha256(b"body").hexdigest(), doc))
+    res2 = rescan.apply_scan(c, t7, scan2, ["seventh-fittings.test"])
+    again = c.execute("select analysed_at is null, changed_at from document where id=%s", (doc,)).fetchone()
+    check("no page is read a second time: the reading that follows takes the pages not yet held and leaves the held one alone", res2["new"] == 3 and res2["changed"] == 0 and res2["read"] == [p_["url"] for p_ in scan2["pages"][1:]] and again[1] is None, (res2, again))
 finally:
     real.rollback()
 left = real.execute("select (select count(*) from free_check where host like '%%-fittings.test'), (select signup_open or signup_paid_open from signup_settings), (select free_pages from signup_settings)").fetchone()

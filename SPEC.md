@@ -1133,3 +1133,46 @@ Differences from the brief, and things it conflicts with:
   `.example` is never handed to a mail service.
 - Tests: `tools/test_signup.py` (51), `app/test_signup_routes.mjs` (36).
 - Not yet: nothing starts after a free sign-in or a paid company is made. That is step 3.
+
+**Step 3, built: the free check in the job runner.** Migration `20270106110000_free_check.sql`; `tools/freecheck.py`.
+
+- A free check is an ordinary company, `billed_to 'nobody'`, with a `free_check` row and its limits in the
+  entitlements record (`source 'free_check'`). The limits are copied from `signup_settings` when the check is made.
+- It is seven jobs in one chain, `free.scan` to `free.finish`, each a stage the person sees.
+- **Nothing else runs.** `freecheck.guard` is called by `jobs.run_job` before every handler: for a free check that
+  has not subscribed, any job that is not `free.*` is refused. `tick` queues no schedule for one, and the cron
+  worker for outside sources skips it.
+- **The cost stop is a real stop**, checked before each stage against every recorded charge for the company. At
+  or past it no further stage starts, the check is marked `stopped`, and the operator is told once. The fact
+  check is also sized to fit: no more facts are sent for checking than fit under what is left.
+- **The page limit is applied twice**: the scanner is asked for no more (`scan.py --pick` chooses which pages: the
+  home page, then pages about what is sold and the company, news and legal pages last), and what comes back is
+  cut to the limit before a document is stored.
+- **Proposals are used unreviewed.** `accept_setup` is now a thin wrapper over `use_setup`, which a free check
+  calls with state `unreviewed`: the same settings are written, nobody is recorded as having decided, and nothing
+  further is queued. Product names the reader found are made active and marked `unreviewed`. The outside sites
+  AI answers cite most are followed without a person choosing them, up to `free_outside_pages`.
+- One check per website (`free_check_one_per_website`); a website that is already a customer's is refused. Past
+  `free_checks_day` the check is queued for the first day with room.
+- Two settings were added as proposals: `free_products` [8] and `free_outside_pages` [12].
+- A fault fixed on the way: `cost_line` counted a website re-scan's reading cost twice.
+
+**Step 4, built: results and subscribing.** Migration `20270106120000_free_results.sql`.
+
+- The person on a free check is **not a member** of the company, so row-level security gives them nothing.
+  Everything they see comes from `free_check_mine()`: stages as a name and a state, and for each kind its true
+  count and at most `rows` rows (never more than ten, whatever the setting). The blurred rows are placeholders
+  drawn by the page. Their first call, signed in from the emailed link, is what starts the check.
+- "Checked against its source" is our second reading agreeing; "not yet checked" is no second reading. A fact
+  whose second reading failed is in neither list. The word "verified" is not used.
+- The subscribe button gets a ticket (`free_check_subscribe`) for the same Checkout as the paid choice. On payment
+  `signup_paid` turns the free check into the account: billed to itself, the person invited as admin, held
+  searches switched on, unreviewed proposals set back to `proposed`, and one `truth.rescan` queued, which reads
+  only pages not already held.
+- The two notices (`results_first`, `results_done`) are drafted by DeepSeek behind the fact gate and sent only
+  when `free_emails` is on, the wording is approved and a sending address is set. They ship off.
+- System, Sign-ups tab: the list of free checks (`free_checks()`). Help entry `free-check`.
+- Tests: `tools/test_freecheck.py`, `tools/test_free_page.py`, both run by the self-test's sign-up group.
+- Not built: deleting a free check after its kept-until date. The date is recorded and listed; nothing is deleted.
+- A new paying company has one `truth.rescan` queued and no schedules: schedules are still added by the operator.
+
