@@ -1,0 +1,67 @@
+{
+ "_note": "DRAFT homepage copy, 30 Dec 2026. Written by DeepSeek from fact fragments in three passes; not humanized, not wired into build.py, not deployed. Nothing here goes live without Adrian's go. Open points: pick one h1; the proof section uses one client's first-day figures and needs Adrian's and the client's agreement ('wrong' there means the answer disagreed with the company's record, scored by a model); step paragraphs run 43 to 50 words against a 40-word target; the demo panel should show the invented demo company.",
+ "title": "VeroContext: Know what AI assistants say about your products",
+ "meta_description": "See what AI assistants say about your products, find the wrong answers, and draft pages from checked facts. Early access.",
+ "hero_kicker": "For companies whose buyers ask AI first",
+ "h1_options": [
+  "Wrong answers about your products send buyers *somewhere else.*",
+  "You never see what AI tells your buyers. *That costs you.*",
+  "A wrong price or limit, and the buyer *goes elsewhere.*",
+  "Your site says one true thing, *everywhere.*",
+  "See what assistants say. *Know what to fix.*"
+ ],
+ "hero_lead": "You never see what AI assistants tell buyers about your products.",
+ "hero_body": "Some of those answers are wrong. A wrong limit, size or price sends the buyer elsewhere. VeroContext shows you what the assistants say, flags where your own site contradicts itself, and drafts pages from facts your people approved. Your site says one true thing everywhere.",
+ "hero_button": "Get early access",
+ "hero_link": "See how it works",
+ "hero_note": "Early access. One email when it opens. No account.",
+ "hero_nodes": [
+  {
+   "label": "FACTS",
+   "text": "One record, each fact sourced"
+  },
+  {
+   "label": "ANSWERS",
+   "text": "Marked right, wrong or missing"
+  },
+  {
+   "label": "FIXES",
+   "text": "Pages drafted from checked facts"
+  }
+ ],
+ "strip": "Know your facts • Know the wrong answers • Know what to fix",
+ "problem_kicker": "The problem",
+ "problem_h2": "The answers are confident. *Some are wrong.*",
+ "problem_body": "Buyers ask AI assistants about your products before they contact you. The assistants answer with confidence, and you never see the conversation. A wrong limit, size, price or use sends the buyer elsewhere or sells them the wrong thing. Often the cause is your own site saying two different things, or an old page on someone else's site.",
+ "steps": [
+  {
+   "index": "01 / FACTS",
+   "h3": "One record you can trust.",
+   "p": "VeroContext reads your website and builds a record of the facts about your company and products. Each fact is tied to the page it came from. Contradictions are flagged. Your people approve what is true, so you get one record everyone can trust."
+  },
+  {
+   "index": "02 / ANSWERS",
+   "h3": "See what assistants say this week.",
+   "p": "It asks ChatGPT, Gemini, Perplexity and Google's AI answers the questions buyers ask, on a schedule. Each answer is marked right, wrong or missing against your record. You see which answers are wrong, whether you are named, and whether your site is a source."
+  },
+  {
+   "index": "03 / FIXES",
+   "h3": "Know what to fix. Have the page.",
+   "p": "It finds forum conversations where buyers describe the problems you solve, in their own words. It drafts pages from checked facts that answer the questions being got wrong or not answered. You place them on your own site. Later answers are compared with earlier ones, so you see what changed."
+  }
+ ],
+ "proof_kicker": "One company, one day",
+ "proof_h2": "19 wrong answers on *day one.*",
+ "proof_body": "This is one manufacturer on the first day of tracking, not a benchmark or a typical result. VeroContext put 40 questions about its product facts to 3 assistants: 120 answers. 19 were wrong, 9 gave no answer, 92 were right. Of 30 answers to questions that named no brand, the company was named in 0. You do not know your own numbers yet.",
+ "product_kicker": "The product",
+ "product_h2": "Every answer, *marked against your record.*",
+ "product_body": "You will see each question asked of each assistant, the answer given, and whether it is right, wrong or missing against your approved facts. That is how you know what to fix first.",
+ "pull_quote": "Your site says one true thing everywhere. You can see what the assistants say. And you know *what to fix.*",
+ "pull_quote_aside": "For owners and marketing leads.",
+ "cta_kicker": "Early access",
+ "cta_h2": "Your site says *one true thing.*",
+ "cta_body": "VeroContext is in early access and not open for sign-up yet. Leave a work email and you get one note when it opens. No account, no commitment. The day a buyer asks, your site says one true thing everywhere.",
+ "cta_label": "Get early access",
+ "cta_note": "We use your email only to tell you when early access opens.",
+ "footer_tagline": "One true thing, everywhere."
+}
