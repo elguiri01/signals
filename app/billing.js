@@ -24,9 +24,9 @@ function form(o, pre = "", out = []) {
   }
   return out.join("&");
 }
-const sandbox = (env) => typeof env.STRIPE_KEY === "string" && /^(rk|sk)_test_/.test(env.STRIPE_KEY);
+export const sandbox = (env) => typeof env.STRIPE_KEY === "string" && /^(rk|sk)_test_/.test(env.STRIPE_KEY);
 
-async function stripe(env, method, path, body, idem) {
+export async function stripe(env, method, path, body, idem) {
   const h = { authorization: "Bearer " + env.STRIPE_KEY, "stripe-version": STRIPE_VERSION };
   if (body) h["content-type"] = "application/x-www-form-urlencoded";
   if (idem) h["idempotency-key"] = idem;
@@ -227,6 +227,11 @@ async function webhook(req, env, cfg) {
   if (typeof sid !== "string" || !/^sub_[A-Za-z0-9]+$/.test(sid)) return text("nothing to do");
   const s = await stripe(env, "GET", "/v1/subscriptions/" + sid);          // never the copy in the event: what Stripe says now
   if (!s.ok || !s.data || s.data.id !== sid) return text("stripe could not be read", 500);
+  const md = s.data.metadata || {};
+  if (md.vc_signup && !md.vc_subscription && cfg.signupPaid) {             // a payment that came before its company: the sign-up page's paid choice
+    const out = await cfg.signupPaid(env, cfg, ev, s.data);
+    return out === null ? text("not saved", 500) : text(out);
+  }
   const r = await svc(env, cfg, "billing_apply", { p_event: ev.id, p_type: ev.type, p_sub: s.data });
   if (!r.ok || typeof r.data !== "string") return text("not saved", 500);  // includes "our record is not there yet": Stripe sends it again
   return text(r.data);

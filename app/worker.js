@@ -4,7 +4,9 @@ import page from "./index.html";
 import script from "./app.js.txt";
 import { SVG, ICO } from "./icons.js";
 import { billingRoute } from "./billing.js";
-import { signupRoute } from "./signup.js";
+import { signupRoute, signupPaid } from "./signup.js";
+import startPage from "./start.html";
+import startScript from "./start.js.txt";
 
 const SUPA = "__SUPABASE_URL__", KEY = "__SUPABASE_KEY__";
 const SECURITY = {
@@ -49,12 +51,15 @@ export default {
       if ((req.headers.get("origin") || "") !== "https://app.verocontext.com") return json({ ok: false }, 403);
       return invite(req, env);
     }
-    const billed = await billingRoute(req, env, url, { SUPA, KEY, ORIGIN: "https://app.verocontext.com" });
+    const billed = await billingRoute(req, env, url, { SUPA, KEY, ORIGIN: "https://app.verocontext.com", signupPaid });
     if (billed) return billed;
     const joined = await signupRoute(req, env, url, { SUPA, KEY });
     if (joined) return joined;
     if (req.method !== "GET" && req.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
     if (url.pathname === "/") return send(page, "text/html; charset=utf-8");
+    // The sign-up page. No link leads here, it is marked not to be indexed, and its submit route refuses while sign-up is closed.
+    if (url.pathname === "/start") return send(startPage, "text/html; charset=utf-8", { "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" });
+    if (url.pathname === "/start.js") return send(startScript, "application/javascript; charset=utf-8");
     if (url.pathname === "/app.js") return send(script, "application/javascript; charset=utf-8");
     if (url.pathname === "/favicon.svg") return send(SVG, "image/svg+xml", { "cache-control": "public, max-age=604800" });
     if (url.pathname === "/favicon.ico") return send(Uint8Array.from(atob(ICO), (c) => c.charCodeAt(0)), "image/png", { "cache-control": "public, max-age=604800" });

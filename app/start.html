@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Start · VeroContext</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600&family=Manrope:wght@600;800&display=swap" rel="stylesheet">
+<style>
+:root { --ink:#102941; --blue:#174C8C; --paper:#FAF7F0; --sky:#C9E1F3; --amber:#F2AE30; --muted:#607287; --line:rgba(16,41,65,.16); }
+* { box-sizing:border-box; } [hidden] { display:none !important; } body { margin:0; background:var(--paper); color:var(--ink); font:15px/1.7 'DM Sans',system-ui,sans-serif; -webkit-font-smoothing:antialiased; }
+a { color:inherit; } .wrap { width:min(1040px,calc(100% - 44px)); margin:0 auto; }
+header { height:76px; display:flex; align-items:center; border-bottom:1px solid var(--line); }
+.brand { display:flex; align-items:center; gap:11px; font:800 20px 'Manrope',sans-serif; letter-spacing:-.9px; text-decoration:none; } .brand b { font-weight:800; } .brand i { font-style:normal; font-weight:600; color:var(--blue); }
+.mark { width:33px; height:33px; border-radius:50%; display:grid; place-items:center; background:var(--ink); color:var(--amber); } .mark svg { width:19px; height:19px; }
+.kicker { font:10px 'DM Mono',monospace; letter-spacing:1.45px; text-transform:uppercase; display:flex; align-items:center; gap:10px; margin-top:54px; } .kicker:before { content:""; width:23px; height:1px; background:var(--blue); }
+h1 { font:600 clamp(34px,4.6vw,52px)/1.06 'Manrope',sans-serif; letter-spacing:-.055em; margin:18px 0 12px; } h1 em { font:italic 400 1em Georgia,serif; color:var(--blue); letter-spacing:-.03em; }
+.lead { color:var(--muted); max-width:38em; margin:0 0 34px; }
+.ways { display:grid; grid-template-columns:1fr 1fr; gap:18px; } @media (max-width:760px) { .ways { grid-template-columns:1fr; } }
+.way { display:block; border:1px solid var(--line); padding:24px 24px 20px; cursor:pointer; position:relative; background:transparent; } .way input { position:absolute; top:24px; right:22px; width:17px; height:17px; accent-color:var(--ink); }
+.way.on { border-color:var(--ink); box-shadow:0 10px 30px rgba(16,41,65,.08); background:#fff; } .way.shut { opacity:.55; cursor:not-allowed; }
+.way h2 { font:600 20px 'Manrope',sans-serif; letter-spacing:-.035em; margin:0 0 2px; } .way .price { font:500 10px 'DM Mono',monospace; letter-spacing:.1em; text-transform:uppercase; color:var(--blue); }
+.way ul { margin:14px 0 0; padding:0 0 0 17px; color:var(--muted); font-size:14px; } .way li { margin:5px 0; } .chip { display:inline-block; background:var(--amber); color:var(--ink); font:9px 'DM Mono',monospace; letter-spacing:.1em; text-transform:uppercase; padding:3px 7px; margin-left:8px; vertical-align:middle; }
+form { margin:34px 0 70px; max-width:560px; } .f { margin:0 0 16px; } .f label { display:block; font:500 10px 'DM Mono',monospace; letter-spacing:.1em; text-transform:uppercase; margin-bottom:6px; }
+.f input { width:100%; font:inherit; color:var(--ink); padding:12px 13px; border:1px solid var(--line); border-radius:0; background:#fff; } .f input:focus { outline:2px solid var(--blue); outline-offset:1px; } .f small { display:block; color:var(--muted); font-size:12px; margin-top:5px; }
+.box { display:flex; gap:10px; align-items:flex-start; margin:12px 0; font-size:14px; } .box input { margin:4px 0 0; width:15px; height:15px; accent-color:var(--ink); flex:0 0 auto; }
+button.go { display:inline-flex; align-items:center; min-height:49px; padding:0 22px; margin-top:14px; color:var(--paper); background:var(--ink); border:0; border-radius:2px; font:600 13px 'DM Sans',sans-serif; cursor:pointer; transition:background .2s,transform .2s; } button.go:hover { background:var(--blue); transform:translateY(-2px); } button.go:disabled { opacity:.5; cursor:default; transform:none; }
+.msg { margin:16px 0 0; padding:13px 15px; border:1px solid var(--line); border-left:3px solid var(--blue); background:#fff; font-size:14px; } .msg.bad { border-left-color:#C0392B; } .msg:empty { display:none; }
+.hp { position:absolute; left:-9999px; } .shut-note { border:1px solid var(--line); border-top:4px solid var(--amber); background:#fff; padding:24px 26px; max-width:38em; margin:0 0 70px; }
+footer { border-top:1px solid var(--line); padding:22px 0 40px; color:var(--muted); font:9px 'DM Mono',monospace; letter-spacing:.1em; text-transform:uppercase; }
+</style></head><body>
+<div class="wrap">
+<header><a class="brand" href="https://verocontext.com/" aria-label="VeroContext home"><span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M6 7.5 12 12m6-4.5L12 12m0 0v6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path><circle cx="6" cy="6" r="2.4" stroke="currentColor" stroke-width="1.6"></circle><circle cx="18" cy="6" r="2.4" stroke="currentColor" stroke-width="1.6"></circle><circle cx="12" cy="19" r="2.4" stroke="currentColor" stroke-width="1.6"></circle><circle cx="12" cy="12" r="1.8" fill="currentColor"></circle></svg></span><span><b>Vero</b><i>Context</i></span></a></header>
+<main>
+<div class="kicker">Start</div>
+<h1>See what is published about <em>your company.</em></h1>
+<p class="lead">Two ways in. Try a free check of your own website, or subscribe to the full product.</p>
+<div id="closed" class="shut-note" hidden><h2 style="font:600 20px Manrope,sans-serif;letter-spacing:-.035em;margin:0 0 8px">Sign-up is not open yet.</h2><p style="margin:0;color:var(--muted)">Leave your email on <a href="https://verocontext.com/#early-access">verocontext.com</a> and we will write to you when it opens.</p></div>
+<div id="open" hidden>
+<div class="ways" role="radiogroup" aria-label="How you want to start">
+ <label class="way" id="way-free"><input type="radio" name="choice" value="free"><h2>Try it free <span class="chip" id="free-shut" hidden>Not open yet</span></h2><div class="price">A free check, once</div>
+  <ul><li>We read your public website once, up to <span data-n="pages">50</span> pages. Nothing else: no uploads, no video, no connected storage.</li>
+  <li>You see how many facts, outside sources, contradictions, forum conversations and pain points we found, and the best <span data-n="rows">3</span> of each in full.</li>
+  <li>The rest stays hidden until you subscribe.</li><li>No AI answer tracking and no written content.</li>
+  <li>Your email address must be at your website's own domain.</li><li>Kept for <span data-n="keep_days">60</span> days if you do not subscribe.</li></ul></label>
+ <label class="way" id="way-paid"><input type="radio" name="choice" value="paid"><h2>Subscribe <span class="chip" id="paid-shut" hidden>Not open yet</span></h2><div class="price">$197 a month for one company</div>
+  <ul><li>Everything the free check finds, with nothing hidden, and kept up to date.</li><li>Up to 12 product lines and 150 product pages.</li>
+  <li>AI answer tracking: up to 75 questions a week, on four assistants.</li><li>Forum tracking, and pages built from your confirmed facts for you to put on your own website.</li>
+  <li>No trial. You are charged at the start, on Stripe's page. We never see your card.</li><li>Cancel at any time. It runs to the end of the month you have paid for. No refunds.</li></ul></label>
+</div>
+<form id="f" novalidate>
+ <div class="f"><label for="name">Your name</label><input id="name" autocomplete="name" maxlength="120" required></div>
+ <div class="f"><label for="company">Company name</label><input id="company" autocomplete="organization" maxlength="120" required></div>
+ <div class="f"><label for="website">Company website</label><input id="website" inputmode="url" autocomplete="url" placeholder="yourcompany.com" maxlength="200" required><small id="site-note"></small></div>
+ <div class="f"><label for="email">Work email</label><input id="email" type="email" autocomplete="email" placeholder="you@yourcompany.com" maxlength="200" required><small>We send your sign-in link here. There is no password.</small></div>
+ <input class="hp" type="text" id="fax" name="fax" tabindex="-1" autocomplete="off" aria-hidden="true">
+ <label class="box"><input type="checkbox" id="accept"><span id="accept-text">I accept the terms and the privacy policy.</span></label>
+ <label class="box"><input type="checkbox" id="news"><span id="news-text">Send me product news by email. Optional.</span></label>
+ <button class="go" id="go" type="submit">Choose a way to start</button>
+ <div class="msg" id="msg" role="status" aria-live="polite"></div>
+</form>
+</div>
+</main>
+<footer>VeroContext · Galena Hall Consulting Ltd · NI637079</footer>
+</div>
+<script src="/start.js"></script>
+</body></html>

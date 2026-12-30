@@ -1113,3 +1113,23 @@ Differences from the brief, and things it conflicts with:
    of checks that are due are built; the deletion is not.
 4. The homepage today says "We use your email only to tell you when early access opens." The two people already
    on the list were promised that and nothing else.
+
+**Step 2, built.** Migration `20270106100000_signup_page.sql`; `app/start.html`, `app/start.js`; routes in
+`app/signup.js`.
+
+- The page is at `app.verocontext.com/start`, not on verocontext.com: no change to the homepage's worker is
+  needed to test it, no link leads to it, and it is marked not to be indexed. With both switches off it says
+  sign-up is not open and points to early access. `?test=1` shows the form to the operator; the server still
+  refuses every address not named in `signup_settings.test_addresses`.
+- One form, two choices. `signup_submit` is asked twice: first to check (every rule, and the limits), then,
+  after the worker has looked at the website, to record. A website that does not answer is refused.
+- Free only: the email's domain must be the website's, or a subdomain either way. `signup_exception` is the
+  operator's exception by hand, one address for one website.
+- Paid: the record, then `/signup/pay/<ticket>`, which becomes a Stripe Checkout naming the sign-up record and
+  no company. `signup_paid` makes the company the first time Stripe reports that subscription as active: billed
+  to itself, the person invited as admin, with the Stripe customer we sent to Checkout or not at all. The same
+  event twice, or several events for one payment, make one company. The sign-in link is sent once.
+- A sign-in link is Supabase's own email (an invitation for a new address). An address ending `.test` or
+  `.example` is never handed to a mail service.
+- Tests: `tools/test_signup.py` (51), `app/test_signup_routes.mjs` (36).
+- Not yet: nothing starts after a free sign-in or a paid company is made. That is step 3.

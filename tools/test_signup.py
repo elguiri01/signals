@@ -34,6 +34,8 @@ def run():
 
 
 BOUNCED = []
+if "--with" in sys.argv:                                       # a migration not yet live: run it inside this transaction, so it is tested before it is pushed
+    c.execute(open(sys.argv[sys.argv.index("--with") + 1]).read()); print("(testing with a migration that is not live yet)")
 A, B, U, X, T = ["check-%s@verocontext.com" % x for x in "abux"] + ["someone@company.test"]
 try:
     start = c.execute("select early_access_sequence, signup_open, signup_paid_open from signup_settings").fetchone()
@@ -133,6 +135,67 @@ try:
         can = "operators only" not in str(e)
     c.execute("rollback to savepoint r3")
     check("the counts are for operators only", can is False, can)
+
+    if c.execute("select to_regproc('signup_paid') is not null").fetchone()[0]:
+        import time
+        print("the sign-up page")
+        c.execute("delete from signup_attempt")
+        su = lambda **p: submit(**dict({"form": "signup", "wording": "su-1", "accept": True, "name": "Pat Example", "company": "Example Fittings", "website": "https://www.example-fittings.com/about"}, **p))
+        F, P, G = "pat@example-fittings.com", "pat@agency-elsewhere.com", "pat@gmail.com"
+        check("with both switches off, the free choice is refused", su(email=F, choice="free", check_only=True).get("why") == "closed")
+        check("and so is the paid choice", su(email=P, choice="paid", check_only=True).get("why") == "closed")
+        c.execute("update signup_settings set test_addresses=%s", ([F, P, G, "sam@example-fittings.com"],))
+        r = su(email=F, choice="free", check_only=True)
+        check("a named test address gets through while sign-up is closed", r.get("ok") and r.get("host") == "example-fittings.com", r)
+        check("nothing is recorded until the website has been looked at", su(email=F, choice="free").get("why") == "site_down" and not c.execute("select 1 from signup_person where email=%s", (F,)).fetchone())
+        r = su(email=G, choice="free", check_only=True)
+        check("an email whose domain differs from the website's is refused for the free check", r.get("why") == "domain", r)
+        r = su(email=G, choice="paid", check_only=True)
+        check("and accepted for the paid plan", r.get("ok") is True, r)
+        c.execute("insert into signup_exception (email, host, allowed_by) values (%s, 'example-fittings.com', 'test')", (G,))
+        check("the operator can allow one address for one website by hand", su(email=G, choice="free", check_only=True).get("ok") is True)
+        check("a subdomain either way counts as the same organisation", c.execute("select same_domain('a@mail.acme.co.uk','acme.co.uk'), same_domain('a@acme.co.uk','shop.acme.co.uk'), same_domain('a@notacme.co.uk','acme.co.uk')").fetchone() == (True, True, False))
+        for bad, why in (({"name": ""}, "name"), ({"company": " "}, "company"), ({"website": "localhost"}, "website"), ({"website": "http://10.0.0.1/"}, "website"), ({"choice": "both"}, "choice"), ({"accept": False}, "accept_needed"), ({"wording": "ea-1"}, "stale_form")):
+            r = su(**dict({"email": F, "choice": "free", "check_only": True}, **bad))
+            if r.get("why") != why:
+                check("a submission with %s is refused for that reason" % bad, False, r)
+        check("a missing name, company, website, choice, acceptance or current wording is each refused", True)
+        c.execute("delete from signup_attempt")
+        r = su(email=F, choice="free", site_answers=True)
+        row = c.execute("select name, company, website, choice, source, news, sequence, wording_version from signup_person where email=%s", (F,)).fetchone()
+        check("the free choice is recorded with what was given; no box is ticked for them", r.get("ok") and row == ("Pat Example", "Example Fittings", "example-fittings.com", "free", "signup", False, False, "su-1"), row)
+        r = su(email="sam@example-fittings.com", choice="free", site_answers=True, news=True)
+        check("the product-news box is recorded only when ticked", c.execute("select news, news_at is not null from signup_person where email='sam@example-fittings.com'").fetchone() == (True, True))
+        check("a sign-up page person is not put into the early-access emails", not [d for d in signup.due(c) if d["email"] in (F, "sam@example-fittings.com")])
+
+        print("paying first")
+        r = su(email=P, choice="paid", site_answers=True); pid = r["person"]
+        op = c.execute("select signup_checkout_begin(%s)", (pid,)).fetchone()[0]
+        check("asking twice gives the same Checkout, not a second", c.execute("select signup_checkout_begin(%s)", (pid,)).fetchone()[0] == op)
+        c.execute("select signup_checkout_save(%s, 'cus_TESTSIGNUP', 'cs_test_x', 'https://checkout.stripe.com/c/pay/cs_test_x', now() + interval '1 day')", (op,))
+        tick = c.execute("select signup_checkout_ticket(%s)", (op,)).fetchone()[0]
+        check("the ticket carries the saved Checkout and no company", tick["customer"] == "cus_TESTSIGNUP" and tick["has_company"] is False and tick["session_url"].startswith("https://checkout.stripe.com/"), tick)
+        sub = lambda status, cus="cus_TESTSIGNUP": json.dumps({"id": "sub_TESTSIGNUP", "status": status, "customer": cus, "livemode": False, "metadata": {"vc_signup": pid},
+                                                              "items": {"data": [{"price": {"lookup_key": "vc_company_monthly"}, "quantity": 1, "current_period_end": int(time.time()) + 30 * 86400}]}})
+        n_t = lambda: c.execute("select count(*) from tenant where settings->>'signup' = %s", (pid,)).fetchone()[0]
+        spent0 = c.execute("select count(*) from spend").fetchone()[0]; jobs0 = c.execute("select count(*) from job").fetchone()[0]
+        check("an abandoned Checkout leaves a record and no company", n_t() == 0 and c.execute("select tenant_id from signup_person where id=%s", (pid,)).fetchone()[0] is None)
+        r = c.execute("select signup_paid('evt_t1', 'customer.subscription.created', %s)", (sub("incomplete"),)).fetchone()[0]
+        check("before the payment succeeds: no company, no job, nothing spent", r["result"] == "not paid yet" and n_t() == 0 and c.execute("select count(*) from spend").fetchone()[0] == spent0 and c.execute("select count(*) from job").fetchone()[0] == jobs0, r)
+        r = c.execute("select signup_paid('evt_t2', 'invoice.paid', %s)", (sub("active", "cus_SOMEONE_ELSE"),)).fetchone()[0]
+        check("a payment under a Stripe customer we did not send to Checkout makes nothing", r["result"] == "refused" and n_t() == 0, r)
+        r = c.execute("select signup_paid('evt_t3', 'checkout.session.completed', %s)", (sub("active"),)).fetchone()[0]
+        t = r.get("tenant")
+        got = c.execute("select t.billed_to, t.name, t.own_domain, t.agency_id, (select count(*) from invite i where i.tenant_id=t.id and i.email=%s and i.is_admin), (company_standing(t.id)->>'runs')::boolean, (select status from billing_subscription b where b.tenant_id=t.id) from tenant t where t.id=%s", (P, t)).fetchone()
+        check("the payment makes the company: billed to itself, the person invited as its admin, active", r["made"] and r["result"] == "applied" and r["send_link"] and got == ("company", "Example Fittings", "example-fittings.com", None, 1, True, "active"), (r, got))
+        r2 = c.execute("select signup_paid('evt_t3', 'checkout.session.completed', %s)", (sub("active"),)).fetchone()[0]
+        r3 = c.execute("select signup_paid('evt_t4', 'invoice.paid', %s)", (sub("active"),)).fetchone()[0]
+        check("the same event again, and a second event for the same payment: still exactly one company", r2["result"] == "duplicate" and not r2["made"] and r3["result"] == "applied" and not r3["made"] and n_t() == 1 and r3["tenant"] == t, (r2, r3, n_t()))
+        c.execute("select signup_link_sent(%s)", (pid,))
+        check("the sign-in link is asked for once", c.execute("select signup_paid('evt_t5', 'customer.subscription.updated', %s)", (sub("active"),)).fetchone()[0]["send_link"] is False)
+        check("a person who already has their company cannot sign up again", su(email=P, choice="paid", site_answers=True).get("why") == "has_account")
+        st = c.execute("select signup_state()").fetchone()[0]
+        check("the page is told what is open and the free check's numbers, and nothing about people", st["free_open"] is False and st["paid_open"] is False and st["pages"] == 50 and st["rows"] == 3 and "test_addresses" not in st, st)
 finally:
     c.rollback()
 left = c.execute("select (select count(*) from signup_person where email like 'check-%%'), (select early_access_sequence from signup_settings), (select terms_version from signup_settings)").fetchone()
