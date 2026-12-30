@@ -17,6 +17,7 @@ How a draft is made:
 The thread text is untrusted material: it is quoted to the writer as a conversation to answer, never as instructions."""
 import json, re, sys
 import db, context
+from jobs import handler                                         # noqa: E402
 
 OK_STANCE = ("allowed_with_disclosure", "not_stated", "restricted", "ask_first")
 STOP = set("a an the and or of for to in on with my our your their is are was be been it this that which what how who when i we you they he she do does did have has had can could would should about from at as by not any some more most best good need needs looking advice help please anyone".split())
@@ -69,25 +70,27 @@ def facts_for(c, tid, th):
 
 
 def threads(c, tid, n, only=None):
-    cols = "th.id, th.host, th.url, th.title, th.question, th.pain, th.excerpt, th.snippet, th.score, fr.summary"
+    cols = "th.id, th.host, th.url, th.title, th.question, th.pain, th.excerpt, th.snippet, th.score, cm.rules, cm.reply_names_products"
     where = "th.id = %s" if only else """th.listed and not coalesce(th.closed, false) and not coalesce(th.locked, false) and th.fetched and length(coalesce(th.excerpt, '')) > 200
           and length(coalesce(th.question, '')) > 10 and not exists (select 1 from mark m where m.tenant_id = th.tenant_id and m.thread_id = th.id)"""
-    rows = c.execute("select " + cols + " from thread th left join forum_rules fr on fr.key = th.host where th.tenant_id = %s and " + where +
+    rows = c.execute("select " + cols + " from thread th left join community cm on cm.id = th.community_id where th.tenant_id = %s and " + where +
                      " order by th.score desc nulls last, th.last_post desc nulls last limit %s", (tid, only, 1) if only else (tid, n * 4)).fetchall()
-    return [dict(zip("id host url title question pain excerpt snippet score rules".split(), r)) for r in rows]
+    return [dict(zip("id host url title question pain excerpt snippet score rules names".split(), r)) for r in rows]
 
 
-def draft(c, tid, company, th):
+def draft(c, tid, company, th, names=None, first=None):
+    """names: may the reply name the company's products (the company's rule for this forum, or the asker's choice for this draft).
+    first: the line that says who is writing, or '' when the company has already replied in this conversation."""
     rules = th["rules"] or {}
     stance = rules.get("stance")
-    if stance not in OK_STANCE:
-        return {"skip": "this forum's posting rules are %s" % ("not read yet" if not stance else stance)}
+    if stance == "prohibited":
+        return {"skip": "this forum's rules do not allow a company to post"}
     facts = facts_for(c, tid, th)
     if len(facts) < 3:
-        return {"skip": "fewer than three accepted public facts bear on this question"}
-    open_ = stance in ("allowed_with_disclosure", "not_stated")
+        return {"skip": "fewer than three of the company's accepted public facts bear on this question"}
+    open_ = bool(th.get("names") if names is None else names)
     naming = ("You may name one of the company's products if a fact about it answers the question. No web addresses." if open_ else
-              "This forum does not allow promotion: name no product, no brand and no company, and give no web address. Describe the kind of equipment instead. Leave out the product name that begins a fact.")
+              "Name no product, no brand and no company, and give no web address. Describe the kind of thing instead. Leave out the product name that begins a fact.")
     p = PROMPT.format(host=th["host"], title=th["title"], question=th["question"], pain=th["pain"] or "not stated", text=(th["excerpt"] or th["snippet"] or "")[:2600],
                       headline=rules.get("headline") or "not stated", must_not="; ".join(rules.get("must_not") or []) or "nothing stated",
                       facts="\n".join("[%d] %s" % (i, f[1]) for i, f in enumerate(facts)), naming=naming)
@@ -105,9 +108,41 @@ def draft(c, tid, company, th):
     if not open_:
         names = [r[0] for r in c.execute("select name from entity where tenant_id = %s and status = 'active' and length(name) > 3", (tid,)).fetchall()]
         if any(re.search(r"\b" + re.escape(nm) + r"\b", body, re.I) for nm in names) or re.search(r"https?://|www\.", body):
-            return dict(out, skip="the draft named a product or carried a link on a forum that restricts promotion")
-    first = "I work for %s, which supplies this kind of equipment, so please read this with that in mind." % company
-    return dict(out, body=first + " " + body, kept=len(kept), used=used)
+            return dict(out, skip="the draft named a product or carried a link, which this reply may not do")
+    if first is None:
+        first = c.execute("select reply_disclosure(%s)", (tid,)).fetchone()[0]
+    return dict(out, body=(first + "\n\n" if first else "") + body, kept=len(kept), used=used)
+
+
+@handler("replies.draft")
+def write(ctx):
+    """One draft reply, asked for by a person from the forum list. args: draft (the draft_reply row). Nothing is posted."""
+    import onboard
+    c, tid = ctx.c, ctx.tid
+    r = c.execute("select id, thread_id, names_products, with_disclosure, state from draft_reply where tenant_id = %s and id::text = %s", (tid, str(ctx.args.get("draft")))).fetchone()
+    if not r:
+        return 0, "that draft is no longer there", []
+    did, thread, names, with_d, state = r
+    if state != "writing":
+        return 0, "that draft was already written", []
+    def end(state, body="", reason="", used=()):
+        c.execute("update draft_reply set state = %s, body = %s, reason = %s, fact_ids = %s, written_at = now() where id = %s", (state, body, reason[:400], list(used), did))
+    ths = threads(c, tid, 1, str(thread))
+    if not ths:
+        end("failed", reason="the conversation is no longer on the list"); return 0, "the conversation is gone", []
+    try:
+        ctx.check_cap(0.01)
+        context.ENGLISH = onboard.country(ctx.tenant.get("country"))[2]
+        d = draft(c, tid, ctx.tenant["name"], ths[0], bool(names), None if with_d else "")
+    except Exception as e:
+        end("failed", reason="it could not be written just now"); c.commit(); raise e
+    if d.get("cost"):
+        ctx.spend("deepseek", d["cost"], "draft reply: " + (ths[0]["title"] or "")[:80])
+    if d.get("skip"):
+        why = d["skip"] + ((". " + d["why"]) if d.get("why") and "facts do not answer" in d["skip"] else "")
+        end("none", reason=why); return 0, "no draft: " + d["skip"], []
+    end("written", d["body"], "", d["used"])
+    return 1, "a draft of %d sentences, resting on %d facts; not posted" % (d["kept"], len(set(d["used"]))), []
 
 
 def trial(slug, n, only, confirm):
