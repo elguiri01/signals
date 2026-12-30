@@ -176,17 +176,32 @@ check("Stripe was asked to preview the existing item at one more, invoiced at on
 check("a preview changes nothing", stripeCalls("POST", "/v1/subscriptions/").length === 0 && (await db("entitlement?select=deep_lines&tenant_id=eq." + T))[0].deep_lines === 2);
 r = await post("/api/billing/upgrade/confirm", "agency", { op: j.op });
 check("somebody else cannot confirm the payer's upgrade", r.status === 410 && stripeCalls("POST", "/v1/subscriptions/").length === 0);
-S.cardFails = true; r = await post("/api/billing/upgrade/confirm", "admin", { op: j.op }); let k = await r.json(); S.cardFails = false;
+const AGREED = (q) => ({ op: q.op, ack: true, due: q.due_today, monthly: q.monthly });
+const asAdmin = async (fn, args) => (await real(SUPA + "/rest/v1/rpc/" + fn, { method: "POST", headers: { apikey: KEY, authorization: "Bearer " + TOK.admin, "content-type": "application/json" }, body: JSON.stringify(args) })).json();
+r = await post("/api/billing/upgrade/confirm", "admin", { op: j.op });
+check("a confirmation without the acknowledgement is refused and Stripe is not asked", r.status === 409 && stripeCalls("POST", "/v1/subscriptions/").length === 0);
+r = await post("/api/billing/upgrade/confirm", "admin", { ...AGREED(j), due: 1 });
+check("so is one that names an amount other than the one shown", r.status === 409 && stripeCalls("POST", "/v1/subscriptions/").length === 0);
+S.cardFails = true; r = await post("/api/billing/upgrade/confirm", "admin", AGREED(j)); let k = await r.json(); S.cardFails = false;
+let pk = await asAdmin("line_picker", { p_tenant: T });
+check("the unpaid add-on stays in view on the picker, with Stripe's invoice link", pk.unpaid && pk.unpaid.pay_url === "https://invoice.stripe.com/i/test_unpaid", pk.unpaid);
 const upd = stripeCalls("POST", "/v1/subscriptions/")[0] || { body: {} };
 check("if the card fails the change is not applied, and the page is given Stripe's invoice page", r.status === 402 && k.unpaid && k.pay_url === "https://invoice.stripe.com/i/test_unpaid" && (await db("entitlement?select=deep_lines&tenant_id=eq." + T))[0].deep_lines === 2, k);
 check("the change was sent so that Stripe holds it back unless paid, with its own stable key", upd.body.payment_behavior === "pending_if_incomplete" && upd.body.proration_behavior === "always_invoice" && upd.body["items[0][quantity]"] === "3" && /^vc-upgrade-/.test(upd.key || ""), upd.body);
 r = await post("/api/billing/upgrade/confirm", "admin", { op: j.op });
 check("that offer cannot be confirmed a second time", r.status === 410);
 r = await post("/api/billing/upgrade", "admin", UP); j = await r.json();
-r = await post("/api/billing/upgrade/confirm", "admin", { op: j.op }); k = await r.json();
+r = await post("/api/billing/upgrade/confirm", "admin", AGREED(j)); k = await r.json();
 check("paid: the plan now holds one more deep line", r.status === 200 && k.ok && k.applied && (await db("entitlement?select=deep_lines&tenant_id=eq." + T))[0].deep_lines === 3, k);
 const n1 = stripeCalls("POST", "/v1/subscriptions/").length; r = await post("/api/billing/upgrade/confirm", "admin", { op: j.op });
 check("the same confirmation sent twice does not charge twice", r.status === 410 && stripeCalls("POST", "/v1/subscriptions/").length === n1);
+
+const kept = (await db("billing_operation?select=state,started_by,detail&id=eq." + j.op))[0];
+check("the purchase is on record: who, when, what they were shown and that they agreed", kept.state === "done" && !!kept.started_by && kept.detail.shown_due === 4100 && kept.detail.shown_monthly === 7900 && kept.detail.acknowledged === true && !!kept.detail.confirmed_at, kept);
+const ch = await asAdmin("billing_changes", { p_tenant: T }); pk = await asAdmin("line_picker", { p_tenant: T });
+check("Billing lists it for the payer, with who confirmed it, and the unpaid notice has gone", ch.length === 2 && ch[0].paid === true && /@/.test(ch[0].by || "") && ch[1].paid === false && !pk.unpaid, [ch, pk.unpaid]);
+r = await post("/api/billing/upgrade", "admin", UP); k = await r.json();
+check("a second add-on cannot be started within two minutes of the first", r.status === 409 && /moment ago/.test(k.message || ""), k);
 
 console.log("after it has finished");
 r = await begin("admin");

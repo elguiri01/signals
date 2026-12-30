@@ -159,6 +159,7 @@ async function upgradePreview(req, env, cfg) {
   const r = await rpc(cfg, c.token, cfg.KEY, "billing_upgrade_begin", { p_tenant: c.b.tenant_id, p_key: c.b.key, p_add: Number(c.b.add) || 1 });
   if (!r.ok || typeof r.data !== "string") {
     const m = String((r.data || {}).message || "");
+    if (/bought a moment ago/.test(m)) return json({ ok: false, message: "An add-on was added a moment ago. To add another, wait two minutes. Nothing was charged." }, 409);
     return json({ ok: false, message: /cannot be added to just now/.test(m) ? "The plan cannot be added to just now. The subscription must be active, paid up and not set to end." : "Adding to this company's plan is not yours to do." }, /just now/.test(m) ? 409 : 403);
   }
   const t = (await rpc(cfg, c.token, cfg.KEY, "billing_upgrade_mine", { p_op: r.data })).data;
@@ -167,24 +168,29 @@ async function upgradePreview(req, env, cfg) {
   if (!u) return json({ ok: false, message: "Stripe could not be reached. Nothing was charged." }, 502);
   const pv = await stripe(env, "POST", "/v1/invoices/create_preview", { subscription: t.subscription, subscription_details: { items: [u.item], proration_behavior: "always_invoice", proration_date: t.proration_date } });
   if (!pv.ok || !pv.data || typeof pv.data.amount_due !== "number") return json({ ok: false, message: "Stripe could not work out the charge. Nothing was charged." }, 502);
-  return json({ ok: true, op: t.op, currency: pv.data.currency || u.price.currency, due_today: pv.data.amount_due, monthly: (u.price.unit_amount || 0) * t.add });   // every amount here is Stripe's
+  const cur = pv.data.currency || u.price.currency, monthly = (u.price.unit_amount || 0) * t.add;
+  const kept = await svc(env, cfg, "billing_upgrade_shown", { p_op: t.op, p_due: pv.data.amount_due, p_monthly: monthly, p_currency: cur, p_for: String(c.b.for || "").slice(0, 80) });
+  if (!kept.ok) return json({ ok: false, message: "The price could not be recorded, so nothing can be bought just now. Nothing was charged." }, 500);
+  return json({ ok: true, op: t.op, currency: cur, due_today: pv.data.amount_due, monthly });   // every amount here is Stripe's, and what was shown is on record
 }
 async function upgradeConfirm(req, env, cfg) {
   const c = await callerOp(req, env, cfg); if (c.no) return c.no;
   if (!/^[0-9a-f-]{36}$/.test(String(c.b.op || ""))) return json({ ok: false, message: "Bad request." }, 400);
   const t = (await rpc(cfg, c.token, cfg.KEY, "billing_upgrade_mine", { p_op: c.b.op })).data;
   if (!t || !t.subscription) return json({ ok: false, message: "That offer has expired. Nothing was charged. Please start again." }, 410);
+  if (c.b.ack !== true || t.shown_due === null || t.shown_due === undefined || Number(c.b.due) !== Number(t.shown_due) || Number(c.b.monthly) !== Number(t.shown_monthly))
+    return json({ ok: false, message: "Nothing was charged. The price must be seen and agreed before anything is added: please look at it again." }, 409);
   const u = await upgradeItem(env, t);
   if (!u) return json({ ok: false, message: "Stripe could not be reached. Nothing was charged." }, 502);
   const s = await stripe(env, "POST", "/v1/subscriptions/" + t.subscription, { items: [u.item], proration_behavior: "always_invoice", payment_behavior: "pending_if_incomplete", proration_date: t.proration_date, expand: ["latest_invoice"] }, "vc-upgrade-" + t.op);
   if (!s.ok || !s.data || s.data.id !== t.subscription) return json({ ok: false, message: "Stripe did not make the change. Nothing was charged." }, 502);
   if (s.data.pending_update) {                       // the card failed or the bank wants a confirmation: the change is NOT applied
-    await svc(env, cfg, "billing_upgrade_done", { p_op: t.op, p_state: "failed", p_note: "payment not completed" });
-    const inv = s.data.latest_invoice && typeof s.data.latest_invoice === "object" ? s.data.latest_invoice.hosted_invoice_url : null;
-    return json({ ok: false, unpaid: true, pay_url: typeof inv === "string" && inv.startsWith("https://") ? inv : null, message: "The payment did not go through, so nothing has been added. You can complete it on Stripe's invoice page." }, 402);
+    const inv = s.data.latest_invoice && typeof s.data.latest_invoice === "object" ? s.data.latest_invoice.hosted_invoice_url : null, pay = typeof inv === "string" && inv.startsWith("https://") ? inv : null;
+    await svc(env, cfg, "billing_upgrade_close", { p_op: t.op, p_state: "failed", p_extra: { note: "payment not completed", had: u.item.quantity - t.add, ...(pay ? { pay_url: pay } : {}) } });
+    return json({ ok: false, unpaid: true, pay_url: pay, message: "The payment did not go through, so nothing has been added. You can complete it on Stripe's invoice page." }, 402);
   }
   const a = await svc(env, cfg, "billing_apply", { p_event: null, p_type: "upgrade", p_sub: s.data });
-  await svc(env, cfg, "billing_upgrade_done", { p_op: t.op, p_state: "done", p_note: a.ok ? String(a.data) : "paid at Stripe; our copy will follow from the webhook" });
+  await svc(env, cfg, "billing_upgrade_close", { p_op: t.op, p_state: "done", p_extra: { note: a.ok ? String(a.data) : "paid at Stripe; our copy will follow from the webhook", acknowledged: true } });
   return json({ ok: true, applied: a.ok && a.data === "applied" });
 }
 

@@ -1035,6 +1035,17 @@ the change if the card fails; the page is then given Stripe's hosted invoice pag
 back as the caller, so nobody else can see or confirm it. On success our copy and the limits are updated at once
 and the line is ticked. A company billed to nobody is told to ask us; its limit is set with `billing.py limits`.
 
+**Buying must be unmistakable (30 December).** A sandbox pass bought a second add-on by clicks landing in one
+spot, so the purchase was rebuilt as a deliberate act. Ticking a line beyond the plan buys nothing; it offers to
+show the price. The price opens in a dialog over the page: the line, the company, the monthly amount, today's
+charge, what is got, and an acknowledgement that must be ticked before the pay button works. Cancel has the focus,
+so Enter cancels. The pay button names the amount and the line. On the server, what was shown is stored when it is
+shown; a confirmation without the acknowledgement, or naming other amounts, is refused before Stripe is called.
+An offer lasts ten minutes and only one is open at a time. After an add-on is bought, another cannot be started
+for that company for two minutes. Every purchase is kept with who confirmed it, when and what they were shown,
+and listed on Billing under "Additions to your plan". A payment that did not go through stays on the picker with
+Stripe's invoice link for a day. `tools/test_upgrade_dialog.py` checks the dialog in a browser.
+
 **Not built yet.** Deep answer tracking itself: a ticked line is recorded and counted, but no larger question set
 is made or run for it yet. A second market. Reducing the plan from our own page (cancelling is in Stripe's portal).
 Nothing has been made in Stripe and no sandbox call has been sent, so the upgrade's behaviour with the flexible
