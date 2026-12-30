@@ -15,7 +15,6 @@ MARK = ('<svg viewBox="0 0 24 24" fill="none"><path d="M6 7.5 12 12m6-4.5L12 12m
 
 CSS4 = r"""
 .fv-hero h1 em { display:block; }
-.fv-hub b { white-space:normal; text-align:center; } .fv-hub svg { margin-bottom:11px; }
 .fv-strip-inner { justify-content:center; text-align:center; }
 .fv-shift-body p + p { margin-top:18px; } .fv-shift-body a { color:var(--ink); text-decoration:underline!important; text-underline-offset:3px; text-decoration-color:var(--moss)!important; } .fv-shift-body a:hover { color:var(--moss); }
 .fv-cite { margin:22px 0; padding:22px 24px; background:var(--cream); } .fv-cite blockquote { font:500 17px/1.55 'Manrope',sans-serif; letter-spacing:-.3px; color:var(--ink); } .fv-cite blockquote a { text-decoration:none!important; } .fv-cite blockquote a:hover { color:var(--moss); }
@@ -79,7 +78,7 @@ def demo_strings():
             "thread": th, "forum": one(m["sources"], "host", th["host"])["name"], "pain": [p for p in m["pain_points"] if p[0] == "well-water-iron-sulfur"][0][1]}
 
 
-def render(css, js_check, sw, terms):
+def render(css, js_check, sw, terms, live_visual, live_rotate):
     c = json.loads(COPY.read_text()); f = c.get("form") or {}
     need(c, "h1", "title", "meta_description", "hero_kicker", "hero_lead", "hero_body", "hero_button", "hero_link", "hero_note", "hero_nodes", "hero_hub", "strip", "shift_kicker", "shift_h2", "shift_body",
          "idea_kicker", "idea_h2", "idea_body", "pillars", "loop_line", "contrast_line", "proof_kicker", "proof_h2", "proof_body", "proof_tiles", "proof_caption", "product_kicker", "product_h2", "product_body",
@@ -142,7 +141,7 @@ def render(css, js_check, sw, terms):
 
     body = f"""<div class="vc-root"><div class="fv-grain" aria-hidden="true"></div><header class="fv-container fv-header">{brand}<nav class="fv-nav" aria-label="{e(f["nav_label"])}"><a href="#idea">{e(c["idea_kicker"])}</a><a href="#product">{e(c["product_kicker"])}</a><a class="fv-nav-cta" href="#early-access">{e(c["hero_button"])} {{{{arrow-up-right:14}}}}</a></nav></header>
 <main id="top"><section class="fv-container fv-hero"><div><div class="fv-kicker">{e(c["hero_kicker"])}</div><h1>{em(c["h1"])}</h1><p class="fv-hero-copy"><strong>{e(c["hero_lead"])}</strong><br>{e(c["hero_body"])}</p><div class="fv-hero-actions"><a class="fv-button" href="#early-access">{e(c["hero_button"])} {{{{arrow-right}}}}</a><a class="fv-text-link" href="#idea">{e(c["hero_link"])} {{{{arrow-down-right}}}}</a></div><p class="fv-hero-note">{e(hero_note)}</p></div>
-<div class="fv-visual" role="img" aria-label="{e(c["hero_visual_label"])}"><div class="fv-orbit"><i class="fv-orbit-dot"></i><i class="fv-orbit-dot two"></i></div><div class="fv-hub">{{{{sparkles}}}}<b>{e(c["hero_hub"])}</b></div>{nodes}</div></section>
+{live_visual}</section>
 <div class="fv-strip"><div class="fv-container fv-strip-inner"><div class="fv-strip-phrase">{strip}</div></div></div>
 <section class="fv-container fv-section" id="shift"><div class="fv-intro"><div><div class="fv-kicker">{e(c["shift_kicker"])}</div><h2>{em(c["shift_h2"])}</h2></div><div class="fv-intro-body fv-shift-body">{shift}</div></div></section>
 <section class="fv-container fv-section fv-proof" id="idea"><div class="fv-intro"><div><div class="fv-kicker">{e(c["idea_kicker"])}</div><h2>{em(c["idea_h2"])}</h2></div><div class="fv-intro-body">{e(c["idea_body"])}</div></div><div class="fv-pillars">{pillars}</div><p class="fv-loop">{e(c["loop_line"])}</p><p class="fv-contrast">{e(c["contrast_line"])}</p></section>
@@ -162,7 +161,7 @@ def render(css, js_check, sw, terms):
     else:
         send = "fetch('/early-access', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: mail, company_site: form.company_site.value }) })"
         done = "%s, %s, %s" % (S("done_title"), S("done_before"), S("done_after"))
-    js = """
+    js = live_rotate + """
 document.querySelectorAll('.fv-demo-tab').forEach(function (t) {
   t.addEventListener('click', function () {
     document.querySelectorAll('.fv-demo-tab').forEach(function (o) { var on = o === t; o.classList.toggle('active', on); o.setAttribute('aria-selected', on); });

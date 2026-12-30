@@ -34,8 +34,8 @@ norm = lambda s: re.sub(r"\s+", " ", s.replace("\u00a0", " ")).strip()
 GATHER = """() => {
   const out = [], demo = document.querySelector('.fv-demo');
   const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  while (w.nextNode()) { const n = w.currentNode, p = n.parentElement; if (!p || p.closest('script,style,[aria-hidden=true]')) continue; const t = n.textContent.trim(); if (t) out.push({ t: t, demo: !!(demo && demo.contains(p)) }); }
-  document.querySelectorAll('[aria-label],[placeholder],[title],[alt]').forEach(el => ['aria-label', 'placeholder', 'title', 'alt'].forEach(a => { if (el.hasAttribute(a)) out.push({ t: el.getAttribute(a), demo: !!(demo && demo.contains(el)) }); }));
+  while (w.nextNode()) { const n = w.currentNode, p = n.parentElement; if (!p || p.closest('script,style,[aria-hidden=true],.fv-visual')) continue; const t = n.textContent.trim(); if (t) out.push({ t: t, demo: !!(demo && demo.contains(p)) }); }
+  document.querySelectorAll('[aria-label],[placeholder],[title],[alt]').forEach(el => !el.closest('.fv-visual') && ['aria-label', 'placeholder', 'title', 'alt'].forEach(a => { if (el.hasAttribute(a)) out.push({ t: el.getAttribute(a), demo: !!(demo && demo.contains(el)) }); }));
   out.push({ t: document.title, demo: false }); out.push({ t: document.querySelector('meta[name=description]').content, demo: false });
   return out; }"""
 
@@ -83,7 +83,9 @@ def main():
             fx = " ".join(f_all); badd = [n for g in got if g["demo"] for n in re.findall(r"\d+(?:\.\d+)?", g["t"]) if n not in fx]
             ok("%s: every number inside the demo panel is in the demo fixture" % tag, not badd, badd)
             ok("%s: the headline is h1, with its italic phrase, and no alternative headline is shown" % tag, norm(pg.inner_text("h1")) == norm(copy["h1"].replace("*", "")) and pg.locator("h1 em").count() == 1 and not [s for s in shown_never if s in norm(text)])
-            ok("%s: the hub shows the record and does not rotate words; the old labels are gone" % tag, norm(pg.inner_text(".fv-hub")) == copy["hero_hub"] and pg.locator("#fv-rotate, .fv-float-label, .fv-strip-label").count() == 0)
+            html = (SITE / "preview" / name).read_text(); cur = live.decode(); vi = cur.index('<div class="fv-visual"'); vis = cur[vi:cur.index("</section>", vi)]
+            w0 = pg.inner_text("#fv-rotate"); pg.wait_for_timeout(3400)
+            ok("%s: the circle image is the live page's, unchanged, and its word still rotates; the strip's side labels are gone" % tag, vis in html and pg.inner_text("#fv-rotate") != w0 and pg.locator(".fv-strip-label").count() == 0)
             ok("%s: the nav labels are the idea and product kickers, pointing at those sections" % tag, pg.locator(".fv-nav a[href='#idea']").inner_text() == copy["idea_kicker"] and pg.locator(".fv-nav a[href='#product']").inner_text() == copy["product_kicker"] and pg.locator("#idea, #product").count() == 2)
             ok("%s: the Google sentence is a quotation linked to its source" % tag, pg.locator(".fv-cite blockquote a").get_attribute("href") == copy["_sources"]["google_guidance"] and "It is critical to manually factcheck" in pg.inner_text(".fv-cite"))
             ok("%s: Glenn Gabe's name links to his video" % tag, pg.locator(".fv-shift-body a", has_text="Glenn Gabe").get_attribute("href") == copy["_sources"]["glenn_gabe"])

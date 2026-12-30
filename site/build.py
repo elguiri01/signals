@@ -161,9 +161,12 @@ print("wrote", out.name, len(html), "bytes;", html.count("<svg"), "icons;", "NEW
 # ---- Version 4 of the homepage (30 December 2026). Off unless homepage_v4 is switched on; --preview writes it to site/preview/ and never to index.html.
 if PREVIEW or SW.get("homepage_v4") is True:
     import home_v4
+    _src = pathlib.Path(__file__).read_text()
+    _i = _src.index('<div class="fv-visual"'); LIVE_VISUAL = _src[_i:_src.index("</section>", _i)]
+    _k = _src.index("(function () {\n  var el = document.getElementById('fv-rotate')"); LIVE_ROTATE = _src[_k:_src.index("})();", _k) + 5]
 
     def v4(terms):
-        copy, css, body, js = home_v4.render(CSS, ico(re.match(r"(check)(.*)", "check")), SW, terms)
+        copy, css, body, js = home_v4.render(CSS, ico(re.match(r"(check)(.*)", "check")), SW, terms, LIVE_VISUAL, LIVE_ROTATE)
         return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{home_v4.e(copy["title"])}</title>
