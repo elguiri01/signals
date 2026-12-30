@@ -1056,6 +1056,11 @@ beyond the plan it unticks itself and points to the button. This replaces the pe
 Packs are worked out on what is being added, not on what the subscription already holds: two singles plus one
 more stay three singles.
 
+**While the payment is taken (30 December, later still).** Pressing pay turns the cart into "Processing..." and it
+cannot be closed until Stripe answers. Paid: a large green circle with a white tick, held two seconds, then back to
+the refreshed picker. Not paid: a red circle with an X, a link to Stripe's invoice page and a small X in the top
+right corner to close; the picker behind is refreshed and keeps the unpaid notice.
+
 **Not built yet.** Deep answer tracking itself: a ticked line is recorded and counted, but no larger question set
 is made or run for it yet. A second market. Reducing the plan from our own page (cancelling is in Stripe's portal).
 Nothing has been made in Stripe and no sandbox call has been sent, so the upgrade's behaviour with the flexible
