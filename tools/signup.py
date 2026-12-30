@@ -30,7 +30,7 @@ APP = "https://app.verocontext.com"
 FOOTER = ("VeroContext is a product of Galena Hall Consulting Ltd, company number NI637079.\n"
           "Registered office: c/o Hill Vellacott, Chamber of Commerce House, 22 Great Victoria Street, Belfast BT2 7BA.")
 STEPS = ("confirm", "problem", "offer")
-SWITCHES = ("early_access_sequence", "signup_open", "signup_paid_open")
+SWITCHES = ("early_access_sequence", "signup_open", "signup_paid_open", "free_emails")
 NEVER = re.compile(r"\.(test|example|invalid|localhost)$|@example\.(com|org|net)$")
 MAX_RUN = 50                                                   # emails in one run of the job
 
@@ -48,6 +48,50 @@ def compose(row, settings):
             "subject": row["subject"], "content": [{"type": "text/plain", "value": text}],
             "headers": {"List-Unsubscribe": "<%s>" % unsub, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"},
             "tracking_settings": {"click_tracking": {"enable": False, "enable_text": False}, "open_tracking": {"enable": False}, "subscription_tracking": {"enable": False}}}
+
+
+def compose_notice(email, subject, body, settings):
+    """One of the free check's two notices. A service message: it has no unsubscribe link because it is not
+    marketing, it is sent at most twice, and it says why the person is getting it."""
+    text = "%s\n\nSee your results:\n%s/\n\nYou are getting this because you asked for a free check of your website. There are two of these emails and no more.\n\n--\n%s\n" % (body.strip(), APP, FOOTER)
+    return {"personalizations": [{"to": [{"email": email}]}],
+            "from": {"email": settings["from_email"], "name": settings["from_name"]}, "reply_to": {"email": settings["reply_to"]},
+            "subject": subject, "content": [{"type": "text/plain", "value": text}],
+            "tracking_settings": {"click_tracking": {"enable": False, "enable_text": False}, "open_tracking": {"enable": False}, "subscription_tracking": {"enable": False}}}
+
+
+def notify(c, tenant_id, which, send=None):
+    """Send one of the free check's two notices, if everything it needs is in place. Returns what happened, in
+    words. Never raises: a notice that cannot be sent must not fail the check."""
+    try:
+        step = {"first": "results_first", "done": "results_done"}[which]
+        s = settings(c)
+        who = c.execute("select free_check_people(%s)", (tenant_id,)).fetchone()[0] or {}
+        if not s.get("free_emails"):
+            return "no email: the free check's emails are switched off"
+        if who.get("test") or not who.get("email"):
+            return "no email: a test check has nobody to write to"
+        if (who.get("notified") or {}).get(which):
+            return "no email: already sent"
+        if NEVER.search(who["email"]):
+            return "no email: a test address is never handed to the mail service"
+        if not (s.get("from_email") and s.get("reply_to")):
+            return "no email: no sending or reply address is set"
+        cp = c.execute("select subject, body from email_copy where step=%s and approved_at is not null order by version desc limit 1", (step,)).fetchone()
+        if not cp:
+            return "no email: the wording for it has not been approved"
+        if c.execute("select 1 from signup_person where lower(email)=lower(%s) and bounced_at is not null", (who["email"],)).fetchone():
+            return "no email: this address bounced before"
+        if send is None:
+            import mail
+            send = mail.send
+        r = send(compose_notice(who["email"], cp[0], cp[1], s))
+        if getattr(r, "status_code", 500) >= 300:
+            return "the email was refused by the mail service (%s)" % getattr(r, "status_code", "?")
+        c.execute("update free_check set notified = notified || jsonb_build_object(%s::text, now()) where tenant_id=%s", (which, tenant_id))
+        return "email sent"
+    except Exception as e:
+        return "no email: %s" % type(e).__name__
 
 
 def settings(c):
@@ -152,6 +196,26 @@ BRIEF = {
  "problem": "The second email, three days later. Purpose: the problem. AI assistants answer buyers from what is published about a company; a company's own documents often disagree with each other and with other sites. Use the Merrowbrook Water example and say plainly, before giving it, that Merrowbrook Water is an invented example. Do not describe the product's features here beyond one closing sentence. 120 to 180 words.",
  "offer": "The third email, a week after the first. Purpose: the product and the offer. What the product does, in a few plain sentences; the price of the first plan; the free check. Sign-up is not open yet: say we will write when it opens. Include the sentence that we cannot promise an assistant's answers will change. 130 to 190 words.",
 }
+NOTICES = ("results_first", "results_done")                    # the free check's two emails. Service messages: sent because the person asked for the check
+NOTICE_FACTS = [
+ "You asked VeroContext for a free check of your company's website.",
+ "The free check reads your public website once.",
+ "The first results of your free check are ready to look at.",
+ "The first results are the facts we found on your website, and the places where two of your own pages disagree.",
+ "We are still looking for forum conversations in your field and for other websites that describe what you sell.",
+ "We will send one more email when the rest is ready.",
+ "Your free check is finished.",
+ "The results show how many facts, outside sources, contradictions, forum conversations and pain points we found, and the best three of each in full.",
+ "The rest of the results stay hidden unless you subscribe.",
+ "Nobody at your company has confirmed any of the facts. Some are marked as checked against the page they came from, and some are not yet checked.",
+ "The results of a free check are kept for 60 days and then deleted, unless you subscribe.",
+ "If you subscribe, the free check becomes your account and nothing is read a second time.",
+ "You sign in with the link below. There is no password.",
+ "VeroContext cannot promise that an AI assistant's answers will change. It shows whether they did.",
+]
+BRIEF["results_first"] = "A short notice, sent when the first results of the person's free check are ready. Three or four sentences. Say the first results are ready and what they are, that the rest is still being worked on, and that one more email will follow. Do NOT write a link: it is added after your text under the words 'See your results:'."
+BRIEF["results_done"] = "A short notice, sent when the person's free check is finished. Four or five sentences. Say it is finished, what the results show, that nobody at their company has confirmed the facts, how long the results are kept, and what subscribing changes. Do NOT write a link or a price: the link is added after your text under the words 'See your results:'."
+
 SYSTEM = """You write one plain-text email for VeroContext, a software product, to a person who asked to hear about it.
 
 Reply with a JSON object and nothing else: {"subject": "...", "paragraphs": ["...", "..."]}
@@ -171,7 +235,7 @@ Rules, all of them hard:
 def write_one(step, llm=None):
     """(subject, body, notes). Each paragraph is passed sentence by sentence through the fact gate."""
     import context as cx
-    facts = [(i, f) for i, f in enumerate(FACTS)]
+    facts = [(i, f) for i, f in enumerate(NOTICE_FACTS if step in NOTICES else FACTS)]
     prompt = "FACTS\n" + "\n".join("[%d] %s" % (i, f) for i, f in facts) + "\n\nTHE EMAIL TO WRITE\n" + BRIEF[step]
     if llm is None:
         import providers
@@ -201,7 +265,7 @@ def draft(c, steps, confirm):
     for st in steps:
         subject, body, notes, cost = write_one(st)
         v = c.execute("select coalesce(max(version), 0) + 1 from email_copy where step=%s", (st,)).fetchone()[0]
-        c.execute("insert into email_copy (step, version, subject, body, facts) values (%s,%s,%s,%s,%s)", (st, v, subject, body, json.dumps(FACTS)))
+        c.execute("insert into email_copy (step, version, subject, body, facts) values (%s,%s,%s,%s,%s)", (st, v, subject, body, json.dumps(NOTICE_FACTS if st in NOTICES else FACTS)))
         c.execute("insert into spend (tenant_id, step, provider, what, units, usd) values (null, 'signup.draft', 'deepseek', %s, 1, %s)", ("email copy: " + st, round(float(cost or 0), 5)))
         c.commit()
         print("%s: version %d drafted, not approved ($%.4f)%s" % (st, v, cost, "".join("\n   note: " + n for n in notes)))
@@ -214,7 +278,8 @@ def show(c, steps):
         r = c.execute("select version, subject, body, approved_at, approved_by from email_copy where step=%s order by version desc limit 1", (st,)).fetchone()
         if not r:
             print("== %s: not drafted\n" % st); continue
-        m = compose({"email": "person@their-company.example", "step": st, "subject": r[1], "body": r[2], "confirm_token": "CONFIRM-TOKEN", "unsub_token": "UNSUBSCRIBE-TOKEN"}, s)
+        m = (compose_notice("person@their-company.example", r[1], r[2], s) if st in NOTICES else
+             compose({"email": "person@their-company.example", "step": st, "subject": r[1], "body": r[2], "confirm_token": "CONFIRM-TOKEN", "unsub_token": "UNSUBSCRIBE-TOKEN"}, s))
         print("== %s, version %d, %s" % (st, r[0], ("approved by %s on %s" % (r[4], r[3].date())) if r[3] else "NOT APPROVED"))
         print("From: %s <%s>   Reply-To: %s\nSubject: %s\n\n%s" % (m["from"]["name"], m["from"]["email"], m["reply_to"]["email"], m["subject"], m["content"][0]["value"]))
 
@@ -267,10 +332,10 @@ def main():
     elif cmd == "import":
         bring_across(c, "--confirm" in a)
     elif cmd == "draft":
-        st = [x for x in a[1:] if x in STEPS] or list(STEPS); draft(c, st, "--confirm" in a)
+        st = [x for x in a[1:] if x in STEPS + NOTICES] or list(STEPS); draft(c, st, "--confirm" in a)
     elif cmd == "show":
-        show(c, [x for x in a[1:] if x in STEPS] or list(STEPS))
-    elif cmd == "approve" and len(a) == 4 and a[1] in STEPS:
+        show(c, [x for x in a[1:] if x in STEPS + NOTICES] or list(STEPS))
+    elif cmd == "approve" and len(a) == 4 and a[1] in STEPS + NOTICES:
         n = c.execute("update email_copy set approved_at=now(), approved_by=%s where step=%s and version=%s and approved_at is null returning 1", (a[3], a[1], int(a[2]))).fetchall()
         c.commit(); print("approved" if n else "no such unapproved version")
     elif cmd == "set" and len(a) > 1:

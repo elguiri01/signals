@@ -243,6 +243,8 @@ def check_facts(ctx, fc, lim):
                                    (select count(*) from fact_conflict where tenant_id=%s and resolved_at is null)
                             from fact where tenant_id=%s and status<>'retired'""", (tid, tid)).fetchone()
     ctx.side.execute("update free_check set first_results_at=coalesce(first_results_at, now()) where tenant_id=%s", (tid,))
+    import signup
+    problems.append(signup.notify(ctx.side, tid, "first"))
     return ok, "%d of %d facts checked against their source; %d contradictions found inside the company's own pages" % (ok, n, k), problems
 
 
@@ -354,15 +356,16 @@ def counts(c, tid):
     import forum
     r = c.execute("""select
         (select count(*) from document where tenant_id=%(t)s and kind='page'),
-        (select count(*) from fact where tenant_id=%(t)s and status<>'retired'),
-        (select count(*) from fact where tenant_id=%(t)s and status<>'retired' and check_result in ('ok','relabelled')),
+        (select count(*) from fact f where tenant_id=%(t)s and free_fact_state(f) in ('checked','unchecked')),
+        (select count(*) from fact f where tenant_id=%(t)s and free_fact_state(f) = 'checked'),
         (select count(*) from fact_conflict where tenant_id=%(t)s and resolved_at is null),
-        (select count(*) from external_source where tenant_id=%(t)s),
-        (select count(*) from external_conflict where tenant_id=%(t)s),
+        (select count(*) from external_source where tenant_id=%(t)s and status<>'ignored'),
+        (select count(*) from external_conflict where tenant_id=%(t)s and status='open'),
         (select count(*) from thread where tenant_id=%(t)s and label = any(%(on)s)),
         (select count(*) from pain_point where tenant_id=%(t)s and status='active')""", {"t": tid, "on": list(forum.ON_TOPIC)}).fetchone()
     k = dict(zip(("pages", "facts", "facts_checked", "contradictions_inside", "outside_sources", "contradictions_outside", "conversations", "pain_points"), r))
     k["facts_not_checked"] = k["facts"] - k["facts_checked"]
+    k["facts_set_aside"] = c.execute("select count(*) from fact f where tenant_id=%s and free_fact_state(f) = 'aside'", (tid,)).fetchone()[0]   # our second reading did not agree: shown to nobody
     return k
 
 
@@ -379,7 +382,9 @@ def finish(ctx, fc, lim):
              "%d outside sources, %d contradictions with them; %d forum conversations in its field; %d pain points. Cost $%.2f against a stop of $%.2f."
              % (ctx.tenant["name"], " (a test)" if fc["test"] else "", ctx.tenant["own_domain"], ", stopped at its cost stop" if state == "stopped" else "", k["pages"], k["facts"],
                 k["facts_checked"], k["contradictions_inside"], k["outside_sources"], k["contradictions_outside"], k["conversations"], k["pain_points"], spent, float(lim["cost_stop_usd"])))
-    return k["facts"], "finished%s: %s; cost $%.2f of $%.2f" % (" at the cost stop" if state == "stopped" else "", json.dumps(k), spent, float(lim["cost_stop_usd"])), []
+    import signup
+    said = signup.notify(ctx.side, tid, "done")
+    return k["facts"], "finished%s: %s; cost $%.2f of $%.2f; %s" % (" at the cost stop" if state == "stopped" else "", json.dumps(k), spent, float(lim["cost_stop_usd"]), said), []
 
 
 # ------------------------------------------------------------------------------------------------------------- CLI
