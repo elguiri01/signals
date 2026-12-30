@@ -1389,7 +1389,7 @@
           });
         }
       }
-      rpcL("line_picker", { p_tenant: c.id }).then(function (r) { if (!p.isConnected) return; if (!r.ok || !r.data) { p.appendChild(el("p", "empty", fail(r, "The lines could not be loaded."))); return; } draw(r.data); });
+      rpcL("line_picker", { p_tenant: c.id }).then(function (r) { if (!p.isConnected) return; if (!r.ok || !r.data) { p.appendChild(el("p", "empty", fail(r, "The lines could not be loaded."))); return; } draw(r.data); if (route().sub === "lines") setTimeout(function () { p.scrollIntoView({ block: "start" }); }, 600); });
     }
     function setupPage() {
       pane.appendChild(el("p", "lead", "What the forum tracker listens for: what you sell, the words that mark a conversation as yours, the problems your customers have, the searches, and the places to look. We write each one from your own documents. You correct it and accept it. Nothing we propose is used until you accept it."));
@@ -2670,6 +2670,7 @@
           tr.appendChild(el("td", null, x[0])); tr.appendChild(el("td", null, String(n)));
           var td = el("td", null, cap === null || cap === undefined ? "No limit" : String(cap)); if (cap !== null && cap !== undefined && n > cap) td.className = "bad"; tr.appendChild(td); tb.appendChild(tr); });
         p.appendChild(tb);
+        var pick = el("a", "btn small", "Choose the lines followed in depth"); pick.id = "vc-billing-lines"; pick.href = "#/set-up/lines"; p.appendChild(pick);
         p.appendChild(el("p", "hint", "A limit is met when something new is made: a line at Set-up, a product page when it is approved, a question when it is added. Nothing you already hold is ever removed because of a limit."));
       });
     }
