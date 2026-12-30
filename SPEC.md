@@ -1061,6 +1061,11 @@ cannot be closed until Stripe answers. Paid: a large green circle with a white t
 the refreshed picker. Not paid: a red circle with an X, a link to Stripe's invoice page and a small X in the top
 right corner to close; the picker behind is refreshed and keeps the unpaid notice.
 
+**The picker lives on Prompt tracking (30 December, last).** Adrian: product lines are not known until the first
+passes on a new company have run, so the picker does not belong on Set-up. It is now at the foot of the Prompt
+tracking overview (`#/prompt-tracking/lines`), and Billing links there. When every product line is already followed
+in depth it says so, since the cart cannot hold more than the company has.
+
 **Not built yet.** Deep answer tracking itself: a ticked line is recorded and counted, but no larger question set
 is made or run for it yet. A second market. Reducing the plan from our own page (cancelling is in Stripe's portal).
 Nothing has been made in Stripe and no sandbox call has been sent, so the upgrade's behaviour with the flexible

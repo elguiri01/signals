@@ -984,6 +984,7 @@
         p4.appendChild(el("p", "hint", "If a provider changes its model, the answers can move for that reason alone. A change is marked here."));
         p4.appendChild(el("p", "hint", "How to read it. The assistants are asked by program, signed out, with web search on, from your country. That is close to, but not the same as, what a person sees in the app. Each answer is scored by a model against your fact as it stood when the question was fixed. A wrong score is worth checking by eye, and sometimes it is our fact that needs correcting."));
       });
+      var deepHost = el("div"); pane.appendChild(deepHost); linePicker(deepHost);   // which product lines are followed in depth, and adding more
     }
     function promptCoverage() {
       prompts("Every question, and how each assistant answered it each time. Questions with the most gaps come first.", function (wrap, d) {
@@ -1347,6 +1348,7 @@
           p.appendChild(el("p", "hint", d.can_buy ? "A paid addition. You choose how many and see the price before anything is charged. You choose which product lines afterwards, below." : "The plan cannot be added to just now: the subscription must be active, paid up and not set to end. See Billing."));
           add.addEventListener("click", function () { cart(d); });
         }
+        if (d.limit && d.room === 0) p.appendChild(el("p", "hint", "Every product line you have is followed in depth, so there is nothing more to add. When a new product line is accepted at Set-up, it can be added here."));
         if (d.unpaid && d.unpaid.pay_url) {
           var up = el("p", "note", "A payment for an addition" + (d.unpaid["for"] ? " (" + d.unpaid["for"] + ")" : "") + " did not go through on " + day(d.unpaid.at) + ". Nothing was added. If you still want it, complete the payment on Stripe's invoice page. If not, there is nothing to do and nothing is owed. "); up.id = "vc-upgrade-unpaid";
           var ua = el("a", "btn small", "Open Stripe's invoice page"); ua.href = d.unpaid.pay_url; ua.rel = "noopener"; ua.target = "_blank"; up.appendChild(ua); p.appendChild(up);
@@ -1460,7 +1462,6 @@
       pane.appendChild(el("p", "lead", "What the forum tracker listens for: what you sell, the words that mark a conversation as yours, the problems your customers have, the searches, and the places to look. We write each one from your own documents. You correct it and accept it. Nothing we propose is used until you accept it."));
       wordBar();
       var box = el("div"); pane.appendChild(box); box.appendChild(el("p", "empty", "Loading\u2026")); var timer = null;
-      var deepHost = el("div"); pane.appendChild(deepHost); linePicker(deepHost);
       var rpc = function (fn, args) { return authed(function (tk) { return call("/rest/v1/rpc/" + fn, { method: "POST", body: args }, tk); }); };
       var CN = { GB: "United Kingdom", IE: "Ireland", US: "United States", CA: "Canada", AU: "Australia", NZ: "New Zealand" };
       var when = function (t) { return t ? new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : ""; };
@@ -1653,10 +1654,7 @@
        "A place is proposed only where two or more on-topic conversations were actually found (three for a subreddit). Following a place does not mean posting is allowed there: its rules are read next, and shown beside each conversation.",
        "You can come back and change any list later. Save changes on step 1 takes effect at the next daily run.",
        "Only an admin can change set-up. Your agency can do it for you if you have allowed that, and must record whose word it acted on.",
-       "English only for now, in six countries: the United Kingdom, Ireland, the United States, Canada, Australia and New Zealand.",
-       "At the foot of the page, Product lines followed in depth lists every product line. Tick the ones to follow in depth, up to the number your plan holds. Ticking never buys anything.",
-       "To follow more than your plan holds, press Add product lines to your subscription. Say how many. You see the monthly price and what is charged today, as Stripe works them out, and you tick a box to agree before anything is charged. Then you choose which.",
-       "Unticking a product line stops it and keeps what was gathered. A product line ticked in its place starts at the next monthly run."
+       "English only for now, in six countries: the United Kingdom, Ireland, the United States, Canada, Australia and New Zealand."
       ]
      },
      {
@@ -2057,13 +2055,16 @@
        "The row Claude, search off is different from the others. It answers from what the model already holds, with no web search. It shows what is known about you before anyone looks you up.",
        "Under Day by day, choose what to follow: wrong answers, right answers, being named, or your website being a source.",
        "Before and after your pages compares answers from before a product's page went on your website with answers since.",
-       "What was asked, and how shows which model answered. If a provider changes its model, it is marked."
+       "What was asked, and how shows which model answered. If a provider changes its model, it is marked.",
+       "At the foot of the page, Product lines followed in depth lists every product line. Tick the ones to follow in depth, up to the number your plan holds. Ticking never buys anything."
       ],
       "notes": [
        "How questions are chosen: for each product we pick the facts where a wrong answer could cause harm or a wrong purchase, such as a weight limit. Each gets an importance from 1 to 5, weighed by how often people search for that kind of question and how often the problem comes up in public conversations.",
        "Rows are never added together. Each assistant finds its answers a different way.",
        "An assistant gives a different answer each time. A small move between two days is not a change.",
-       "We cannot promise that an assistant's answers will change. This page is how you find out whether they did."
+       "We cannot promise that an assistant's answers will change. This page is how you find out whether they did.",
+       "To follow more than your plan holds, press Add product lines to your subscription. Say how many. You see the monthly price and what is charged today, as Stripe works them out, and you tick a box to agree before anything is charged. Then you choose which.",
+       "Unticking a product line stops it and keeps what was gathered. A product line ticked in its place starts at the next monthly run."
       ]
      },
      {
@@ -2743,7 +2744,7 @@
           var t2 = el("table", "spec"), h2 = el("tr"); ["When", "What", "A month", "Charged then", "Confirmed by", ""].forEach(function (x) { h2.appendChild(el("th", null, x)); }); t2.appendChild(h2);
           rows.forEach(function (x) { var tr = el("tr"); [new Date(x.at).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }), "Followed in depth" + (x["for"] ? ": " + x["for"] : ""), cash(x.monthly, x.currency), x.paid ? cash(x.due, x.currency) : "", x.by || "", x.paid ? "Paid" : "Payment did not go through. Nothing was added."].forEach(function (v) { tr.appendChild(el("td", null, v)); }); t2.appendChild(tr); });
           box2.appendChild(t2); p.appendChild(box2); });
-        var pick = el("a", "btn small", "Choose or add product lines followed in depth"); pick.id = "vc-billing-lines"; pick.href = "#/set-up/lines"; p.appendChild(pick);
+        var pick = el("a", "btn small", "Choose or add product lines followed in depth"); pick.id = "vc-billing-lines"; pick.href = "#/prompt-tracking/lines"; p.appendChild(pick);
         p.appendChild(el("p", "hint", "A limit is met when something new is made: a product line at Set-up, a product page when it is approved, a question when it is added. Nothing you already hold is ever removed because of a limit."));
       });
     }

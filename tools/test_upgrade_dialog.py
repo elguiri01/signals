@@ -36,7 +36,7 @@ try:
         pg.goto(base + "#access_token=%s&refresh_token=%s&expires_in=3600" % (sess["access_token"], sess["refresh_token"])); pg.wait_for_selector(".side-nav .nav-item", timeout=30000)
         items = [" ".join(x.split()) for x in pg.locator(".side-nav .nav-item").all_inner_texts()]
         say("Set-up is second in the menu, under Home", items[:2] == ["Home", "Set-up"], items[:4])
-        pg.goto(base + "#/set-up/lines"); pg.wait_for_selector("#vc-line-picker input[type=checkbox]", timeout=20000)
+        pg.goto(base + "#/prompt-tracking/lines"); pg.wait_for_selector("#vc-line-picker input[type=checkbox]", timeout=20000)
         pk = pg.locator("#vc-line-picker")
         say("the picker says product lines, and has a button to add them to the subscription", "Product lines followed in depth" in pk.inner_text() and pg.locator("#vc-cart-open").inner_text() == "Add product lines to your subscription", pk.inner_text()[:200])
         box = pg.locator("#vc-line-picker input[type=checkbox]").first; box.click(); pg.wait_for_timeout(500)

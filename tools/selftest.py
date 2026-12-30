@@ -541,8 +541,8 @@ def screens(sess, ok):
                 seen.append(label)
                 if len(text.strip()) < 40 or "could not be loaded" in text or "Loading\u2026" == text.strip()[-8:]:
                     empty.append(label)
-        pg.goto(base + "#/set-up"); pg.wait_for_timeout(2500); picker = pg.locator("#vc-line-picker").inner_text() if pg.locator("#vc-line-picker").count() else ""
-        ok("screens", "the Set-up page shows the lines that can be followed in depth, each with a tick box", "Product lines followed in depth" in picker and pg.locator("#vc-line-picker input[type=checkbox]").count() >= 2, picker[:160])
+        pg.goto(base + "#/prompt-tracking"); pg.wait_for_timeout(2500); picker = pg.locator("#vc-line-picker").inner_text() if pg.locator("#vc-line-picker").count() else ""
+        ok("screens", "the Prompt tracking overview shows the product lines that can be followed in depth, each with a tick box", "Product lines followed in depth" in picker and pg.locator("#vc-line-picker input[type=checkbox]").count() >= 2, picker[:160])
         pg.goto(base + "#/billing"); pg.wait_for_timeout(2000); bill = pg.locator(".pane").inner_text()
         ok("screens", "the Billing page shows the plan and use against each limit", "Your plan" in bill and "What you use" in bill and "Product lines" in bill, bill[:160])
         for extra in ("#/help", "#/people", "#/settings", "#/billing"):
