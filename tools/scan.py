@@ -85,6 +85,36 @@ def sitemap_urls(s, base):
     return list(dict.fromkeys(urls))
 
 
+LOW = re.compile(r"/(blog|news|press|articles?|tag|tags|category|categories|author|feed|cart|basket|checkout|my-account|account|login|register|wishlist|privacy|cookies?|sitemap|search|wp-[a-z]+|page/\d+|20\d\d/\d\d|events?|careers?|jobs?|vacanc)", re.I)
+TELLING = re.compile(r"/(products?|services?|shop|range|ranges|solutions?|about|what-we-do|sectors?|industr|warrant|deliver|faqs?|contact)", re.I)
+
+
+def pick(s, base, urls, limit, allowed_host):
+    """For a reading with a small page limit: which pages to spend it on. The home page first, then pages about
+    what is sold and about the company, the nearest to the home page first; news, blog posts, baskets and legal
+    pages last. A site with no sitemap, or a short one, is topped up from the links on its home page. Nothing
+    here names a trade."""
+    path = lambda u: requests.compat.urlparse(u).path or "/"
+    if len(urls) < limit:
+        try:
+            r = s.get(base + "/", timeout=40); time.sleep(1)
+            p = Text(); p.feed(decode(r))
+            for h in p.links:
+                u = requests.compat.urljoin(r.url, h).split("#")[0]
+                if u.startswith("http") and allowed_host(u) and not re.search(r"\.(jpe?g|png|webp|gif|pdf|zip|mp4)$", u, re.I) and "?" not in u:
+                    urls.append(u)
+        except Exception:
+            pass
+        urls = [base + "/"] + urls
+    seen, out = set(), []
+    for u in urls:
+        k = re.sub(r"^https?://(www\.)?", "", u).rstrip("/")
+        if k not in seen:
+            seen.add(k); out.append(u)
+    rank = lambda iu: (0 if path(iu[1]).strip("/") == "" else 1, 1 if LOW.search(path(iu[1])) else 0, 0 if TELLING.search(path(iu[1])) else 1, path(iu[1]).strip("/").count("/"), iu[0])
+    return [u for _, u in sorted(enumerate(out), key=rank)]
+
+
 def main():
     base, out = sys.argv[1].rstrip("/"), pathlib.Path(sys.argv[2])
     arg = lambda k, d: float(sys.argv[sys.argv.index(k) + 1]) if k in sys.argv else d
@@ -116,6 +146,8 @@ def main():
     if off:
         problems.append(f"{off} addresses in the sitemaps are on other hosts and were left")
     urls = [u for u in dict.fromkeys(found) if allowed_host(u) and not re.search(r"\.(jpe?g|png|webp|gif|pdf|zip|mp4)$", u, re.I)]
+    if "--pick" in sys.argv:
+        urls = pick(s, base, urls, limit, allowed_host)
     if not urls:
         problems.append("no page addresses found in the sitemap")
     for u in urls[:limit]:

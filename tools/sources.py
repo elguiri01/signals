@@ -48,6 +48,8 @@ def main():
             args += ["--also", ",".join(cfg["extra_domains"])]
         if "--max" in sys.argv:
             args += ["--max", sys.argv[sys.argv.index("--max") + 1]]
+        if "--pick" in sys.argv:
+            args.append("--pick")
         r = subprocess.run(args, capture_output=True, text=True)
         print(r.stdout, end=""); print(r.stderr, end="", file=sys.stderr)
         problems = [l.strip()[9:] for l in r.stdout.splitlines() if l.strip().startswith("problem:")]

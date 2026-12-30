@@ -127,6 +127,7 @@ def load_handlers():
     HANDLERS["system.billing"] = billing.reread_job
     import signup
     HANDLERS["system.signup"] = signup.job
+    import freecheck                                                    # noqa: F401  (the free check's seven stages)
 
 
 def enqueue(c, tenant_id, kind, args=None, chain=None, schedule_id=None, max_attempts=3):
@@ -151,6 +152,8 @@ def tick(c):
         if weekday is not None and (now.weekday() + 1) % 7 != weekday:
             continue
         if not billing.runs(c, owner):                                      # where work is queued: a company that may not run has nothing queued for it
+            continue
+        if owner and c.execute("select is_free_check(%s)", (owner,)).fetchone()[0]:   # a free check runs once: nothing is ever scheduled for it
             continue
         for h in hours:
             due = now.replace(hour=h, minute=0, second=0, microsecond=0)
@@ -228,6 +231,8 @@ def run_job(c, job):
         if not fn:
             raise Refuse("no such kind of job: " + job["kind"])
         ctx = Ctx(c, job)
+        import freecheck
+        freecheck.guard(ctx.side, job)                                      # a free check runs its own stages and nothing else
         if job["tenant_id"] and not job["kind"].startswith(billing.FREE_KINDS):
             billing.gate(ctx.side, job["tenant_id"])                        # where a job starts; check_cap asks again before each paid call
         n, summary, problems = fn(ctx)
