@@ -1046,6 +1046,16 @@ for that company for two minutes. Every purchase is kept with who confirmed it, 
 and listed on Billing under "Additions to your plan". A payment that did not go through stays on the picker with
 Stripe's invoice link for a day. `tools/test_upgrade_dialog.py` checks the dialog in a browser.
 
+**A cart, and "product lines" (30 December, later).** Adrian: adding should be a full cart, since someone may
+want several at once, and the word is always "product lines". So buying and choosing are now two things. Under
+the description, the payer has a button, "Add product lines to your subscription". It opens the cart: how many;
+then Stripe's price for that many with the acknowledgement; then one payment. A cart of n is priced as packs of
+three (`vc_deep_line_3`) with the rest single (`vc_deep_line`). It cannot hold more than the company has product
+lines not yet covered. After paying, the payer ticks which product lines to follow. Ticking never buys anything:
+beyond the plan it unticks itself and points to the button. This replaces the per-line offer described above.
+Packs are worked out on what is being added, not on what the subscription already holds: two singles plus one
+more stay three singles.
+
 **Not built yet.** Deep answer tracking itself: a ticked line is recorded and counted, but no larger question set
 is made or run for it yet. A second market. Reducing the plan from our own page (cancelling is in Stripe's portal).
 Nothing has been made in Stripe and no sandbox call has been sent, so the upgrade's behaviour with the flexible

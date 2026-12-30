@@ -204,9 +204,9 @@ try:
         d, err = tick(one, True)
         check("an admin ticks a line and it starts today", d and d["used"] == 1 and d["lines"][0]["deep"] and d["lines"][0]["starts_on"] == str(dt.date.today()), err or d)
         d, err = tick(two, True)
-        check("one more than the plan holds is refused in plain words", d is None and "Your plan follows 1 line in depth" in err, err or d)
+        check("one more than the plan holds is refused in plain words", d is None and "Your plan follows 1 product line in depth" in err, err or d)
         d, err = tick("other", True)
-        check("something that is not a line cannot be ticked", d is None and "not one of this company's lines" in err, err)
+        check("something that is not a line cannot be ticked", d is None and "not one of this company's product lines" in err, err)
         d, err = tick(one, False)
         check("unticking stops the line", d and d["used"] == 0 and d["lines"][0]["was"], err or d)
         d, err = tick(two, True)
@@ -219,7 +219,7 @@ try:
         check("a user who is not an admin can look but not tick", d is None and "only an admin" in err and c.execute("select (line_picker(%s)->>'may')::boolean", (T,)).fetchone()[0] is False, err)
         c.execute("savepoint u")
         try:
-            c.execute("select billing_upgrade_begin(%s,'vc_deep_line',1)", (T,)); err = ""
+            c.execute("select billing_upgrade_begin(%s,'deep_lines',1)", (T,)); err = ""
         except Exception as e:
             err = str(e).splitlines()[0]; c.execute("rollback to savepoint u")
         check("nor start an upgrade", "not yours to change" in err, err)
@@ -227,11 +227,28 @@ try:
         c.rollback()
     for label, kw in (("a failed payment is being retried", dict(status="past_due", first_failed_at=ago(1))), ("the subscription is set to end", dict(status="active", cancel_at=dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=5)))):
         sub(kw.pop("status"), **kw)
-        _x, err = as_person(ADMIN, "select billing_upgrade_begin(%s,'vc_deep_line',1)", (T,))
+        _x, err = as_person(ADMIN, "select billing_upgrade_begin(%s,'deep_lines',1)", (T,))
         check("the plan cannot be added to while " + label, err and "cannot be added to just now" in err, (_x, err))
     sub("active")
-    _x, err = as_person(ADMIN, "select billing_upgrade_begin(%s,'vc_deep_line',1)", (T,))
+    _x, err = as_person(ADMIN, "select billing_upgrade_begin(%s,'deep_lines',1)", (T,))
     check("an active, paid-up plan can be", _x is not None and not err, err)
+    c.execute("update entitlement set deep_lines=0 where tenant_id=%s", (T,)); c.commit()
+    _x, err = as_person(ADMIN, "select billing_upgrade_begin(%s,'deep_lines',3)", (T,))
+    check("more product lines than the company has left to cover cannot go in the cart", err and err.startswith("too many: 2 of your product lines"), (_x, err))
+    try:
+        c.execute("update tracker_state set config = jsonb_set(config, '{families}', '[\"a\",\"b\",\"c\",\"d\",\"e\",\"f\",\"other\"]'::jsonb) where tenant_id=%s", (T,))
+        acting(ADMIN)
+        op = c.execute("select billing_upgrade_begin(%s,'deep_lines',5)", (T,)).fetchone()[0]; mine_ = c.execute("select billing_upgrade_mine(%s)", (op,)).fetchone()[0]
+        check("a cart of five is one pack of three and two singles", mine_["packs"] == 1 and mine_["singles"] == 2 and mine_["add"] == 5, mine_)
+        c.execute("reset role"); c.execute("update billing_operation set state='done', detail = detail || jsonb_build_object('confirmed_at', now()) where id=%s", (op,)); acting(ADMIN)
+        c.execute("savepoint g")
+        try:
+            c.execute("select billing_upgrade_begin(%s,'deep_lines',1)", (T,)); err = ""
+        except Exception as e:
+            err = str(e).splitlines()[0]; c.execute("rollback to savepoint g")
+        check("after a purchase, another cannot be started for two minutes", "bought a moment ago" in err, err)
+    finally:
+        c.rollback()
     check("no deep line outlived the test", c.execute("select count(*) from deep_line where tenant_id=%s", (T,)).fetchone()[0] == 0)
 
     print("the catalogue and the nightly re-read, with a stand-in for Stripe")

@@ -1333,14 +1333,25 @@
       var name = function (k) { var s = String(k).replace(/_/g, " "); return s.charAt(0).toUpperCase() + s.slice(1); };
       var money = function (cents, cur) { return (String(cur).toLowerCase() === "usd" ? "$" : String(cur).toUpperCase() + " ") + (cents / 100).toFixed(2); };
       var day = function (t) { return new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "long" }); };
+      var pl = function (n) { return n + " product line" + (n === 1 ? "" : "s"); };
       var p = el("div", "panel"); p.id = "vc-line-picker"; host.appendChild(p);
       function draw(d, said) {
-        p.textContent = ""; p.appendChild(el("h2", null, "Lines followed in depth"));
+        p.textContent = ""; p.appendChild(el("h2", null, "Product lines followed in depth"));
         if (said && /^Added and paid/.test(said)) { p.style.pointerEvents = "none"; p.setAttribute("data-vc-picker-settle", "1"); setTimeout(function () { p.style.pointerEvents = ""; p.removeAttribute("data-vc-picker-settle"); }, 2000); }
-        var lines = d.lines || [], msg = el("p", "note", said || ""), offer = el("div");
-        p.appendChild(el("p", "hint", "Every company gets the weekly check of what AI assistants say about it. A line followed in depth gets its own, much larger set of questions" + (d.answers_month ? ", about " + d.answers_month + " answers a month," : "") + " so you can see how that line is described over time and who is named beside it."));
-        if (!lines.length) { p.appendChild(el("p", "empty", "Your lines appear here once the first step of set-up, what you sell, has been accepted.")); return; }
-        p.appendChild(el("p", null, d.limit ? "Your plan follows " + d.limit + " line" + (d.limit === 1 ? "" : "s") + " in depth. " + d.used + " chosen." : "Your plan does not yet include a line followed in depth."));
+        var lines = d.lines || [], msg = el("p", "note", said || "");
+        p.appendChild(el("p", "hint", "Every company gets the weekly check of what AI assistants say about it. A product line followed in depth gets its own, much larger set of questions" + (d.answers_month ? ", about " + d.answers_month + " answers a month," : "") + " so you can see how that product line is described over time and who is named beside it."));
+        if (!lines.length) { p.appendChild(el("p", "empty", "Your product lines appear here once the first step of set-up, what you sell, has been accepted.")); return; }
+        p.appendChild(el("p", null, d.limit ? "Your plan follows " + pl(d.limit) + " in depth. " + d.used + " chosen." : "Your plan does not yet include a product line followed in depth."));
+        if (d.billed_to !== "nobody" && d.pays && d.room > 0) {
+          var add = el("button", "btn small", "Add product lines to your subscription"); add.type = "button"; add.id = "vc-cart-open"; add.disabled = !d.can_buy; p.appendChild(add);
+          p.appendChild(el("p", "hint", d.can_buy ? "A paid addition. You choose how many and see the price before anything is charged. You choose which product lines afterwards, below." : "The plan cannot be added to just now: the subscription must be active, paid up and not set to end. See Billing."));
+          add.addEventListener("click", function () { cart(d); });
+        }
+        if (d.unpaid && d.unpaid.pay_url) {
+          var up = el("p", "note", "A payment for an addition" + (d.unpaid["for"] ? " (" + d.unpaid["for"] + ")" : "") + " did not go through on " + day(d.unpaid.at) + ". Nothing was added. If you still want it, complete the payment on Stripe's invoice page. If not, there is nothing to do and nothing is owed. "); up.id = "vc-upgrade-unpaid";
+          var ua = el("a", "btn small", "Open Stripe's invoice page"); ua.href = d.unpaid.pay_url; ua.rel = "noopener"; ua.target = "_blank"; up.appendChild(ua); p.appendChild(up);
+        }
+        p.appendChild(el("h2", null, "Which product lines"));
         var list = el("div", "people");
         lines.forEach(function (l) {
           var row = el("label", "sfield"), cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!l.deep; cb.disabled = !d.may; cb.setAttribute("data-line", l.key);
@@ -1348,74 +1359,80 @@
           if (l.deep && l.starts_on && new Date(l.starts_on) > new Date()) row.appendChild(el("span", "hint", " Starts at the monthly run on " + day(l.starts_on) + "."));
           else if (!l.deep && l.was) row.appendChild(el("span", "hint", " Followed until " + day(l.was) + ". Its history is kept."));
           cb.addEventListener("change", function () {
-            msg.textContent = ""; offer.textContent = "";
-            if (cb.checked && d.used >= d.limit) { cb.checked = false; more(l); return; }
+            msg.textContent = "";
+            if (cb.checked && d.used >= d.limit) {                 // ticking never buys anything
+              cb.checked = false;
+              var holds = d.limit ? "Your plan follows " + pl(d.limit) + " in depth and " + (d.used === 1 ? "1 is" : d.used + " are") + " already chosen. " : "Your plan does not yet include a product line followed in depth. ";
+              msg.textContent = holds + (d.billed_to === "nobody" ? "Ask us to add one." : !d.pays ? "Ask " + (d.billed_to === "agency" ? "your agency" : "an admin of " + c.name) + " to add one to the subscription." : (d.limit ? "Untick one, or use " : "Use ") + "\"Add product lines to your subscription\" above.");
+              return; }
             cb.disabled = true;
             rpcL("set_deep_line", { p_tenant: c.id, p_line: l.key, p_on: cb.checked }).then(function (r) {
               if (!r.ok || !r.data) { cb.disabled = false; cb.checked = !cb.checked; msg.textContent = fail(r, "That could not be saved."); return; }
-              draw(r.data, cb.checked ? "" : name(l.key) + " is no longer followed in depth. What was gathered is kept. A line you tick in its place starts at the next monthly run, because a trend needs the same questions asked over time."); });
+              draw(r.data, cb.checked ? "" : name(l.key) + " is no longer followed in depth. What was gathered is kept. A product line you tick in its place starts at the next monthly run, because a trend needs the same questions asked over time."); });
           });
           list.appendChild(row);
         });
-        p.appendChild(list); p.appendChild(offer); p.appendChild(msg);
-        if (!d.may) p.appendChild(el("p", "hint", "An admin of " + c.name + " chooses the lines."));
-        if (d.unpaid && d.unpaid.pay_url) {
-          var up = el("p", "note", "A payment for an add-on" + (d.unpaid.for ? " (" + d.unpaid.for + ")" : "") + " did not go through on " + day(d.unpaid.at) + ". Nothing was added. If you still want it, complete the payment on Stripe's invoice page; if not, there is nothing to do and nothing is owed. "); up.id = "vc-upgrade-unpaid";
-          var ua = el("a", "btn small", "Open Stripe's invoice page"); ua.href = d.unpaid.pay_url; ua.rel = "noopener"; ua.target = "_blank"; up.appendChild(ua); p.appendChild(up);
-        }
-        function more(l) {
-          var holds = "Your plan follows " + d.limit + " line" + (d.limit === 1 ? "" : "s") + " in depth. ";
-          if (d.billed_to === "nobody") { msg.textContent = holds + "Untick one first, or ask us to add another."; return; }
-          if (!d.pays) { msg.textContent = holds + "Untick one first, or ask " + (d.billed_to === "agency" ? "your agency" : "an admin of " + c.name) + " to add another."; return; }
-          if (!d.can_buy) { msg.textContent = holds + "It cannot be added to just now: the subscription must be active, paid up and not set to end. See Billing."; return; }
-          offer.appendChild(el("p", null, holds + "Following " + name(l.key) + " as well is a paid addition to your subscription. Nothing is bought here: the next screen shows the price and asks you to confirm."));
-          var see = el("button", "btn small", "See the price"); see.type = "button"; see.id = "vc-upgrade-see"; offer.appendChild(see);
-          see.addEventListener("click", function () {
-            see.disabled = true;
-            own("/api/billing/upgrade", { tenant_id: c.id, key: "vc_deep_line", add: 1, "for": name(l.key) }).then(function (x) {
-              see.disabled = false;
-              if (!x.ok || !x.data || !x.data.op) { msg.textContent = (x.data && x.data.message) || "The price could not be fetched. Nothing was charged."; return; }
-              ask(l, x.data); });
+        p.appendChild(list); p.appendChild(msg);
+        if (!d.may) p.appendChild(el("p", "hint", "An admin of " + c.name + " chooses the product lines."));
+      }
+      // The cart: how many, then Stripe's price for that many, then an acknowledgement, then one payment.
+      function cart(d) {
+        var dlg = document.createElement("dialog"); dlg.className = "vcbuy"; dlg.id = "vc-upgrade-dialog";
+        var shut = function () { try { dlg.close(); } catch (e) {} dlg.remove(); };
+        dlg.addEventListener("cancel", function () { setTimeout(function () { dlg.remove(); }, 0); });
+        function head(t) { dlg.textContent = ""; dlg.appendChild(el("div", "kicker", "A paid addition to your subscription")); dlg.appendChild(el("h2", null, t)); }
+        function bar(left, right) { var b = el("div"); b.style.display = "flex"; b.style.justifyContent = "space-between"; b.style.marginTop = "18px"; b.appendChild(left); b.appendChild(right); dlg.appendChild(b); }
+        function howMany(n0, note) {
+          head("Add product lines to follow in depth");
+          dlg.appendChild(el("p", null, "This adds to the subscription of " + c.name + ". Nothing is charged on this screen."));
+          var lab = el("label", "sfield"), inp = document.createElement("input"); inp.type = "number"; inp.min = "1"; inp.max = String(d.room); inp.step = "1"; inp.value = String(n0 || 1); inp.id = "vc-cart-n"; inp.style.width = "6em"; inp.style.marginLeft = "10px";
+          lab.appendChild(el("b", null, "How many product lines do you want to add?")); lab.appendChild(inp); dlg.appendChild(lab);
+          dlg.appendChild(el("p", "hint", "Your plan follows " + pl(d.limit) + " in depth now. You have " + pl(d.room) + " not yet covered, so you can add up to " + d.room + ". You choose which ones after paying."));
+          var no = el("button", "btn ghost", "Cancel, add nothing"), next = el("button", "btn", "See the price"), dm = el("p", "note", note || ""); no.type = next.type = "button"; no.id = "vc-upgrade-cancel"; next.id = "vc-upgrade-see";
+          no.addEventListener("click", shut);
+          next.addEventListener("click", function () {
+            var n = Number(inp.value);
+            if (!Number.isInteger(n) || n < 1 || n > d.room) { dm.textContent = "Enter a whole number from 1 to " + d.room + "."; return; }
+            next.disabled = true; dm.textContent = "Asking Stripe for the price\u2026";
+            own("/api/billing/upgrade", { tenant_id: c.id, add: n }).then(function (x) {
+              if (!x.ok || !x.data || !x.data.op) { next.disabled = false; dm.textContent = (x.data && x.data.message) || "The price could not be fetched. Nothing was charged."; return; }
+              review(x.data); });
           });
+          bar(no, next); dlg.appendChild(dm); inp.focus(); inp.select();
         }
-        function ask(l, q) {
-          var dlg = document.createElement("dialog"); dlg.className = "vcbuy"; dlg.id = "vc-upgrade-dialog";
-          dlg.appendChild(el("div", "kicker", "A paid addition to your subscription"));
-          dlg.appendChild(el("h2", null, "Add deep answer tracking for " + name(l.key) + "?"));
+        function review(q) {
+          head("Add " + pl(q.add) + " to follow in depth?");
           dlg.appendChild(el("p", null, "This adds to the subscription of " + c.name + ". Nothing has been charged yet."));
-          var tb = el("table", "spec");
-          [["Added to the subscription", money(q.monthly, q.currency) + " a month" + (d.period_end ? ", from the next payment on " + day(d.period_end) : "")],
+          var tb = el("table", "spec"), made = []; if (q.packs) made.push(q.packs + " pack" + (q.packs === 1 ? "" : "s") + " of three"); if (q.singles) made.push(q.singles + " single");
+          [["You are adding", pl(q.add) + " followed in depth" + (q.packs ? " (" + made.join(" and ") + ")" : "")],
+           ["Added to the subscription", money(q.monthly, q.currency) + " a month" + (d.period_end ? ", from the next payment on " + day(d.period_end) : "")],
            ["Charged today, to the card on file", money(q.due_today, q.currency) + ", for the rest of this period"],
-           ["What you get", (d.answers_month ? "About " + d.answers_month + " answers a month" : "A much larger set of questions") + " about " + name(l.key) + ", starting today"],
-           ["Lines followed in depth after this", String(d.limit + 1)]].forEach(function (r) { var tr = el("tr"); tr.appendChild(el("th", null, r[0])); tr.appendChild(el("td", null, r[1])); tb.appendChild(tr); });
+           ["What you get", (d.answers_month ? "About " + d.answers_month + " answers a month for each product line" : "A much larger set of questions for each product line") + ", starting when you choose which"],
+           ["Product lines followed in depth after this", String(d.limit + q.add)]].forEach(function (r) { var tr = el("tr"); tr.appendChild(el("th", null, r[0])); tr.appendChild(el("td", null, r[1])); tb.appendChild(tr); });
           dlg.appendChild(tb);
-          dlg.appendChild(el("p", "hint", "To remove it later, tell us. It then stops at the end of the month you have paid for. A payment already made is not refunded."));
+          dlg.appendChild(el("p", "hint", "To remove them later, tell us. They then stop at the end of the month you have paid for. A payment already made is not refunded."));
           var lab = el("label", "sfield"), ack = document.createElement("input"); ack.type = "checkbox"; ack.id = "vc-upgrade-ack"; lab.style.display = "table"; lab.appendChild(ack);
           lab.appendChild(document.createTextNode(" I am adding " + money(q.monthly, q.currency) + " a month to this subscription and paying " + money(q.due_today, q.currency) + " today.")); dlg.appendChild(lab);
-          var bar = el("div"), no = el("button", "btn ghost", "Cancel, add nothing"), yes = el("button", "btn", "Pay " + money(q.due_today, q.currency) + " and add " + name(l.key)), dm = el("p", "note");
-          no.type = yes.type = "button"; yes.id = "vc-upgrade-confirm"; no.id = "vc-upgrade-cancel"; yes.disabled = true; bar.style.display = "flex"; bar.style.justifyContent = "space-between"; bar.style.marginTop = "18px";
+          var left = el("div"), no = el("button", "btn ghost", "Cancel, add nothing"), back = el("button", "btn ghost", "Change the number"), yes = el("button", "btn", "Pay " + money(q.due_today, q.currency) + " and add " + pl(q.add)), dm = el("p", "note");
+          no.type = back.type = yes.type = "button"; yes.id = "vc-upgrade-confirm"; no.id = "vc-upgrade-cancel"; back.id = "vc-cart-back"; back.style.marginLeft = "8px"; yes.disabled = true; left.appendChild(no); left.appendChild(back);
           ack.addEventListener("change", function () { yes.disabled = !ack.checked; });
-          var shut = function () { try { dlg.close(); } catch (e) {} dlg.remove(); };
-          no.addEventListener("click", function () { shut(); offer.textContent = ""; msg.textContent = "Nothing was added and nothing was charged."; });
-          dlg.addEventListener("cancel", function () { offer.textContent = ""; msg.textContent = "Nothing was added and nothing was charged."; setTimeout(function () { dlg.remove(); }, 0); });
+          no.addEventListener("click", shut); back.addEventListener("click", function () { howMany(q.add); });
           yes.addEventListener("click", function () {
             if (!ack.checked) return;
-            yes.disabled = no.disabled = ack.disabled = true; dm.textContent = "Paying\u2026";
+            yes.disabled = no.disabled = back.disabled = ack.disabled = true; dm.textContent = "Paying\u2026";
             own("/api/billing/upgrade/confirm", { op: q.op, ack: true, due: q.due_today, monthly: q.monthly }).then(function (y) {
               shut();
-              if (y.ok && y.data && y.data.ok) {
-                rpcL("set_deep_line", { p_tenant: c.id, p_line: l.key, p_on: true }).then(function (r) {
-                  if (r.ok && r.data) draw(r.data, "Added and paid. " + name(l.key) + " is now followed in depth. " + money(q.due_today, q.currency) + " was charged today and " + money(q.monthly, q.currency) + " a month is added to the subscription. It is listed on Billing.");
-                  else rpcL("line_picker", { p_tenant: c.id }).then(function (r2) { if (r2.ok && r2.data) draw(r2.data, "Added and paid. Stripe's confirmation is still on its way: tick " + name(l.key) + " again in a moment."); }); });
-                return; }
-              rpcL("line_picker", { p_tenant: c.id }).then(function (r3) { if (r3.ok && r3.data) draw(r3.data, (y.data && y.data.message) || "Nothing was added and nothing was charged."); else msg.textContent = (y.data && y.data.message) || "Nothing was added and nothing was charged."; });
+              var good = y.ok && y.data && y.data.ok;
+              rpcL("line_picker", { p_tenant: c.id }).then(function (r) {
+                var text = good ? "Added and paid. " + money(q.due_today, q.currency) + " was charged today and " + money(q.monthly, q.currency) + " a month is added to the subscription. It is listed on Billing. Now tick the product lines to follow." : (y.data && y.data.message) || "Nothing was added and nothing was charged.";
+                if (r.ok && r.data) draw(r.data, text); });
             });
           });
-          bar.appendChild(no); bar.appendChild(yes); dlg.appendChild(bar); dlg.appendChild(dm);
-          document.body.appendChild(dlg); dlg.showModal(); no.focus();
+          bar(left, yes); dlg.appendChild(dm); no.focus();
         }
+        document.body.appendChild(dlg); howMany(1); dlg.showModal();
       }
-      rpcL("line_picker", { p_tenant: c.id }).then(function (r) { if (!p.isConnected) return; if (!r.ok || !r.data) { p.appendChild(el("p", "empty", fail(r, "The lines could not be loaded."))); return; } draw(r.data); if (route().sub === "lines") setTimeout(function () { p.scrollIntoView({ block: "start" }); }, 600); });
+      rpcL("line_picker", { p_tenant: c.id }).then(function (r) { if (!p.isConnected) return; if (!r.ok || !r.data) { p.appendChild(el("p", "empty", fail(r, "The product lines could not be loaded."))); return; } draw(r.data); if (route().sub === "lines") setTimeout(function () { p.scrollIntoView({ block: "start" }); }, 600); });
     }
     function setupPage() {
       pane.appendChild(el("p", "lead", "What the forum tracker listens for: what you sell, the words that mark a conversation as yours, the problems your customers have, the searches, and the places to look. We write each one from your own documents. You correct it and accept it. Nothing we propose is used until you accept it."));
@@ -1615,9 +1632,9 @@
        "You can come back and change any list later. Save changes on step 1 takes effect at the next daily run.",
        "Only an admin can change set-up. Your agency can do it for you if you have allowed that, and must record whose word it acted on.",
        "English only for now, in six countries: the United Kingdom, Ireland, the United States, Canada, Australia and New Zealand.",
-       "At the foot of the page, Lines followed in depth lists every line. Tick the ones to follow in depth, up to the number your plan holds.",
-       "Ticking one more than your plan holds offers to add it. You see the monthly price and what is charged today, as Stripe works them out, before anything is charged.",
-       "Unticking a line stops it and keeps what was gathered. A line ticked in its place starts at the next monthly run."
+       "At the foot of the page, Product lines followed in depth lists every product line. Tick the ones to follow in depth, up to the number your plan holds. Ticking never buys anything.",
+       "To follow more than your plan holds, press Add product lines to your subscription. Say how many. You see the monthly price and what is charged today, as Stripe works them out, and you tick a box to agree before anything is charged. Then you choose which.",
+       "Unticking a product line stops it and keeps what was gathered. A product line ticked in its place starts at the next monthly run."
       ]
      },
      {
@@ -2182,10 +2199,11 @@
       "steps": [
        "Open your name, top right, and choose Billing.",
        "Your plan shows whether the subscription is active and when the next payment is due.",
-       "What you use shows each limit beside what you hold now: markets, product lines, approved product pages, questions tracked each week, and lines with deep answer tracking."
+       "What you use shows each limit beside what you hold now: markets, product lines, approved product pages, questions tracked each week, and product lines followed in depth.",
+       "Additions to your plan lists everything added to the subscription, with the date, the amounts and who confirmed it."
       ],
       "notes": [
-       "A limit is met when something new is made. A line is counted at Set-up, a product page when it is approved, a question when it is added.",
+       "A limit is met when something new is made. A product line is counted at Set-up, a product page when it is approved, a question when it is added.",
        "Nothing you already hold is removed because of a limit or a missed payment.",
        "If a payment fails we try it again, and everything keeps running for seven days while you put it right.",
        "After that, scheduled work pauses. You can still sign in and read everything. Work starts again when payment is made.",
@@ -2686,12 +2704,12 @@
           var it = d.items || {}, extra = [];
           if (it.vc_market) extra.push(it.vc_market + " extra market" + (it.vc_market > 1 ? "s" : ""));
           var deep = (Number(it.vc_deep_line) || 0) + 3 * (Number(it.vc_deep_line_3) || 0);
-          if (deep) extra.push("deep answer tracking for " + deep + " line" + (deep > 1 ? "s" : ""));
+          if (deep) extra.push("deep answer tracking for " + deep + " product line" + (deep > 1 ? "s" : ""));
           if (d.state !== "not_started") p.appendChild(el("p", "hint", "VeroContext, monthly" + (extra.length ? ", with " + extra.join(" and ") : "") + "."));
         }
         var h = el("h2", null, "What you use"); p.appendChild(h);
         var tb = el("table", "spec"), hr = el("tr"); ["", "You have", "Your plan holds"].forEach(function (x) { hr.appendChild(el("th", null, x)); }); tb.appendChild(hr);
-        [["Markets", "markets"], ["Product lines", "lines"], ["Approved product pages", "product_pages"], ["Questions tracked each week", "questions_week"], ["Lines with deep answer tracking", "deep_lines"]].forEach(function (x) {
+        [["Markets", "markets"], ["Product lines", "lines"], ["Approved product pages", "product_pages"], ["Questions tracked each week", "questions_week"], ["Product lines followed in depth", "deep_lines"]].forEach(function (x) {
           var tr = el("tr"), cap = lim[x[1]], n = Number(use[x[1]]) || 0;
           tr.appendChild(el("td", null, x[0])); tr.appendChild(el("td", null, String(n)));
           var td = el("td", null, cap === null || cap === undefined ? "No limit" : String(cap)); if (cap !== null && cap !== undefined && n > cap) td.className = "bad"; tr.appendChild(td); tb.appendChild(tr); });
@@ -2701,10 +2719,10 @@
           var cash = function (v, cur) { return v === null || v === undefined ? "" : (String(cur).toLowerCase() === "usd" ? "$" : String(cur || "").toUpperCase() + " ") + (Number(v) / 100).toFixed(2); };
           var box2 = el("div"); box2.id = "vc-billing-changes"; box2.appendChild(el("h2", null, "Additions to your plan"));
           var t2 = el("table", "spec"), h2 = el("tr"); ["When", "What", "A month", "Charged then", "Confirmed by", ""].forEach(function (x) { h2.appendChild(el("th", null, x)); }); t2.appendChild(h2);
-          rows.forEach(function (x) { var tr = el("tr"); [new Date(x.at).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }), "Deep answer tracking" + (x["for"] ? ", " + x["for"] : ""), cash(x.monthly, x.currency), x.paid ? cash(x.due, x.currency) : "", x.by || "", x.paid ? "Paid" : "Payment did not go through. Nothing was added."].forEach(function (v) { tr.appendChild(el("td", null, v)); }); t2.appendChild(tr); });
+          rows.forEach(function (x) { var tr = el("tr"); [new Date(x.at).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }), "Followed in depth" + (x["for"] ? ": " + x["for"] : ""), cash(x.monthly, x.currency), x.paid ? cash(x.due, x.currency) : "", x.by || "", x.paid ? "Paid" : "Payment did not go through. Nothing was added."].forEach(function (v) { tr.appendChild(el("td", null, v)); }); t2.appendChild(tr); });
           box2.appendChild(t2); p.appendChild(box2); });
-        var pick = el("a", "btn small", "Choose the lines followed in depth"); pick.id = "vc-billing-lines"; pick.href = "#/set-up/lines"; p.appendChild(pick);
-        p.appendChild(el("p", "hint", "A limit is met when something new is made: a line at Set-up, a product page when it is approved, a question when it is added. Nothing you already hold is ever removed because of a limit."));
+        var pick = el("a", "btn small", "Choose or add product lines followed in depth"); pick.id = "vc-billing-lines"; pick.href = "#/set-up/lines"; p.appendChild(pick);
+        p.appendChild(el("p", "hint", "A limit is met when something new is made: a product line at Set-up, a product page when it is approved, a question when it is added. Nothing you already hold is ever removed because of a limit."));
       });
     }
     function settings() {

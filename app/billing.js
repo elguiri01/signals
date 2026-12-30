@@ -134,15 +134,21 @@ async function portal(env, cfg, op) {
 
 // Adding to the plan. Two steps, both read back from the database AS THE CALLER, so only the person who started
 // an upgrade, and only while they are still the payer of a plan that can be added to, can see its price or confirm it.
-async function upgradeItem(env, t) {
+async function upgradeItems(env, t) {
   const s = await stripe(env, "GET", "/v1/subscriptions/" + t.subscription);
-  const pr = await stripe(env, "GET", "/v1/prices?active=true&lookup_keys[]=" + encodeURIComponent(t.key));
-  const price = ((pr.data || {}).data || [])[0];
-  if (!s.ok || !s.data || s.data.id !== t.subscription || s.data.livemode || !pr.ok || !price) return null;
-  const have = ((s.data.items || {}).data || []).find((i) => (i.price || {}).id === price.id);
-  const item = { price: price.id, quantity: (have ? Number(have.quantity) || 0 : 0) + t.add };
-  if (have) item.id = have.id;
-  return { item, price };
+  const pr = await stripe(env, "GET", "/v1/prices?active=true&lookup_keys[]=vc_deep_line&lookup_keys[]=vc_deep_line_3");
+  if (!s.ok || !s.data || s.data.id !== t.subscription || s.data.livemode || !pr.ok) return null;
+  const by = {}; for (const p of ((pr.data || {}).data || [])) by[p.lookup_key] = p;
+  const items = []; let monthly = 0, currency = null;
+  for (const [key, n] of [["vc_deep_line_3", t.packs], ["vc_deep_line", t.singles]]) {
+    if (!n) continue;
+    const price = by[key]; if (!price) return null;
+    const have = ((s.data.items || {}).data || []).find((i) => (i.price || {}).id === price.id);
+    const item = { price: price.id, quantity: (have ? Number(have.quantity) || 0 : 0) + n };
+    if (have) item.id = have.id;
+    items.push(item); monthly += (price.unit_amount || 0) * n; currency = price.currency;
+  }
+  return items.length ? { items, monthly, currency } : null;
 }
 async function callerOp(req, env, cfg) {
   if ((req.headers.get("origin") || "") !== cfg.ORIGIN) return { no: json({ ok: false }, 403) };
@@ -155,23 +161,25 @@ async function callerOp(req, env, cfg) {
 }
 async function upgradePreview(req, env, cfg) {
   const c = await callerOp(req, env, cfg); if (c.no) return c.no;
-  if (!/^[0-9a-f-]{36}$/.test(String(c.b.tenant_id || "")) || typeof c.b.key !== "string") return json({ ok: false, message: "Bad request." }, 400);
-  const r = await rpc(cfg, c.token, cfg.KEY, "billing_upgrade_begin", { p_tenant: c.b.tenant_id, p_key: c.b.key, p_add: Number(c.b.add) || 1 });
+  const n = Number(c.b.add);
+  if (!/^[0-9a-f-]{36}$/.test(String(c.b.tenant_id || "")) || !Number.isInteger(n) || n < 1 || n > 99) return json({ ok: false, message: "Bad request." }, 400);
+  const r = await rpc(cfg, c.token, cfg.KEY, "billing_upgrade_begin", { p_tenant: c.b.tenant_id, p_key: "deep_lines", p_add: n });
   if (!r.ok || typeof r.data !== "string") {
     const m = String((r.data || {}).message || "");
+    if (/^too many/.test(m)) return json({ ok: false, message: "That is more product lines than you have left to follow in depth. Nothing was charged." }, 409);
     if (/bought a moment ago/.test(m)) return json({ ok: false, message: "An add-on was added a moment ago. To add another, wait two minutes. Nothing was charged." }, 409);
     return json({ ok: false, message: /cannot be added to just now/.test(m) ? "The plan cannot be added to just now. The subscription must be active, paid up and not set to end." : "Adding to this company's plan is not yours to do." }, /just now/.test(m) ? 409 : 403);
   }
   const t = (await rpc(cfg, c.token, cfg.KEY, "billing_upgrade_mine", { p_op: r.data })).data;
   if (!t || !t.subscription) return json({ ok: false, message: "The plan cannot be added to just now." }, 409);
-  const u = await upgradeItem(env, t);
+  const u = await upgradeItems(env, t);
   if (!u) return json({ ok: false, message: "Stripe could not be reached. Nothing was charged." }, 502);
-  const pv = await stripe(env, "POST", "/v1/invoices/create_preview", { subscription: t.subscription, subscription_details: { items: [u.item], proration_behavior: "always_invoice", proration_date: t.proration_date } });
+  const pv = await stripe(env, "POST", "/v1/invoices/create_preview", { subscription: t.subscription, subscription_details: { items: u.items, proration_behavior: "always_invoice", proration_date: t.proration_date } });
   if (!pv.ok || !pv.data || typeof pv.data.amount_due !== "number") return json({ ok: false, message: "Stripe could not work out the charge. Nothing was charged." }, 502);
-  const cur = pv.data.currency || u.price.currency, monthly = (u.price.unit_amount || 0) * t.add;
-  const kept = await svc(env, cfg, "billing_upgrade_shown", { p_op: t.op, p_due: pv.data.amount_due, p_monthly: monthly, p_currency: cur, p_for: String(c.b.for || "").slice(0, 80) });
+  const cur = pv.data.currency || u.currency, monthly = u.monthly;
+  const kept = await svc(env, cfg, "billing_upgrade_shown", { p_op: t.op, p_due: pv.data.amount_due, p_monthly: monthly, p_currency: cur, p_for: t.add + " product line" + (t.add === 1 ? "" : "s") });
   if (!kept.ok) return json({ ok: false, message: "The price could not be recorded, so nothing can be bought just now. Nothing was charged." }, 500);
-  return json({ ok: true, op: t.op, currency: cur, due_today: pv.data.amount_due, monthly });   // every amount here is Stripe's, and what was shown is on record
+  return json({ ok: true, op: t.op, add: t.add, packs: t.packs, singles: t.singles, currency: cur, due_today: pv.data.amount_due, monthly });   // every amount here is Stripe's, and what was shown is on record
 }
 async function upgradeConfirm(req, env, cfg) {
   const c = await callerOp(req, env, cfg); if (c.no) return c.no;
@@ -180,13 +188,13 @@ async function upgradeConfirm(req, env, cfg) {
   if (!t || !t.subscription) return json({ ok: false, message: "That offer has expired. Nothing was charged. Please start again." }, 410);
   if (c.b.ack !== true || t.shown_due === null || t.shown_due === undefined || Number(c.b.due) !== Number(t.shown_due) || Number(c.b.monthly) !== Number(t.shown_monthly))
     return json({ ok: false, message: "Nothing was charged. The price must be seen and agreed before anything is added: please look at it again." }, 409);
-  const u = await upgradeItem(env, t);
+  const u = await upgradeItems(env, t);
   if (!u) return json({ ok: false, message: "Stripe could not be reached. Nothing was charged." }, 502);
-  const s = await stripe(env, "POST", "/v1/subscriptions/" + t.subscription, { items: [u.item], proration_behavior: "always_invoice", payment_behavior: "pending_if_incomplete", proration_date: t.proration_date, expand: ["latest_invoice"] }, "vc-upgrade-" + t.op);
+  const s = await stripe(env, "POST", "/v1/subscriptions/" + t.subscription, { items: u.items, proration_behavior: "always_invoice", payment_behavior: "pending_if_incomplete", proration_date: t.proration_date, expand: ["latest_invoice"] }, "vc-upgrade-" + t.op);
   if (!s.ok || !s.data || s.data.id !== t.subscription) return json({ ok: false, message: "Stripe did not make the change. Nothing was charged." }, 502);
   if (s.data.pending_update) {                       // the card failed or the bank wants a confirmation: the change is NOT applied
     const inv = s.data.latest_invoice && typeof s.data.latest_invoice === "object" ? s.data.latest_invoice.hosted_invoice_url : null, pay = typeof inv === "string" && inv.startsWith("https://") ? inv : null;
-    await svc(env, cfg, "billing_upgrade_close", { p_op: t.op, p_state: "failed", p_extra: { note: "payment not completed", had: u.item.quantity - t.add, ...(pay ? { pay_url: pay } : {}) } });
+    await svc(env, cfg, "billing_upgrade_close", { p_op: t.op, p_state: "failed", p_extra: { note: "payment not completed", ...(pay ? { pay_url: pay } : {}) } });
     return json({ ok: false, unpaid: true, pay_url: pay, message: "The payment did not go through, so nothing has been added. You can complete it on Stripe's invoice page." }, 402);
   }
   const a = await svc(env, cfg, "billing_apply", { p_event: null, p_type: "upgrade", p_sub: s.data });
