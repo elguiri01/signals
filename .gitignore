@@ -8,3 +8,6 @@ __pycache__/
 # The self-test rewrites these every night
 fixture/extract/
 logs/
+
+# Scans and reading caches, rebuilt by the jobs
+work/
