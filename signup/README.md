@@ -7,7 +7,8 @@ Three pieces, in the order they go live:
 
 1. **Early access, improved.** The form on verocontext.com takes an acceptance of terms and starts a short email
    sequence that explains what we do.
-2. **A public sign-up page.** Built and tested, not wired up. No link leads to it and its submit route is switched off.
+2. **A public sign-up page.** It offers two ways in: the free check, and the full paid plan. Built and tested, not
+   wired up. No link leads to it and its submit routes are switched off.
 3. **The free check.** What a company gets when sign-up opens: one capped run over its own website, the first three
    results of each kind shown, the rest hidden behind a subscribe button.
 
@@ -24,6 +25,8 @@ Three pieces, in the order they go live:
 | Forum searches | Capped |
 | Notices | By email. An indicator in the app says we are working and to come back later |
 | Public sign-up | Off until Adrian's go. The page is built first and left unwired |
+| Two ways in | The sign-up page offers the free check and the full paid plan side by side |
+| Email and website domains | Must match for a free check. Irrelevant for a paid sign-up, where the customer covers the cost |
 | Early access | Stays open. It gains terms acceptance and a sequence of two or three emails |
 
 ## The gate
@@ -95,19 +98,36 @@ shows the count of people by state: recorded, confirmed, each email sent, unsubs
 
 A page at a public address, for example `verocontext.com/start`. Built in the homepage's style.
 
-- **Fields:** name, company name, company website, work email.
+- **Two choices, side by side:** "Try it free" and "Subscribe". Each says plainly what the person gets: the free
+  check as section 3 describes it, and the first plan as `billing/README.md` describes it, with its price. One
+  form serves both, and the choice decides what happens on submitting.
+- **Fields:** name, company name, company website, email.
 - **Boxes:** required acceptance of the terms and privacy policy; an unticked, optional box for product news by
   email. No box is pre-ticked.
-- **Checks in the browser and again on the server:** the email's domain matches the website's domain; the website
-  answers; the hidden bot field is empty.
-- **Not wired up:** no link from the homepage or anywhere else, marked not to be indexed, and the submit route
-  refuses while the switch `signup_open` is off. With the switch off the page tells a visitor that free checks are
-  not open yet and offers early access.
+- **Checks for both, in the browser and again on the server:** the website answers; the hidden bot field is empty.
+- **One check for the free choice only:** the email's domain matches the website's domain. A person who fails it
+  is told why and offered the paid choice or a note to us.
+- **No domain check for the paid choice.** An agency, a consultant or a person with a personal address can
+  subscribe for any company. They are paying, so the misuse the check guards against does not arise.
+- **Not wired up:** no link from the homepage or anywhere else, marked not to be indexed, and both submit routes
+  refuse while their switches are off: `signup_open` for the free check and `signup_paid_open` for the paid plan.
+  The two can be opened separately. With both off the page tells a visitor that sign-up is not open yet and
+  offers early access.
 - **Testing while closed:** the operator can open sign-up for named test addresses only, so the whole path can be
   run end to end on `vc-test` and the fixture trades without opening it to anyone else.
 
-When the switch is on, a submission makes the record in section 1, sends a sign-in link, and after the person signs
+**The free choice.** A submission makes the record in section 1, sends a sign-in link, and after the person signs
 in creates the company and starts the free check.
+
+**The paid choice.** A submission makes the record in section 1 and goes straight to Stripe Checkout for the first
+plan (`billing/README.md` section 3), carrying the record's id. Nothing is created and nothing is spent until
+Stripe says the payment succeeded. Then the company is created, the person is made its admin and sent a sign-in
+link, and the full set-up runs under the paid plan's limits. A person who leaves Checkout without paying stays as
+a record only, and may be offered the free check if their email matches the website.
+
+This changes one assumption in the billing brief, which has a company existing before it subscribes. Here the
+payment comes first and the company is made from it. The webhook step must handle a completed Checkout that names
+a sign-up record and no company yet, once and only once.
 
 ## 3. The free check
 
@@ -227,7 +247,10 @@ In the self-test group, on test accounts only:
 - A submission without the acceptance box is refused. One with it records the wording version.
 - An unconfirmed address gets the first email only. An unsubscribed address gets nothing, from any step.
 - With `early_access_sequence` off, nothing is sent. With `signup_open` off, the submit route refuses.
-- An email whose domain differs from the website's is refused.
+- An email whose domain differs from the website's is refused for the free check and accepted for the paid plan.
+- A paid sign-up creates no company and spends nothing before the payment succeeds, and creates exactly one
+  company when the same payment event arrives twice.
+- An abandoned Checkout leaves a record and no company.
 - A second check for the same website is refused.
 - A free check starts no answer tracking job and no content job, and reads no more than the page limit.
 - A free check that reaches its cost stop stops, and a paying company at its ceiling does not.
@@ -240,13 +263,15 @@ In the self-test group, on test accounts only:
 2. Whether people already on the early-access list get the sequence. They accepted no terms. The cautious course
    is one email asking them to confirm, and nothing more if they do not.
 3. The address replies go to.
-4. Go for each step, separately: the new early-access form on the live site, the sequence, and opening sign-up.
+4. Go for each step, separately: the new early-access form on the live site, the sequence, opening the free
+   check, and opening paid sign-up.
 
 ## Building order
 
 1. The record of people, the early-access form with acceptance, and the sequence with sending switched off. The
    three emails drafted and shown to Adrian.
-2. The sign-up page, unwired, open to named test addresses only.
+2. The sign-up page with both choices, unwired, open to named test addresses only. The paid choice can be shown
+   but needs step 3 of the billing brief (Checkout and the webhook, in the sandbox) before it can be run.
 3. The `free_check` limits in the job runner, run on a test company and measured against the 10 dollar stop.
 4. The results pages with three rows and the hidden rest, and the subscribe button. This step needs the
    subscription page from `billing/README.md`.
