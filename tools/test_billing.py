@@ -282,13 +282,14 @@ try:
         sub("past_due", first_failed_at=ago(grace + 3), read_at=ago(stale + 5))
         c.execute("update billing_subscription set stripe_subscription_id='sub_standin' where tenant_id=%s", (T,)); c.execute("update billing_payer set stripe_customer_id='cus_standin' where tenant_id=%s", (T,)); c.commit()
         S["sub"] = {"id": "sub_standin", "status": "active", "livemode": False, "customer": "cus_standin", "metadata": {}, "items": {"data": [{"quantity": 1, "current_period_end": 1900000000, "price": {"lookup_key": "vc_company_monthly"}}]}}
+        mine = lambda ps: [x for x in ps if x.startswith("Testwell")]          # another company may hold a real sandbox subscription, which the stand-in does not know
         S["up"] = False; n_, summary, probs = billing.reread(c); s = billing.standing(c, T)
-        check("a nightly re-read that cannot reach Stripe changes nothing, says so, and the company keeps running", n_ == 0 and probs and s["runs"] and s["stale"] and s["status"] == "past_due", (summary, probs, s))
+        check("a nightly re-read that cannot reach Stripe changes nothing, says so, and the company keeps running", n_ == 0 and mine(probs) and s["runs"] and s["stale"] and s["status"] == "past_due", (summary, probs, s))
         S["up"] = True; n_, summary, probs = billing.reread(c); s = billing.standing(c, T)
-        check("a missed webhook is put right by the nightly re-read", n_ == 1 and not probs and s["status"] == "active" and not s["stale"] and s["state"] == "active", (summary, probs, s))
+        check("a missed webhook is put right by the nightly re-read", n_ == 1 and not mine(probs) and s["status"] == "active" and not s["stale"] and s["state"] == "active", (summary, probs, s))
         S["sub"] = dict(S["sub"], livemode=True)
         n_, summary, probs = billing.reread(c)
-        check("a live subscription is refused: sandbox only", n_ == 0 and probs and "sandbox only" in probs[0], probs)
+        check("a live subscription is refused: sandbox only", n_ == 0 and mine(probs) and "sandbox only" in mine(probs)[0], probs)
 
         def no_key(*a, **k):
             raise stripe_api.NotSet("no key")
