@@ -78,6 +78,24 @@ def demo_strings():
             "thread": th, "forum": one(m["sources"], "host", th["host"])["name"], "pain": [p for p in m["pain_points"] if p[0] == "well-water-iron-sulfur"][0][1]}
 
 
+SHIFT_CSS = r""".fv-shift-body p + p { margin-top:18px; } .fv-shift-body a { color:var(--ink); text-decoration:underline!important; text-underline-offset:3px; text-decoration-color:var(--moss)!important; } .fv-shift-body a:hover { color:var(--moss); }
+.fv-cite { margin:22px 0; padding:22px 24px; background:var(--cream); } .fv-cite blockquote { font:500 17px/1.55 'Manrope',sans-serif; letter-spacing:-.3px; color:var(--ink); } .fv-cite blockquote a { text-decoration:none!important; } .fv-cite blockquote a:hover { color:var(--moss); }"""
+
+
+def shift_section(c):
+    src = c["_sources"]
+    q = re.match(r'^(.*?)"([^"]+)"\s*(.*)$', c["shift_body"], re.S)
+    if not q or "Glenn Gabe" not in q.group(3):
+        raise SystemExit("ABORT: shift_body no longer holds the quotation and Glenn Gabe's name; nothing written.")
+    before, quote, after = q.group(1).strip(), q.group(2), q.group(3)
+    cut = before.rfind(". ") + 1
+    intro, leadin = before[:cut].strip(), before[cut:].strip()
+    after = e(after).replace("Glenn Gabe", '<a href="%s" target="_blank" rel="noopener">Glenn Gabe</a>' % e(src["glenn_gabe"]), 1)
+    shift = ('<p>%s</p><p>%s</p><div class="fv-cite"><blockquote cite="%s"><a href="%s" target="_blank" rel="noopener">%s</a></blockquote></div><p>%s</p>'
+             % (e(intro), e(leadin), e(src["google_guidance"]), e(src["google_guidance"]), e(quote), after))
+    return '<section class="fv-container fv-section" id="shift"><div class="fv-intro"><div><div class="fv-kicker">%s</div><h2>%s</h2></div><div class="fv-intro-body fv-shift-body">%s</div></div></section>' % (e(c["shift_kicker"]), em(c["shift_h2"]), shift)
+
+
 def render(css, js_check, sw, terms, live_visual, live_rotate):
     c = json.loads(COPY.read_text()); f = c.get("form") or {}
     need(c, "h1", "title", "meta_description", "hero_kicker", "hero_lead", "hero_body", "hero_button", "hero_link", "hero_note", "hero_nodes", "hero_hub", "strip", "shift_kicker", "shift_h2", "shift_body",
@@ -95,15 +113,7 @@ def render(css, js_check, sw, terms, live_visual, live_rotate):
     right, wrong, missing = states.groups()
 
     # The shift: the Google sentence is set as a quotation linked to its source, and Glenn Gabe's name to his video.
-    q = re.match(r'^(.*?)"([^"]+)"\s*(.*)$', c["shift_body"], re.S)
-    if not q or "Glenn Gabe" not in q.group(3):
-        raise SystemExit("ABORT: shift_body no longer holds the quotation and Glenn Gabe's name; nothing written.")
-    before, quote, after = q.group(1).strip(), q.group(2), q.group(3)
-    cut = before.rfind(". ") + 1
-    intro, leadin = before[:cut].strip(), before[cut:].strip()
-    after = e(after).replace("Glenn Gabe", '<a href="%s" target="_blank" rel="noopener">Glenn Gabe</a>' % e(src["glenn_gabe"]), 1)
-    shift = ('<p>%s</p><p>%s</p><div class="fv-cite"><blockquote cite="%s"><a href="%s" target="_blank" rel="noopener">%s</a></blockquote></div><p>%s</p>'
-             % (e(intro), e(leadin), e(src["google_guidance"]), e(src["google_guidance"]), e(quote), after))
+    shift_html = shift_section(c)
 
     icons = ["shield-check", "circle-question-mark", "search"]
     nodes = "".join('<div class="fv-node %s"><b>{{%s}}%s</b><span>%s</span></div>' % (cls, ic, e(n["label"]), e(n["text"])) for cls, ic, n in zip(("establish", "distribute", "evolve"), icons, c["hero_nodes"]))
@@ -143,7 +153,7 @@ def render(css, js_check, sw, terms, live_visual, live_rotate):
 <main id="top"><section class="fv-container fv-hero"><div><div class="fv-kicker">{e(c["hero_kicker"])}</div><h1>{em(c["h1"])}</h1><p class="fv-hero-copy"><strong>{e(c["hero_lead"])}</strong><br>{e(c["hero_body"])}</p><div class="fv-hero-actions"><a class="fv-button" href="#early-access">{e(c["hero_button"])} {{{{arrow-right}}}}</a><a class="fv-text-link" href="#idea">{e(c["hero_link"])} {{{{arrow-down-right}}}}</a></div><p class="fv-hero-note">{e(hero_note)}</p></div>
 {live_visual}</section>
 <div class="fv-strip"><div class="fv-container fv-strip-inner"><div class="fv-strip-phrase">{strip}</div></div></div>
-<section class="fv-container fv-section" id="shift"><div class="fv-intro"><div><div class="fv-kicker">{e(c["shift_kicker"])}</div><h2>{em(c["shift_h2"])}</h2></div><div class="fv-intro-body fv-shift-body">{shift}</div></div></section>
+{shift_html}
 <section class="fv-container fv-section fv-proof" id="idea"><div class="fv-intro"><div><div class="fv-kicker">{e(c["idea_kicker"])}</div><h2>{em(c["idea_h2"])}</h2></div><div class="fv-intro-body">{e(c["idea_body"])}</div></div><div class="fv-pillars">{pillars}</div><p class="fv-loop">{e(c["loop_line"])}</p><p class="fv-contrast">{e(c["contrast_line"])}</p></section>
 <section class="fv-container fv-section fv-proof" id="proof"><div class="fv-proof-grid"><div><div class="fv-kicker">{e(c["proof_kicker"])}</div><h2>{em(c["proof_h2"])}</h2><p class="fv-proof-body">{e(c["proof_body"])}</p></div><div><div class="fv-proof-cap">{e(c["proof_caption"])}</div><div class="fv-tiles">{tiles}</div></div></div></section>
 <section class="fv-work" id="product"><div class="fv-container"><div class="fv-work-head"><div><div class="fv-kicker">{e(c["product_kicker"])}</div><h2>{em(c["product_h2"])}</h2></div><p>{e(c["product_body"])}</p></div>

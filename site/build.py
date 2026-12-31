@@ -140,6 +140,7 @@ html = f"""<!DOCTYPE html>
 {re.sub(r"\{\{([a-z-]+)(?::(\d+))?\}\}", ico, BODY)}
 <script>{JS}</script></body></html>
 """
+BASE_HTML = html
 if TERMS:
     def swap(h, a, b):
         if h.count(a) != 1:
@@ -155,6 +156,21 @@ if TERMS:
     html = swap(html, "if (!r.ok) throw new Error('refused');", "if (!r.ok) { btn.disabled = false; note.textContent = r.message || 'That did not go through. Please check the address and try again.'; return; }")
     html = swap(html, "<p>We’ll send one note to ' + mail.replace(/[<>&\"]/g, '') + ' when early access opens.</p>", "<p>We have sent an email to ' + mail.replace(/[<>&\"]/g, '') + '. Open it and confirm your address to hear from us.</p>")
 out = pathlib.Path(__file__).parent / "preview" / "early-access-terms.html" if PREVIEW else pathlib.Path(__file__).with_name("index.html")
+# The shift section on the current homepage, below the product panel. Off unless homepage_shift is switched on.
+def add_shift(h):
+    import home_v4
+    copy = json.loads(pathlib.Path(__file__).with_name("homepage-copy-draft.json").read_text())
+    a = '<section class="fv-container fv-quote-section">'
+    if h.count(a) != 1 or h.count("</style></head>") != 1:
+        sys.exit("ABORT: the place for the shift section was not found; nothing written.")
+    return h.replace("</style></head>", home_v4.SHIFT_CSS + "\n</style></head>").replace(a, re.sub(r"\{\{([a-z-]+)(?::(\d+))?\}\}", ico, home_v4.shift_section(copy)) + a)
+
+
+if PREVIEW:
+    (pathlib.Path(__file__).parent / "preview" / "homepage-shift.html").write_text(add_shift(BASE_HTML))
+    print("wrote preview/homepage-shift.html; the current homepage with the shift section")
+elif SW.get("homepage_shift") is True:
+    html = add_shift(html)
 out.write_text(html)
 print("wrote", out.name, len(html), "bytes;", html.count("<svg"), "icons;", "NEW early-access form" if TERMS else "early-access form as before")
 
