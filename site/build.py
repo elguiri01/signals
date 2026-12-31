@@ -163,7 +163,7 @@ def add_shift(h):
     a = '<section class="fv-container fv-quote-section">'
     if h.count(a) != 1 or h.count("</style></head>") != 1:
         sys.exit("ABORT: the place for the shift section was not found; nothing written.")
-    return h.replace("</style></head>", home_v4.SHIFT_CSS + "\n</style></head>").replace(a, re.sub(r"\{\{([a-z-]+)(?::(\d+))?\}\}", ico, home_v4.shift_section(copy)) + a)
+    return h.replace("</style></head>", home_v4.SHIFT_CSS + "\n.fv-quote-section { background:var(--cream); box-shadow:0 0 0 100vmax var(--cream); clip-path:inset(0 -100vmax); }\n</style></head>").replace(a, re.sub(r"\{\{([a-z-]+)(?::(\d+))?\}\}", ico, home_v4.shift_section(copy)) + a)
 
 
 if PREVIEW:
