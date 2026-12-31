@@ -58,7 +58,7 @@ export default {
     if (req.method !== "GET" && req.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
     if (url.pathname === "/") return send(page, "text/html; charset=utf-8");
     // The sign-up page. No link leads here, it is marked not to be indexed, and its submit route refuses while sign-up is closed.
-    if (url.pathname === "/start") return send(startPage, "text/html; charset=utf-8", { "content-security-policy": "default-src 'none'; script-src 'self'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" });
+    if (url.pathname === "/start") return send(startPage, "text/html; charset=utf-8", { "content-security-policy": "default-src 'none'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" });
     if (url.pathname === "/start.js") return send(startScript, "application/javascript; charset=utf-8");
     if (url.pathname === "/app.js") return send(script, "application/javascript; charset=utf-8");
     if (url.pathname === "/favicon.svg") return send(SVG, "image/svg+xml", { "cache-control": "public, max-age=604800" });

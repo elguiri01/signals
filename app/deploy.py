@@ -55,6 +55,14 @@ def main():
         if v:
             meta["bindings"].append({"type": "secret_text", "name": name, "text": v})
     print("stripe:", "key and webhook secret handed to the worker" if len(meta["bindings"]) == 3 else "not switched on (%d of 2 secrets in the key file)" % (len(meta["bindings"]) - 1))
+    try:                                        # the Turnstile secret, if Adrian has placed it: {"turnstile": {"secret": "..."}}. Handed to the worker, never printed
+        with open(db.KEYS) as f:
+            ts = (json.load(f).get("turnstile") or {}).get("secret")
+    except Exception:
+        ts = None
+    if ts and isinstance(ts, str) and not ts.startswith(("1x0000", "2x0000", "3x0000")):      # Cloudflare's published dummy secrets pass everybody: never deployed
+        meta["bindings"].append({"type": "secret_text", "name": "TURNSTILE_SECRET", "text": ts})
+    print("turnstile:", "secret handed to the worker" if any(b["name"] == "TURNSTILE_SECRET" for b in meta["bindings"]) else "not set: no quick read can start from the form")
     files = {"metadata": ("metadata.json", json.dumps(meta), "application/json"),
              "worker.js": ("worker.js", fill((HERE / "worker.js").read_text()), "application/javascript+module"),
              "billing.js": ("billing.js", (HERE / "billing.js").read_text(), "application/javascript+module"),

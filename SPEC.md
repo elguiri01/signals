@@ -1176,6 +1176,96 @@ Differences from the brief, and things it conflicts with:
 - Not built: deleting a free check after its kept-until date. The date is recorded and listed; nothing is deleted.
 - A new paying company has one `truth.rescan` queued and no schedules: schedules are still added by the operator.
 
+## Sign-up: a first finding, visible failure, the return link (31 December 2026)
+
+All three are built and all three are off: `signup_open`, `signup_paid_open`, `free_emails` and
+`checkout_return_emails` are false, no email wording is approved, and no Turnstile key is set, so no quick read can
+start from the form.
+
+### 1. A first finding inside a minute
+
+- **What it is.** `tools/quick.py` reads the home page and the pages it links to most plainly (up to
+  `quick_pages`, 8) and shows up to three things the site states, each with the page it came from, and the first
+  place two of those pages disagree, if there is one.
+- **What makes a finding true.** A fact is a sentence copied from the page. It is kept only if those words are on
+  that page, and only if a second, separate look agrees it is a real statement. A contradiction is kept only if both
+  sentences are on two different pages and the second look agrees they are about the same thing and disagree. With
+  none, the page says none was found in the pages read and what the full check adds. With nothing worth showing, it
+  says so. Wording is "checked against its source", never "verified".
+- **Which facts.** A product or service with a figure first. The company's age, address or history only if nothing
+  else was found.
+- **When it starts.** On the press of the button. The route (`app/signup.js`) calls `quick_begin` itself, and a
+  reader of its own (`quick.py loop`, started by cron each minute, looking once a second) takes it. It is not a job
+  and does not wait for the job worker. This was chosen over running the read inside the route because the route
+  holds no model key, and a new secret in the worker is a credential change.
+- **Option (a), with a switch.** The findings show at once in the browser that pressed the button, on a page that
+  asks with that one read's id and key. `quick_show_at_once = false` is option (b): nothing shows before the link.
+- **Guards, all held before anything is read or spent:** the hidden field, a Turnstile result verified on the
+  server, the domain match, the form's own tries a day, one quick read a website, `quick_per_network_day` (3) from
+  one visitor address, `quick_day` (40) across everyone, `quick_pages` (8) and `quick_cost_usd` ($0.25) a read. The
+  operator is told once when the day's ceiling is reached.
+- **A refusal never refuses the sign-up.** The link is still sent and the person is told results follow by email.
+- **A quick read never uses up a website's one full check**, and its cost counts toward the check's cost stop.
+- **Accepted and recorded (Adrian, 31 December 2026):** someone can run a quick read on a site that is not theirs
+  and see up to three public facts. Nothing private, nothing from the full check, and no sign-in is given. The
+  domain match at this point is on a typed address, not a proved one.
+- **robots.txt and identity.** The quick read obeys robots.txt and reads under the same name as the full check
+  (`scan.UA`). That name ends "site scan run for the site owner", which is not yet proved at the moment of a quick
+  read.
+- **Timing.** `free_quick.seconds` is the button to the finding being saved; `seen_seconds` is the button to the
+  page's first fetch of it. `free_check.first_finding_seconds` carries it. The System page shows median and worst.
+  Measured on 31 December: median 4.3 to 5.4 seconds on the three test companies, 11.3 on lisclare.com, worst 11.8.
+- **The acceptance line.** `consent_wording.read_line`, shown under the tick box, says pressing the button starts a
+  read of the website named. Drafted by DeepSeek as version `su-2`, not current. Making it current is Adrian's.
+
+### 2. A visible failure, and a notice to the operator
+
+- `stage_time` gives each stage an expected and a longest time. `free_check_stages` works out, at the moment the
+  page asks, whether a stage is slow or stopped, so the page is right even when nothing of ours is running.
+- `tools/stalls.py run` (cron, each minute, independent of the job worker) covers: a running job with no heartbeat,
+  a due job nothing picked up, and a stage whose job was never queued. Also running past the longest time, and
+  failed.
+- A stalled free-check stage is tried once more. If it stalls again it is marked failed, the later stages run, and
+  the page says which part is missing and that we have been told. What was found before is always shown.
+- A job that nothing picked up is reported, not failed. A job still alive is never stopped.
+- **Paying companies** (`setup_watched`: signed up and paid in the last `setup_watch_days`, 7): nothing is ever
+  stopped or failed. A dead job goes back in the queue and the operator is told at once, marked PAYING CUSTOMER.
+  The company's Home page says which part is late.
+- The operator is told once for each check or set-up. The System page lists them in red with a retry button.
+- The person is emailed once if results will be late or partial (`results_late`, a service email, drafted, not
+  approved; needs `free_emails`), and once when ready (`results_done`, as before).
+- Not covered: the quick read's own failures raise no notice (it is retried once and then marked failed), and
+  nothing watches the watcher.
+
+### 3. The return link after an abandoned Checkout
+
+- `return_due` decides who is owed an email: reached Checkout, not paid, accepted the terms, not unsubscribed, not
+  bounced, has not come back. Two at most: `return_first_minutes` (60) and `return_second_hours` (24).
+- `return_news_only` is **true**: only people who ticked product news are written to. Whether these are marketing
+  email in the UK and EU is the solicitor's question; the setting is there for the answer.
+- The link's secret is made at sending and only its hash is kept. It belongs to one person, works once, and lasts
+  `return_link_days` (7). Opening it shows a button and uses nothing; pressing the button uses it. That is one more
+  press than "one click", because programs that scan email open links and would otherwise spend it.
+- A free-check person is signed in and lands on their results; nothing is run again. A person with no company gets
+  a fresh Checkout on the same sign-up record (never the old session), and the free check too if their email
+  matches the website. A used or expired link asks them to sign in by email.
+- Every email has one-click unsubscribe and the company footer. Four emails drafted by DeepSeek, none approved.
+- "Left" is read from the clock. Stripe does not tell us the moment a person closes its page.
+
+### What Adrian must do before any of it opens
+
+1. Create a Turnstile widget in Cloudflare (hostnames verocontext.com and app.verocontext.com), put its secret in
+   the key file as `"turnstile": {"secret": "..."}`, and give the site key for `signup_settings.turnstile_sitekey`.
+2. Approve or change the acceptance line `su-2`, and the five emails.
+3. Publish the free-check clause in the terms before `signup_open`.
+
+### Tests
+
+`tools/test_quick.py` (72), `tools/test_stalls.py` (36, kills a worker mid-stage), `tools/test_quick_pages.py`
+(33, in a browser on the deployed app), `app/test_quick_routes.mjs` (28, run by test_quick).
+
+Tables: `free_quick`, `quick_day`, `stage_time`, `stall_item`, `signup_return`. Migrations `20270109090000`, `20270109100000`, `20270109110000`. Tools: `quick.py`, `stalls.py`, and `signup.py line | returns`. Cron: `quick.py loop` and `stalls.py run` each minute, `signup.py returns` every five. Full detail in `signup/README.md`.
+
 ## Draft forum replies (30 December 2026)
 
 Adrian's decisions: a draft is written only for a conversation a person picks; no product names unless the

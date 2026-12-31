@@ -178,7 +178,7 @@ try:
     as_user(u7); d = c.execute("select free_check_mine()").fetchone()[0]; nobody()
     t7 = c.execute("select tenant_id from signup_person where id=%s", (p7,)).fetchone()[0]
     check("signing in is what starts the check: the company is made and its stages queued", d and d["state"] == "queued" and t7 and len(d["stages"]) == 7 and all(s_["state"] == "waiting" for s_ in d["stages"]) and d["results"] is None and c.execute("select count(*) from job where tenant_id=%s", (t7,)).fetchone()[0] == 7, d)
-    check("the stages are sent as a name and a state, and nothing about cost", all(set(s_) == {"key", "label", "state"} for s_ in d["stages"]) and "cost" not in json.dumps(d), d["stages"][:1])
+    check("the stages are sent as a name, a state and whether it is late, stopped or missing, and nothing about cost", all(set(s_) == {"key", "label", "state", "slow", "stalled", "missing", "told"} for s_ in d["stages"]) and "cost" not in json.dumps(d), d["stages"][:1])
     as_user(u7); c.execute("select free_check_mine()"); nobody()
     check("looking again starts nothing more, and a second look within the half hour is one visit", c.execute("select count(*) from job where tenant_id=%s", (t7,)).fetchone()[0] == 7 and c.execute("select visits from free_check where tenant_id=%s", (t7,)).fetchone()[0] == 1)
     org = c.execute("select id from entity where tenant_id=%s", (t7,)).fetchone()[0]
