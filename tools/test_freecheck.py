@@ -4,6 +4,7 @@ and the paid steps are stood in for. Everything made here lives in one transacti
 import json, sys, pathlib, types, datetime as dt
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import db, jobs, billing
+_w = db.connect(); WORDING = _w.execute("select version from consent_wording where form='signup' and current").fetchone()[0]; _w.close()   # the form's current wording, whatever its version
 
 real = db.connect(); results = []
 
@@ -31,7 +32,7 @@ def check(name, ok, detail=""):
 
 def person(email, site, company="Test Fittings"):
     r = c.execute("select signup_submit(%s)", (json.dumps({"form": "signup", "choice": "free", "email": email, "name": "Pat Example", "company": company, "website": site,
-                                                             "accept": True, "wording": "su-1", "site_answers": True, "network": "t-" + email}),)).fetchone()[0]
+                                                             "accept": True, "wording": WORDING, "site_answers": True, "network": "t-" + email}),)).fetchone()[0]
     assert r.get("ok"), r
     return r["person"]
 
@@ -75,7 +76,7 @@ try:
     late = c.execute("select (start_after at time zone 'utc')::date - (now() at time zone 'utc')::date, (select min(run_after) > now() + interval '1 minute' from job where tenant_id=%s) from free_check where tenant_id=%s", (r5["tenant"], r5["tenant"])).fetchone()
     check("past the day's limit the next check is queued for the first day with room, and told when", r4["queued"] is False and r5["queued"] is True and late == (1, True), (r4, r5, late))
     pp = c.execute("select signup_submit(%s)", (json.dumps({"form": "signup", "choice": "paid", "email": "paid@elsewhere.test", "name": "Pat Example", "company": "Paid Co", "website": "paid-co.test",
-                                                              "accept": True, "wording": "su-1", "site_answers": True, "network": "t-paid"}),)).fetchone()[0]["person"]
+                                                              "accept": True, "wording": WORDING, "site_answers": True, "network": "t-paid"}),)).fetchone()[0]["person"]
     check("a person who chose the paid plan cannot be given a free check", c.execute("select free_check_create(%s)", (pp,)).fetchone()[0]["why"] == "not_a_free_signup")
 
     print("nothing else runs")

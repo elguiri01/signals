@@ -5,6 +5,7 @@ switches are never on outside this process and nothing is kept."""
 import json, sys, pathlib
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import db, signup
+_w = db.connect(); WORDING = _w.execute("select version from consent_wording where form='signup' and current").fetchone()[0]; _w.close()   # the form's current wording, whatever its version
 
 c = db.connect(); results = []; signup.done = lambda c_: None
 sent = []
@@ -140,7 +141,7 @@ try:
         import time
         print("the sign-up page")
         c.execute("delete from signup_attempt")
-        su = lambda **p: submit(**dict({"form": "signup", "wording": "su-1", "accept": True, "name": "Pat Example", "company": "Example Fittings", "website": "https://www.example-fittings.com/about"}, **p))
+        su = lambda **p: submit(**dict({"form": "signup", "wording": WORDING, "accept": True, "name": "Pat Example", "company": "Example Fittings", "website": "https://www.example-fittings.com/about"}, **p))
         F, P, G = "pat@example-fittings.com", "pat@agency-elsewhere.com", "pat@gmail.com"
         check("with both switches off, the free choice is refused", su(email=F, choice="free", check_only=True).get("why") == "closed")
         check("and so is the paid choice", su(email=P, choice="paid", check_only=True).get("why") == "closed")
@@ -163,7 +164,7 @@ try:
         c.execute("delete from signup_attempt")
         r = su(email=F, choice="free", site_answers=True)
         row = c.execute("select name, company, website, choice, source, news, sequence, wording_version from signup_person where email=%s", (F,)).fetchone()
-        check("the free choice is recorded with what was given; no box is ticked for them", r.get("ok") and row == ("Pat Example", "Example Fittings", "example-fittings.com", "free", "signup", False, False, "su-1"), row)
+        check("the free choice is recorded with what was given; no box is ticked for them", r.get("ok") and row == ("Pat Example", "Example Fittings", "example-fittings.com", "free", "signup", False, False, WORDING), row)
         r = su(email="sam@example-fittings.com", choice="free", site_answers=True, news=True)
         check("the product-news box is recorded only when ticked", c.execute("select news, news_at is not null from signup_person where email='sam@example-fittings.com'").fetchone() == (True, True))
         check("a sign-up page person is not put into the early-access emails", not [d for d in signup.due(c) if d["email"] in (F, "sam@example-fittings.com")])
