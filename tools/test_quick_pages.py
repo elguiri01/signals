@@ -16,7 +16,13 @@ def check(name, ok, detail=""):
 
 c = db.connect()
 def found(slug):
-    return c.execute("select quick_public(q) from free_quick q join tenant t on t.id=q.tenant_id where t.slug=%s and q.state='done' and jsonb_array_length(q.findings->'facts') > 0 order by (q.findings ? 'contradiction') desc, q.submitted_at desc limit 1", (slug,)).fetchone()[0]
+    """A real quick read of that test company. The self-test rebuilds vc-test each night, which removes its reads, so one is made when none is there (under a cent)."""
+    Q = "select quick_public(q) from free_quick q join tenant t on t.id=q.tenant_id where t.slug=%s and q.state='done' and jsonb_array_length(q.findings->'facts') > 0 order by (q.findings ? 'contradiction') desc, q.submitted_at desc limit 1"
+    r = c.execute(Q, (slug,)).fetchone()
+    if not r:
+        import quick
+        quick.measure(c, [slug]); r = c.execute(Q, (slug,)).fetchone()
+    return r[0]
 CARE, DRYER, ENG = found("vc-test"), found("vc-test-dryers"), found("vc-test-engineers")
 LINE = c.execute("select read_line from consent_wording where form='signup' and read_line is not null order by created_at desc limit 1").fetchone()[0]
 c.close()
