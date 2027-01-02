@@ -31,7 +31,7 @@
     }
     if (st.turnstile) {                                                    // Cloudflare's check. The server decides; this only collects the result
       var sc = document.createElement("script"); sc.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"; sc.async = true;
-      sc.onload = function () { window.turnstile.ready(function () { tsId = window.turnstile.render("#human", { sitekey: st.turnstile, action: "signup" }); }); };
+      sc.onload = function () { tsId = window.turnstile.render("#human", { sitekey: st.turnstile, action: "signup" }); };     // rendered once the script has loaded; turnstile.ready() refuses a script added this way
       document.head.appendChild(sc);
     }
     if (q.has("paid")) { $("f").hidden = true; var d2 = document.createElement("div"); d2.className = "shut-note"; d2.textContent = "Thank you. When Stripe confirms the payment we will email you a sign-in link. That usually takes under a minute."; $("formcard").appendChild(d2); $("signup").scrollIntoView(); return; }
