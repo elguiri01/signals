@@ -165,6 +165,8 @@ def website():
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H); threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
         import scan
+        check("a name that points at this machine or a private network is never read", quick.read_site("127.0.0.1:%d" % srv.server_port, 8) == [] and seen == [] and not quick.public_host("localhost") and not quick.public_host("169.254.169.254") and not quick.public_host("10.0.0.5") and quick.public_host("verocontext.com"))
+        quick.ALLOW_PRIVATE = True                                  # from here on the made-up website on this machine may be read
         pages = quick.read_site("127.0.0.1:%d" % srv.server_port, 8)
         paths = [p for p, _ in seen]
         check("the page limit holds: the home page and seven more, of fourteen linked", len(pages) == 8 and len([p for p in paths if p.startswith("/products/")]) == 7, paths)
@@ -178,15 +180,15 @@ def website():
             jobs_before = c.execute("select count(*) from job").fetchone()[0]
             ans = {"facts": [{"page": 1, "quote": "A page of the made-up shop about one product.", "weight": "medium"}], "contradiction": None}
             t0 = dt.datetime.now()
-            quick.loop(seconds=3, llm=model(ans, {"lines": [True]}))
+            quick.loop(seconds=3, llm=model(ans, {"lines": [True]}), only=qid)
             r = c.execute("select state, seconds, pages_read from free_quick where id=%s", (qid,)).fetchone(); c.commit()
             check("with no job worker involved the quick read still starts: its own reader took it and finished it", r[0] == "done" and r[2] == 8 and not c.execute("select 1 from job where kind like 'free.quick%%' or args::text like %s", ("%%" + str(qid) + "%%",)).fetchone(), r)
             check("from the record being made to the first finding, on this machine: under 5 seconds", r[1] is not None and float(r[1]) < 5, r)
             c.execute("update free_quick set state='working', started_at=now() - interval '5 minutes', attempts=1, first_finding_at=null where id=%s", (qid,)); c.commit()
-            quick.loop(seconds=2, llm=model(ans, {"lines": [True]}))
+            quick.loop(seconds=2, llm=model(ans, {"lines": [True]}), only=qid)
             check("a quick read whose reader died part-way is taken again, once", c.execute("select state, attempts from free_quick where id=%s", (qid,)).fetchone() == ("done", 2))
             c.execute("update free_quick set state='working', started_at=now() - interval '5 minutes', attempts=2 where id=%s", (qid,)); c.commit()
-            quick.loop(seconds=2, llm=model(ans, {"lines": [True]}))
+            quick.loop(seconds=2, llm=model(ans, {"lines": [True]}), only=qid)
             check("and after a second stop it is marked failed, not left spinning", c.execute("select state from free_quick where id=%s", (qid,)).fetchone()[0] == "failed")
         finally:
             c.rollback(); c.execute("delete from spend where step='free.quick' and what like %s", ("quick %s%%" % qid,)); c.execute("delete from free_quick where id=%s", (qid,)); c.commit(); c.close()

@@ -82,9 +82,32 @@ def obj(txt):
 
 
 # ------------------------------------------------------------------ reading
+ALLOW_PRIVATE = False        # only the self-test, which serves a made-up website from this machine, sets this
+
+
+def public_host(host):
+    """Is this a website on the public internet? A name that points at this machine, a private network or a cloud's
+    own service address is never read: a person could otherwise aim the reader at something that is not a website."""
+    import ipaddress, socket
+    if ALLOW_PRIVATE:
+        return True
+    try:
+        addrs = {a[4][0] for a in socket.getaddrinfo(host.split(":")[0], None)}
+        return bool(addrs) and all(ipaddress.ip_address(a).is_global for a in addrs)
+    except Exception:
+        return False
+
+
 def get(url, timeout):
-    r = requests.get(url, timeout=timeout, headers={"user-agent": UA}, allow_redirects=True)
-    if r.status_code != 200 or "html" not in r.headers.get("content-type", "html"):
+    r = None
+    for _ in range(4):                                       # redirects are followed by hand, so each stop is checked
+        if not public_host(requests.compat.urlparse(url).netloc):
+            return None
+        r = requests.get(url, timeout=timeout, headers={"user-agent": UA}, allow_redirects=False)
+        if r.status_code in (301, 302, 303, 307, 308) and r.headers.get("location"):
+            url = requests.compat.urljoin(url, r.headers["location"]); continue
+        break
+    if r is None or r.status_code != 200 or "html" not in r.headers.get("content-type", "html"):
         return None
     p = Text(); p.feed(decode(r))
     return r.url, squash(p.title)[:120], re.sub(r"\n\s*\n+", "\n", "".join(p.out)).strip(), p.links
@@ -106,7 +129,9 @@ def read_site(host, limit):
     base = re.match(r"https?://[^/]+", home[0]).group(0)
     rp = urllib.robotparser.RobotFileParser()
     try:
-        r = requests.get(base + "/robots.txt", timeout=4, headers={"user-agent": UA})
+        r = requests.get(base + "/robots.txt", timeout=4, headers={"user-agent": UA}, allow_redirects=False) if public_host(requests.compat.urlparse(base).netloc) else None
+        if r is None:
+            return []
         rp.parse(r.text.splitlines() if r.status_code == 200 else [])
     except Exception:
         rp.parse([])
@@ -230,6 +255,7 @@ def run(c, qid, llm=call, pages=None):
 # ------------------------------------------------------------------ the loop
 CLAIM = """update free_quick set state='working', started_at=now(), attempts=attempts+1
             where id = (select id from free_quick where attempts < 2 and (state='queued' or (state='working' and started_at < now() - interval '120 seconds'))
+                           and (id = %(only)s::uuid or (%(only)s::uuid is null and host not like '127.0.0.1:%%'))
                          order by submitted_at for update skip locked limit 1) returning id"""
 
 
@@ -246,12 +272,12 @@ def ceiling_notice(c, send=None):
     return True
 
 
-def loop(seconds=56, llm=None):
+def loop(seconds=56, llm=None, only=None):
     c = db.connect(); t0 = time.time()
-    c.execute("update free_quick set state='failed', finished_at=now(), note='stopped twice without finishing' where state='working' and attempts >= 2 and started_at < now() - interval '120 seconds'"); c.commit()
+    c.execute("update free_quick set state='failed', finished_at=now(), note='stopped twice without finishing' where state='working' and attempts >= 2 and started_at < now() - interval '120 seconds' and (id = %(only)s::uuid or (%(only)s::uuid is null and host not like '127.0.0.1:%%'))", {"only": only}); c.commit()
     while time.time() - t0 < seconds:
         ceiling_notice(c); c.commit()
-        r = c.execute(CLAIM).fetchone(); c.commit()
+        r = c.execute(CLAIM, {"only": only}).fetchone(); c.commit()
         if not r:
             time.sleep(1); continue
         try:
