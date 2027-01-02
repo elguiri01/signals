@@ -63,10 +63,19 @@ def main():
     if ts and isinstance(ts, str) and not ts.startswith(("1x0000", "2x0000", "3x0000")):      # Cloudflare's published dummy secrets pass everybody: never deployed
         meta["bindings"].append({"type": "secret_text", "name": "TURNSTILE_SECRET", "text": ts})
     print("turnstile:", "secret handed to the worker" if any(b["name"] == "TURNSTILE_SECRET" for b in meta["bindings"]) else "not set: no quick read can start from the form")
+    try:                                        # the Google client for YouTube, if Adrian has placed it: {"google_youtube": {"client_id": "...", "client_secret": "..."}}. Never printed
+        with open(db.KEYS) as f:
+            gy = json.load(f).get("google_youtube") or {}
+    except Exception:
+        gy = {}
+    if gy.get("client_id") and gy.get("client_secret"):
+        meta["bindings"] += [{"type": "secret_text", "name": "GOOGLE_CLIENT_ID", "text": gy["client_id"]}, {"type": "secret_text", "name": "GOOGLE_CLIENT_SECRET", "text": gy["client_secret"]}]
+    print("youtube:", "Google client handed to the worker" if any(b["name"] == "GOOGLE_CLIENT_ID" for b in meta["bindings"]) else "not set: no channel can be connected")
     files = {"metadata": ("metadata.json", json.dumps(meta), "application/json"),
              "worker.js": ("worker.js", fill((HERE / "worker.js").read_text()), "application/javascript+module"),
              "billing.js": ("billing.js", (HERE / "billing.js").read_text(), "application/javascript+module"),
              "signup.js": ("signup.js", (HERE / "signup.js").read_text(), "application/javascript+module"),
+             "youtube.js": ("youtube.js", (HERE / "youtube.js").read_text(), "application/javascript+module"),
              "start.html": ("start.html", (HERE / "start.html").read_text(), "text/plain"),
              "start.js.txt": ("start.js.txt", (HERE / "start.js").read_text(), "text/plain"),
              "icons.js": ("icons.js", (HERE.parent / "site" / "icons.js").read_text(), "application/javascript+module"),

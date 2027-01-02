@@ -5,6 +5,7 @@ import script from "./app.js.txt";
 import { SVG, ICO } from "./icons.js";
 import { billingRoute } from "./billing.js";
 import { signupRoute, signupPaid } from "./signup.js";
+import { youtubeRoute } from "./youtube.js";
 import startPage from "./start.html";
 import startScript from "./start.js.txt";
 
@@ -55,6 +56,8 @@ export default {
     if (billed) return billed;
     const joined = await signupRoute(req, env, url, { SUPA, KEY });
     if (joined) return joined;
+    const tube = await youtubeRoute(req, env, url, { SUPA, KEY });
+    if (tube) return tube;
     if (req.method !== "GET" && req.method !== "HEAD") return new Response("Method not allowed", { status: 405 });
     if (url.pathname === "/") return send(page, "text/html; charset=utf-8");
     // The sign-up page. No link leads here, it is marked not to be indexed, and its submit route refuses while sign-up is closed.

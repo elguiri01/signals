@@ -110,7 +110,7 @@ class Ctx:
 
 
 def load_handlers():
-    import forum, forum_rules, forum_reddit, balances, problems, context_jobs, selftest, onboard, company, watch, rescan, variants, answers, planner, replies, learn      # noqa: F401  (each registers its kinds)
+    import forum, forum_rules, forum_reddit, balances, problems, context_jobs, selftest, onboard, company, watch, rescan, variants, answers, planner, replies, learn, youtube      # noqa: F401  (each registers its kinds)
 
     def script(kind, argv):
         def run(ctx):
@@ -161,6 +161,8 @@ def tick(c):
                 if not c.execute("select 1 from job where schedule_id=%s and state in ('queued','running')", (sid,)).fetchone():
                     n += queue_schedule(c, sid)
                 break
+    import youtube                                                          # a connected channel is looked at once a day; a disconnected one is closed at Google
+    n += youtube.due(c)
     # work that belongs to no company: the balance left with each outside service, once an hour
     if not c.execute("select 1 from job where kind='system.balances' and (state in ('queued','running') or created_at > now() - interval '60 minutes')").fetchone():
         enqueue(c, None, "system.balances", max_attempts=1); n += 1

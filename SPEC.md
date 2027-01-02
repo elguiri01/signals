@@ -26,9 +26,9 @@ company (done for you).
 - Uploads: anything the company gives us directly.
 - Connected storage: Google Drive, Microsoft OneDrive and Dropbox (2026-12-23).
 
-Built so far: website pages (`tools/scan.py`) and PDF text. Not built: fetching PDFs from the site, YouTube
-transcripts, an upload screen, the three storage connections. The schema's `doc_kind` has page, pdf, upload and note; a video transcript needs a
-kind of its own before it is loaded.
+Built so far: website pages (`tools/scan.py`), PDF text, uploads, and YouTube transcripts (2 January 2027, behind a
+switch, off). Not built: fetching PDFs from the site and the three storage connections. `doc_kind` has page, pdf,
+upload, note and video.
 
 ## Documents we should not touch (2026-12-23)
 
@@ -115,8 +115,7 @@ The first item in the dashboard, and the place every connection is set up.
   YouTube, connected drives, uploads. Each shows documents read, how many are analysed, facts found, last read.
 - **Website**: domain, respect robots.txt or not (the owner's call for their own site), include subdomains,
   secondary domains. Saved per company; the scanner reads them (`tools/sources.py scan`).
-- **YouTube**: a channel address can be saved. Reading transcripts is not built. The route is the owner signing
-  in with Google and granting access to their own captions through the YouTube Data API, not scraping.
+- **YouTube** (built 2 January 2027, off): see "YouTube transcripts" below.
 - **Uploads** (built 2026-12-26): PDF, Word and text files up to 40 MB, into a private bucket. A worker on the
   droplet (`tools/uploads.py`, every five minutes) reads each in an isolated process and screens the name and
   the text (`tools/screen.py`) before any model sees it. A file that trips the screen is held, its text
@@ -1362,3 +1361,52 @@ another's. No share is shown for a cell under 5 companies or 200 answers (`learn
 
 **Tests.** `tools/test_learning.py` (rules in a rolled-back transaction; `--browser` for the page).
 
+## YouTube transcripts (2 January 2027)
+
+Off until Adrian creates a Google client and turns `youtube_settings.open` on. With no client the route answers
+"not switched on" and nothing can be connected.
+
+**The route.** The channel's owner signs in with Google and grants access; we then read through the YouTube Data
+API. Nothing is scraped. On Sources a person who may change the company's sources saves the channel's address and
+presses Connect with Google. The database gives a one-time word (kept only as a hash, good for ten minutes and one
+use), the worker (`app/youtube.js`) sends them to Google with it, and on return exchanges Google's code, checks the
+Google account owns the channel that was saved, and hands the permission to the database. If they signed in as a
+different channel, or the account has no channel, or Google did not give a lasting permission, nothing is stored
+and the permission is handed straight back to Google.
+
+**What is asked of Google.** One scope, `youtube.force-ssl`. Google offers no read-only scope for caption tracks,
+so its consent page says we can "see, edit and delete" videos and captions. The Sources panel and Help say this
+before the person goes, and say we only read. The code makes three kinds of call and no other: list the channel's
+uploads, list a video's caption tracks, fetch one track.
+
+**Where the permission is kept.** The refresh token is in the database's vault, encrypted. `source_grant` holds
+only the vault id. No browser role can read `source_grant`, the vault, or the connect table. Removing the channel
+or disconnecting destroys the token, and on disconnect Google is told to revoke it.
+
+**What is read** (`tools/youtube.py`, job `youtube.read`, once a day per company with a connected channel, and at
+once after connecting):
+- Public videos only. Private and unlisted videos are listed as not read and their captions are never asked for.
+  A video later made private or taken down has its transcript retired.
+- A caption track written by a person is preferred to one YouTube made from the sound. Which it was is recorded
+  per video and the screen says how many are machine-made, because those can mishear names and figures.
+- Every transcript passes the upload screen (`tools/screen.py`) before it is stored. One that trips it is held and
+  its text kept nowhere.
+- A transcript is a document of kind `video`, type "Video transcript", origin "YouTube", with the video's address.
+  Paragraphs start with the time they were said. New and changed transcripts are read for facts by the same steps
+  as a changed page, under the company's daily cap and plan.
+- Changed captions replace the text in the same document. Unchanged ones are looked at again after
+  `recheck_days` and not fetched.
+
+**Limits, all settings in `youtube_settings`.** Google gives the whole project 10,000 units a day. A transcript
+costs 250 (50 to list the tracks, 200 to fetch one), so about 32 transcripts a day across every customer on the
+default budget of [8,000]. One company's run reads at most [10] videos, newest first. When the day's budget is
+used the rest wait and the screen says so; nothing is marked failed. A higher quota is a request to Google.
+The API is free, so there is no spend-log line and no entry in `balances.SERVICES`; units are in `youtube_quota`.
+
+**Not built or not verified.** No real Google sign-in has been made: every test stands in for Google. Transcripts
+in a language other than English are read as they are. A fact from a machine-made transcript is not marked
+differently from one a person wrote. Old-style `/c/name` channel addresses cannot be matched and are refused.
+Google must verify the app before people outside the test list can connect without a warning screen.
+
+Tests: `tools/test_youtube.py` (rules, on the fixtures), `app/test_youtube_routes.mjs` (the worker),
+`tools/test_youtube_pages.py` (the rendered Sources panel and Help).
